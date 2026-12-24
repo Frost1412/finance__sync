@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -76,15 +77,16 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, modifier: Modifier
             .border(1.dp, OutlineInk, shape).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        options.forEach { (key, label) -> Pill(label, key == selected, Modifier.weight(1f), slanted = true) { select(key) } }
+        options.forEachIndexed { index, (key, label) ->
+            Pill(label, key == selected, Modifier.weight(1f), shape = SegmentShape(index == 0, index == options.lastIndex)) { select(key) }
+        }
     }
 }
 
 @Composable
 fun Pill(
-    label: String, selected: Boolean, modifier: Modifier = Modifier, outlined: Boolean = false, slanted: Boolean = false, select: () -> Unit,
+    label: String, selected: Boolean, modifier: Modifier = Modifier, outlined: Boolean = false, shape: Shape = Cut(7f), select: () -> Unit,
 ) {
-    val shape = if (slanted) SlantShape(8f) else Cut(7f)
     val edge = when { selected -> AntiqueBright.copy(alpha = 0.78f); outlined -> OutlineInk; else -> Color.Transparent }
     Box(
         modifier.heightIn(min = 44.dp).clip(shape)

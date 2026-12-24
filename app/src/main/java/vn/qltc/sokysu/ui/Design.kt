@@ -133,6 +133,24 @@ class SlantShape(private val slantDp: Float = 10f) : Shape {
     }
 }
 
+/**
+ * One slot of a segmented control: slanted towards its neighbours, but following the frame at either end.
+ * The frame is a [Cut] of 10 dp with 4 dp of padding; a 7.7 dp cut keeps that gap even around the corner.
+ */
+class SegmentShape(private val first: Boolean, private val last: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val slant = with(density) { 8.dp.toPx() }.coerceAtMost(size.width * 0.25f)
+        val cut = with(density) { 7.7.dp.toPx() }.coerceAtMost(size.height / 2)
+        return Outline.Generic(Path().apply {
+            moveTo(if (first) 0f else slant, 0f)
+            if (last) { lineTo(size.width - cut, 0f); lineTo(size.width, cut); lineTo(size.width, size.height) }
+            else { lineTo(size.width, 0f); lineTo(size.width - slant, size.height) }
+            if (first) { lineTo(cut, size.height); lineTo(0f, size.height - cut) } else lineTo(0f, size.height)
+            close()
+        })
+    }
+}
+
 /** Crisp diamond seal shape used for icon crests and the floating royal seal CTA. */
 class DiamondShape : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
