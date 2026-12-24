@@ -1,12 +1,16 @@
 package vn.qltc.sokysu.data
 
+import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -15,6 +19,7 @@ const val UNKNOWN = "Unknown Card"
 const val PENDING = "PENDING"
 const val FAILED = "FAILED"
 const val SYNCED = "SYNCED"
+const val OTHER = "Khác"
 
 fun newId(): String = UUID.randomUUID().toString()
 
@@ -36,7 +41,7 @@ data class Entry(
     val cardId: String = "",
     val cardName: String = UNKNOWN,
     val location: String = "",
-    val category: String = "Khác",
+    val category: String = OTHER,
     val kind: String = Kind.EXPENSE.name,
     val note: String = "",
     val split: Boolean = false,
@@ -91,6 +96,16 @@ data class SyncLog(
     val preview: String = "",
 )
 
+/** A monthly spending limit in one currency; an empty category covers the whole month. Stays on this device. */
+@Entity(tableName = "Goals", primaryKeys = ["currency", "category"])
+data class Goal(val currency: String, val category: String = "", val amount: Long) {
+    val overall get() = category.isEmpty()
+}
+
+/** A day whose books the user has closed. Stays on this device. */
+@Entity(tableName = "DayChecks")
+data class DayCheck(@PrimaryKey val date: String)
+
 @Dao
 interface LedgerDao {
     @Query("SELECT * FROM Transactions ORDER BY date DESC, time DESC, id") fun entries(): Flow<List<Entry>>
@@ -99,6 +114,13 @@ interface LedgerDao {
     @Query("SELECT * FROM SyncLogs ORDER BY id DESC LIMIT 50") fun logs(): Flow<List<SyncLog>>
     @Query("DELETE FROM SyncLogs WHERE id NOT IN (SELECT id FROM SyncLogs ORDER BY id DESC LIMIT 50)")
     suspend fun pruneLogs()
+
+    @Query("SELECT * FROM Goals ORDER BY currency, category") fun goals(): Flow<List<Goal>>
+    @Query("SELECT date FROM DayChecks ORDER BY date") fun dayChecks(): Flow<List<String>>
+    @Query("SELECT EXISTS(SELECT 1 FROM DayChecks WHERE date = :date)") suspend fun closed(date: String): Boolean
+    @Query("SELECT date FROM DayChecks") suspend fun allDayChecks(): List<String>
+    @Query("DELETE FROM Goals WHERE currency = :currency AND category = :category")
+    suspend fun deleteGoal(currency: String, category: String)
 
     @Query("SELECT * FROM Transactions WHERE id = :id") suspend fun entry(id: String): Entry?
     @Query("SELECT * FROM Cards WHERE id = :id") suspend fun card(id: String): WalletCard?
@@ -117,6 +139,8 @@ interface LedgerDao {
     @Upsert suspend fun upsert(card: WalletCard)
     @Upsert suspend fun upsert(topup: Topup)
     @Upsert suspend fun upsert(log: SyncLog)
+    @Upsert suspend fun upsert(goal: Goal)
+    @Upsert suspend fun upsert(check: DayCheck)
 
     @Query("UPDATE Transactions SET sync = :status WHERE id = :id AND revision = :revision")
     suspend fun entryStatus(id: String, revision: String, status: String)
@@ -126,7 +150,29 @@ interface LedgerDao {
     suspend fun topupStatus(id: String, revision: String, status: String)
 }
 
-@Database(entities = [Entry::class, WalletCard::class, Topup::class, SyncLog::class], version = 1)
+@Database(
+    entities = [Entry::class, WalletCard::class, Topup::class, SyncLog::class, Goal::class, DayCheck::class],
+    version = 2,
+)
 abstract class LedgerDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
+
+    companion object {
+        /** Only adds tables, so every existing transaction stays untouched. */
+        val GOALS_AND_CHECKS = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Goals` (`currency` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+                    "`amount` INTEGER NOT NULL, PRIMARY KEY(`currency`, `category`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `DayChecks` (`date` TEXT NOT NULL, PRIMARY KEY(`date`))")
+            }
+        }
+
+        @Volatile private var shared: LedgerDatabase? = null
+
+        /** One instance per process: the reminder and the screens must see the same writes. */
+        fun open(context: Context): LedgerDatabase = shared ?: synchronized(this) {
+            shared ?: Room.databaseBuilder(context.applicationContext, LedgerDatabase::class.java, "ledger.db")
+                .addMigrations(GOALS_AND_CHECKS).build().also { shared = it }
+        }
+    }
 }

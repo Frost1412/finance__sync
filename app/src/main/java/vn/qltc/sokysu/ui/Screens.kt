@@ -1,7 +1,10 @@
 package vn.qltc.sokysu.ui
 
+import android.Manifest
+import android.app.TimePickerDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,7 +23,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,14 +35,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import vn.qltc.sokysu.R
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import vn.qltc.sokysu.Reminder
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
 import vn.qltc.sokysu.data.CASH
@@ -44,271 +55,105 @@ import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.SYNCED
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.balance
 import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.moneyText
+import vn.qltc.sokysu.data.needsCard
 import vn.qltc.sokysu.data.resolveCard
+import vn.qltc.sokysu.data.searchText
 import vn.qltc.sokysu.data.spending
-import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
-fun LazyListScope.dashboard(
-    state: Snapshot, today: LocalDate, own: Boolean, setOwn: (Boolean) -> Unit,
-    openDay: (String) -> Unit, openMonth: () -> Unit, openCard: (String) -> Unit,
-    openEntry: (String) -> Unit, add: () -> Unit, demo: () -> Unit,
-    allCards: () -> Unit, journal: () -> Unit,
-) {
-    val active = state.activeEntries
-    val hasSpending = active.any { it.effectiveKind == Kind.EXPENSE || it.effectiveKind == Kind.REFUND }
-    item("cover") { Cover(today) }
-    item("totals") {
-        val monthly = remember(active, today, own) {
-            val prefix = YearMonth.from(today).toString()
-            spending(active.filter { it.date.startsWith(prefix) }, own, active)
-        }
-        val daily = remember(active, today, own) {
-            spending(active.filter { it.date == today.toString() }, own, active)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                TotalTile("HÔM NAY", "dashboard", daily, Jade, Modifier.weight(1f)) { openDay(today.toString()) }
-                TotalTile("THÁNG NÀY", "journal", monthly, Antique, Modifier.weight(1f), openMonth)
-            }
-            DashboardMetricSwitch(own, setOwn)
-        }
+/** Narrows the journal; the analysis page opens it with the slice behind a number. */
+data class JournalFilter(val query: String = "", val category: String = "", val open: Boolean = false, val from: String = "", val to: String = "") {
+    val active get() = this != JournalFilter()
+
+    fun matches(entry: Entry, words: List<String>, cards: List<WalletCard>): Boolean =
+        (category.isEmpty() || entry.category == category) &&
+            (from.isEmpty() || entry.date >= from) && (to.isEmpty() || entry.date <= to) &&
+            (!open || isOpen(entry, cards)) &&
+            (words.isEmpty() || searchText("${entry.merchant} ${entry.note} ${entry.category} ${entry.cardName}").let { text -> words.all { it in text } })
+
+    companion object {
+        val Saver = listSaver<JournalFilter, Any>(
+            { listOf(it.query, it.category, it.open, it.from, it.to) },
+            { JournalFilter(it[0] as String, it[1] as String, it[2] as Boolean, it[3] as String, it[4] as String) },
+        )
     }
-    if (state.loaded && !hasSpending) {
-        item("empty") {
+}
+
+private fun isOpen(entry: Entry, cards: List<WalletCard>) =
+    entry.active && (needsCard(entry, cards) || entry.effectiveKind == Kind.EXPENSE && entry.category == OTHER)
+
+@Composable
+fun JournalPage(
+    state: Snapshot, today: LocalDate, date: String?, own: Boolean, filter: JournalFilter, setFilter: (JournalFilter) -> Unit,
+    openDay: (String) -> Unit, openEntry: (String) -> Unit, split: (List<String>) -> Unit, add: () -> Unit,
+) {
+    val all = remember(state.entries, date) { state.entries.filter { !it.deleted && (date == null || it.date == date) } }
+    val entries = remember(all, state.cards, filter, date) {
+        val words = searchText(filter.query).split(' ').filter(String::isNotBlank)
+        if (date != null || !filter.active) all else all.filter { filter.matches(it, words, state.cards) }
+    }
+    val days = remember(entries) { entries.groupBy(Entry::date) }
+    PageList {
+        item("title") { Headline(if (date == null) "Nhật ký" else dateHeading(date, today), size = 32) }
+        if (date == null && all.isNotEmpty()) item("filter") { JournalFilters(all, state.cards, filter, setFilter) }
+        if (entries.isNotEmpty() && (date != null || filter.active)) item("total") {
             LedgerPanel {
-                Headline("Nhịp chi tiêu", size = 22)
-                Quiet("Thêm khoản chi đầu tiên hoặc mở sổ mẫu để xem biểu đồ.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Action("Thêm giao dịch", onClick = add)
-                    Link("Xem sổ mẫu", demo)
-                }
+                Caption(if (own) "PHẦN MÌNH CHI" else "TỔNG CHI", Antique)
+                val totals = spending(entries, own, state.activeEntries)
+                if (totals.isEmpty()) Figure("0", size = 28)
+                totals.toSortedMap().forEach { (currency, amount) -> Figure(moneyText(amount, currency), size = 28) }
+                Quiet("${entries.size} giao dịch")
             }
         }
-    }
-    if (hasSpending) {
-        item("analytics") {
-            DashboardAnalytics(active, state.cards, today, own, openDay, openMonth, openCard)
-        }
-    }
-    if (state.cards.isNotEmpty()) {
-        item("cards") {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Column { Section("Ví & thẻ", "Xem tất cả", allCards) }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.cards, key = WalletCard::id) { card ->
-                        CardTile(card, state, today, Modifier.fillParentMaxWidth(.77f)) { openCard(card.id) }
+        if (entries.isEmpty()) item("journal-empty") {
+            LedgerPanel {
+                Quiet(when {
+                    date != null -> "Chưa có giao dịch trong ngày này."
+                    filter.active -> "Không có giao dịch nào khớp."
+                    else -> "Chưa có giao dịch trong nhật ký."
+                })
+                if (filter.active && date == null) Action("Bỏ lọc", primary = false) { setFilter(JournalFilter()) }
+                else BigAction("Ghi khoản chi", onClick = add)
+            }
+        } else if (date != null) item("add") { Action("Thêm khoản cho ngày này", primary = false, onClick = add) }
+        days.forEach { (day, rows) ->
+            val eligible = rows.filter { it.active && it.effectiveKind == Kind.EXPENSE }
+            item("day-$day") {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (date == null) Link(dateHeading(day, today) + "  ›", { openDay(day) }, Modifier.weight(1f), AntiqueBright)
+                        else Caption("CÁC GIAO DỊCH", Antique, Modifier.weight(1f))
+                        if (eligible.isNotEmpty() && (date != null || !filter.active)) Link("Chia cả ngày", { split(eligible.map(Entry::id)) })
                     }
+                    Rule(Antique.copy(alpha = 0.45f))
                 }
             }
-        }
-    }
-    item("recent") { Column { Section("Ghi chép gần đây", "Nhật ký", journal) } }
-    if (active.isEmpty()) item("no-entries") { Quiet("Giao dịch mới sẽ xuất hiện ở đây.") }
-    items(active.take(5), key = { "recent-" + it.id }) { TransactionRow(it, state.cards) { openEntry(it.id) } }
-}
-
-@Composable
-private fun Cover(today: LocalDate) {
-    val shape = Cut(20f)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Panel)
-            .border(1.2.dp, Antique.copy(alpha = 0.62f), shape)
-            .hudFiligree(accent = AntiqueBright, bracketLength = 15.dp, inset = 5.dp, cornerCut = 20.dp),
-    ) {
-        Image(
-            painterResource(R.drawable.astral_ledger), null, Modifier.matchParentSize(),
-            contentScale = ContentScale.Crop, alignment = Alignment.Center,
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.horizontalGradient(
-                    listOf(
-                        InkDeep.copy(alpha = 0.96f),
-                        Ink.copy(alpha = 0.82f),
-                        Ink.copy(alpha = 0.16f),
-                        Color.Transparent,
-                    )
-                )
-            )
-        )
-        // Subtle diagonal warm glow accent across artwork
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.linearGradient(
-                    listOf(Color.Transparent, Antique.copy(alpha = 0.08f), Color.Transparent),
-                    start = Offset(0f, 0f), end = Offset(900f, 380f),
-                )
-            )
-        )
-        // Inner grimoire hairline border
-        Box(Modifier.matchParentSize().padding(8.dp).border(0.7.dp, Antique.copy(alpha = 0.34f), Cut(14f)))
-        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 21.dp, vertical = 20.dp)) {
-            Headline("Sổ Ký Sự", Modifier.padding(bottom = 8.dp), 38, Paper)
-            // Crimson-to-gold ribbon accent with leading diamond
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Canvas(Modifier.size(7.dp)) {
-                    drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.48f, AntiqueBright)
-                }
-                Spacer(
-                    Modifier.size(44.dp, 2.5.dp).background(
-                        Brush.horizontalGradient(listOf(Carmine, Rose, AntiqueBright))
-                    )
-                )
-            }
-            val date = today.format(DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy", Locale.forLanguageTag("vi-VN")))
-            Text(
-                date.replaceFirstChar(Char::titlecase),
-                Modifier.padding(top = 8.dp),
-                color = Paper.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp,
-            )
+            items(rows, key = Entry::id) { TransactionRow(it, state.cards) { openEntry(it.id) } }
         }
     }
 }
 
 @Composable
-private fun TotalTile(
-    title: String, icon: String, amounts: Map<String, Long>, tint: Color,
-    modifier: Modifier, onClick: () -> Unit,
-) {
-    val shape = Cut(13f)
-    Box(
-        modifier
-            .tactileClickable(role = Role.Button, pressedScale = 0.96f, onClick = onClick)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(PanelRaised, tint.copy(alpha = 0.16f), InkDeep.copy(alpha = 0.95f))
-                )
-            )
-            .border(1.dp, tint.copy(alpha = 0.52f), shape)
-            .hudFiligree(accent = tint, bracketLength = 9.dp, inset = 4.dp, cornerCut = 13.dp),
-    ) {
-        // Subtle corner emblem watermark
-        Canvas(Modifier.matchParentSize()) {
-            drawCircle(
-                color = tint.copy(alpha = 0.08f),
-                radius = size.height * 0.62f,
-                center = Offset(size.width * 0.94f, size.height * 0.12f),
-                style = Stroke(1.dp.toPx()),
-            )
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    Modifier.size(22.dp).background(tint.copy(alpha = 0.16f), DiamondShape())
-                        .border(0.8.dp, tint.copy(alpha = 0.55f), DiamondShape()),
-                    contentAlignment = Alignment.Center,
-                ) { Sigil(icon, tint, Modifier.size(11.dp)) }
-                Caption(title, tint, Modifier.weight(1f))
-                Sigil("arrow", tint.copy(alpha = 0.85f), Modifier.size(13.dp))
+private fun JournalFilters(all: List<Entry>, cards: List<WalletCard>, filter: JournalFilter, change: (JournalFilter) -> Unit) {
+    val open = remember(all, cards) { all.count { isOpen(it, cards) } }
+    val used = remember(all) { all.groupingBy(Entry::category).eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field("Tìm nơi chi, ghi chú, thẻ", filter.query, { change(filter.copy(query = it)) })
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (filter.active) item("clear") { Pill("✕ Bỏ lọc", false, outlined = true) { change(JournalFilter()) } }
+            if (filter.from.isNotEmpty()) item("period") {
+                Pill("${displayDate(filter.from).take(5)} – ${displayDate(filter.to).take(5)}", true) { change(filter.copy(from = "", to = "")) }
             }
-            val longest = amounts.maxOfOrNull { (currency, amount) -> moneyText(amount, currency).length } ?: 0
-            Amounts(amounts, if (longest > 12) 19 else 23)
-        }
-    }
-}
-
-@Composable
-private fun Amounts(values: Map<String, Long>, size: Int = 25) {
-    if (values.isEmpty()) Headline("0", size = size)
-    values.toSortedMap().forEach { (currency, amount) ->
-        Headline(moneyText(amount, currency), size = size, color = if (amount < 0) JadeBright else Paper)
-    }
-}
-
-fun LazyListScope.journal(
-    state: Snapshot, today: LocalDate, date: String?, own: Boolean, openDay: (String) -> Unit,
-    openEntry: (String) -> Unit, split: (List<String>) -> Unit, add: () -> Unit,
-) {
-    val entries = state.entries.filter { !it.deleted && (date == null || it.date == date) }
-    pageTitle(
-        if (date == null) "Nhật ký giao dịch" else dateHeading(date, today),
-        if (date == null) "GIAO DỊCH" else displayDate(date),
-    )
-    if (date != null) item("day-total") {
-        LedgerPanel {
-            Caption(if (own) "PHẦN MÌNH CHI" else "TỔNG CHI TRONG NGÀY", Antique)
-            Amounts(spending(entries, own, state.activeEntries))
-        }
-    }
-    if (entries.isEmpty()) item("journal-empty") {
-        LedgerPanel {
-            Quiet(if (date == null) "Chưa có giao dịch trong nhật ký." else "Chưa có giao dịch trong ngày này.")
-            Action("Thêm giao dịch", onClick = add)
-        }
-    }
-    entries.groupBy(Entry::date).forEach { (day, rows) ->
-        val eligible = rows.filter { it.active && it.effectiveKind == Kind.EXPENSE }
-        item("day-$day") {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (date == null) Link(dateHeading(day, today) + "  ›", { openDay(day) }, Modifier.weight(1f), AntiqueBright)
-                    else Caption("CÁC GIAO DỊCH", Antique, Modifier.weight(1f))
-                    if (eligible.isNotEmpty()) Link("Chia cả ngày", { split(eligible.map(Entry::id)) })
-                }
-                Rule(Antique.copy(alpha = 0.45f))
-            }
-        }
-        items(rows, key = Entry::id) { TransactionRow(it, state.cards) { openEntry(it.id) } }
-    }
-}
-
-fun LazyListScope.monthView(state: Snapshot, month: YearMonth, own: Boolean, change: (String) -> Unit, open: (String) -> Unit) {
-    val rows = state.activeEntries.filter { it.date.startsWith(month.toString()) }
-    pageTitle("Tổng kết tháng", "CHI TIÊU THEO NGÀY")
-    item {
-        LedgerPanel {
-            Row(
-                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconAction("back", "Tháng trước") { change(month.minusMonths(1).toString()) }
-                Headline(month.format(DateTimeFormatter.ofPattern("MM / yyyy")), size = 25, color = AntiqueBright)
-                IconAction("arrow", "Tháng sau") { change(month.plusMonths(1).toString()) }
-            }
-            Rule(Antique.copy(alpha = 0.4f))
-            Caption(if (own) "PHẦN MÌNH CHI" else "TỔNG CHI", Antique)
-            Amounts(spending(rows, own, state.activeEntries))
-        }
-    }
-    if (rows.isEmpty()) item { Quiet("Tháng này chưa có giao dịch.") }
-    rows.groupBy(Entry::date).forEach { (date, entries) ->
-        item(date) {
-            val shape = Cut(10f)
-            Row(
-                Modifier.fillMaxWidth()
-                    .tactileClickable(role = Role.Button, pressedScale = 0.97f) { open(date) }
-                    .clip(shape)
-                    .background(Brush.horizontalGradient(listOf(PanelRaised, Panel)))
-                    .border(1.dp, OutlineInk, shape)
-                    .hudFiligree(accent = Antique, bracketLength = 7.dp, inset = 3.dp, cornerCut = 10.dp)
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Headline(displayDate(date), size = 19)
-                    Quiet("${entries.size} giao dịch")
-                }
-                Column(horizontalAlignment = Alignment.End) { Amounts(spending(entries, own, state.activeEntries), 18) }
-                Sigil("arrow", Jade, Modifier.size(16.dp))
+            if (open > 0 || filter.open) item("open") { Pill("Cần xử lý ($open)", filter.open, outlined = true) { change(filter.copy(open = !filter.open)) } }
+            // The chosen one leads, so an active filter is never scrolled out of sight.
+            items(used.sortedByDescending { it == filter.category }, key = { it }) { category ->
+                Pill(category, filter.category == category, outlined = true) { change(filter.copy(category = if (filter.category == category) "" else category)) }
             }
         }
     }
@@ -450,12 +295,7 @@ fun TransactionRow(entry: Entry, cards: List<WalletCard>, showDate: Boolean = fa
         else -> Rose
     }
     val name = card?.name ?: if (entry.cardId == CASH || entry.cardName == "Tiền mặt") "Tiền mặt" else "Gán thẻ"
-    val icon = when (entry.category) {
-        "Ăn uống" -> "food"
-        "Siêu thị", "Mua sắm" -> "store"
-        "Di chuyển" -> "travel"
-        else -> "diamond"
-    }
+    val icon = if (entry.effectiveKind == Kind.TOPUP) "cards" else categoryIcon(entry.category)
     val shape = Cut(10f)
     // Quest Log / Ledger Entry plate with luminous left accent bar & diamond icon crest
     Row(
@@ -484,8 +324,8 @@ fun TransactionRow(entry: Entry, cards: List<WalletCard>, showDate: Boolean = fa
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    (if (showDate) displayDate(entry.date) + " · " else "") + entry.time + " · " + entry.category,
-                    color = Muted, fontSize = 11.sp,
+                    (if (showDate) displayDate(entry.date) + " · " else "") + entry.time + " · " + if (entry.effectiveKind == Kind.EXPENSE) entry.category else entry.effectiveKind.title,
+                    color = Muted, fontSize = 12.5.sp,
                 )
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -521,10 +361,11 @@ fun LazyListScope.settings(
     syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, cards: () -> Unit,
 ) {
     pageTitle("Cài đặt", "TÙY CHỈNH SỔ")
+    item("reminder") { ReminderPanel() }
     if (!state.demo) item {
         LedgerPanel(accent = Jade) {
             Headline("Google Sheets", size = 23)
-            Quiet(if (connection != null) "Đồng bộ khi mở hoặc quay lại app." else "Chưa kết nối. Giao dịch được lưu trên thiết bị.")
+            Quiet(if (connection != null) "Tự gửi sau mỗi lần ghi và tải khoản mới khi mở app." else "Chưa kết nối. Giao dịch được lưu trên thiết bị.")
             if (state.pending > 0) Badge("${state.pending} thay đổi chờ gửi", Antique)
             if (sync.message.isNotBlank()) Quiet(sync.message)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -559,6 +400,36 @@ fun LazyListScope.settings(
                 Badge(if (log.status == SYNCED) "Thành công" else "Thất bại", if (log.status == FAILED) Rose else Jade)
                 Quiet(listOf(time, log.preview, log.message).filter(String::isNotBlank).joinToString(" · "))
             }
+        }
+    }
+}
+
+@Composable
+private fun ReminderPanel() {
+    val context = LocalContext.current
+    var time by remember { mutableStateOf(Reminder.time(context)) }
+    var refused by remember { mutableStateOf(false) }
+    fun save(value: LocalTime?) { Reminder.set(context, value); time = value }
+    fun choose() {
+        val start = time ?: LocalTime.of(21, 0)
+        TimePickerDialog(context, { _, hour, minute -> save(LocalTime.of(hour, minute)) }, start.hour, start.minute, true).show()
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        refused = !granted
+        if (granted) choose()
+    }
+    LedgerPanel(accent = Antique) {
+        Headline("Nhắc chốt sổ", size = 23)
+        Quiet(when {
+            refused -> "Android đang chặn thông báo. Bật lại trong Cài đặt của máy → Ứng dụng → Sổ Ký Sự → Thông báo."
+            time == null -> "Một thông báo mỗi tối, bỏ qua nếu bạn đã chốt sổ. Không hiện số tiền trên màn hình khóa."
+            else -> "Nhắc khoảng $time mỗi ngày, bỏ qua nếu bạn đã chốt sổ."
+        })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Action(if (time == null) "Bật nhắc" else "Đổi giờ", primary = time == null) {
+                if (Reminder.allowed(context)) choose() else ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            if (time != null) Link("Tắt nhắc", { save(null) }, color = Rose)
         }
     }
 }

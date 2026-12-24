@@ -2,6 +2,7 @@ package vn.qltc.sokysu.ui
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -74,6 +76,7 @@ val CarmineDeep = Color(0xFF7B2120)
 val Rose = Color(0xFFF8A193)
 val Jade = Color(0xFF7ECAB2)
 val JadeBright = Color(0xFFB4ECDA)
+val JadeDeep = Color(0xFF3B7A68)
 
 @OptIn(ExperimentalTextApi::class)
 val headingFont = FontFamily(
@@ -357,7 +360,7 @@ fun SegmentedShareBar(
 
 @Composable
 fun Caption(text: String, color: Color = Muted, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.25.sp)
+    Text(text, modifier, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
 }
 
 @Composable
@@ -365,6 +368,8 @@ fun Headline(text: String, modifier: Modifier = Modifier, size: Int = 29, color:
     Text(
         text, modifier, color = color, fontFamily = headingFont, fontWeight = FontWeight.ExtraBold,
         fontSize = size.sp, lineHeight = (size * 1.12f).sp,
+        // Playfair defaults to old-style digits that dip below the line; amounts need level ones.
+        style = TextStyle(fontFeatureSettings = "lnum"),
     )
 }
 
@@ -461,6 +466,62 @@ fun Action(text: String, modifier: Modifier = Modifier, primary: Boolean = true,
     }
 }
 
+/** The single next step on a screen. The solid lip sinks on press, so it reads as a physical button. */
+@Composable
+fun BigAction(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val sink by animateFloatAsState(if (pressed || !enabled) 1f else 0f, tween(80), label = "Nút lún")
+    val shape = Cut(12f)
+    Box(
+        modifier.fillMaxWidth().height(58.dp)
+            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+    ) {
+        Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp).background(if (enabled) JadeDeep else OutlineInk.copy(alpha = .5f), shape))
+        Box(
+            Modifier.fillMaxWidth().height(54.dp).graphicsLayer { translationY = sink * 4.dp.toPx() }
+                .background(if (enabled) Jade else PanelRaised, shape),
+            contentAlignment = Alignment.Center,
+        ) { Text(text, color = if (enabled) InkDeep else Muted, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
+    }
+}
+
+@Composable
+fun Flame(lit: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val u = size.minDimension / 24
+        val left = (size.width - 24 * u) / 2
+        val top = (size.height - 24 * u) / 2
+        fun flame(scale: Float) = Path().apply {
+            fun x(v: Float) = left + (12 + (v - 12) * scale) * u
+            fun y(v: Float) = top + (21 + (v - 21) * scale) * u
+            moveTo(x(12f), y(2f))
+            cubicTo(x(13f), y(6f), x(18.5f), y(8f), x(18.5f), y(14f))
+            cubicTo(x(18.5f), y(18.4f), x(15.6f), y(21f), x(12f), y(21f))
+            cubicTo(x(8.4f), y(21f), x(5.5f), y(18.4f), x(5.5f), y(14f))
+            cubicTo(x(5.5f), y(11f), x(7.8f), y(10f), x(8.4f), y(7f))
+            cubicTo(x(9.9f), y(8f), x(10.4f), y(9.5f), x(10.4f), y(11f))
+            cubicTo(x(12f), y(9f), x(12.6f), y(5f), x(12f), y(2f))
+            close()
+        }
+        drawPath(flame(1f), if (lit) Brush.verticalGradient(listOf(Antique, Carmine), top, top + 21 * u) else Brush.verticalGradient(listOf(OutlineInk, PanelRaised)))
+        drawPath(flame(.5f), if (lit) AntiqueBright else OutlineInk)
+    }
+}
+
+fun categoryIcon(category: String): String = when (category) {
+    "Ăn uống" -> "food"
+    "Siêu thị" -> "store"
+    "Di chuyển" -> "travel"
+    "Mua sắm" -> "bag"
+    "Hóa đơn" -> "bill"
+    "Giải trí" -> "play"
+    "Nhà ở" -> "home"
+    "Sức khỏe" -> "heart"
+    "Học tập" -> "book"
+    else -> "diamond"
+}
+
 @Composable
 fun Badge(text: String, color: Color = Jade) {
     val shape = Cut(5f)
@@ -470,8 +531,8 @@ fun Badge(text: String, color: Color = Jade) {
             .background(color.copy(alpha = 0.14f), shape)
             .border(0.8.dp, color.copy(alpha = 0.42f), shape)
             .padding(horizontal = 7.dp, vertical = 2.5.dp),
-        color = color, fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
-        letterSpacing = 0.2.sp,
+        color = color, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+        letterSpacing = 0.1.sp,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
@@ -603,6 +664,18 @@ fun Sigil(name: String, color: Color, modifier: Modifier = Modifier.size(23.dp))
                 wire(5 to 5, 19 to 5, 19 to 18, 5 to 18, 5 to 5); wire(5 to 11, 19 to 11)
                 wire(8 to 18, 6 to 22); wire(16 to 18, 18 to 22)
             }
+            "close" -> { wire(6 to 6, 18 to 18); wire(18 to 6, 6 to 18) }
+            "check" -> wire(4 to 13, 10 to 19, 20 to 6)
+            "erase" -> { wire(8 to 5, 21 to 5, 21 to 19, 8 to 19, 2 to 12, 8 to 5); wire(11 to 9, 17 to 15); wire(17 to 9, 11 to 15) }
+            "alert" -> { wire(12 to 3, 22 to 20, 2 to 20, 12 to 3); wire(12 to 10, 12 to 14); wire(12 to 17, 12 to 17) }
+            "search" -> { ring(7, 10, 10); wire(15 to 15, 21 to 21) }
+            "chart" -> { wire(3 to 21, 21 to 21); wire(6 to 17, 6 to 12); wire(12 to 17, 12 to 4); wire(18 to 17, 18 to 8) }
+            "bag" -> { wire(5 to 8, 19 to 8, 21 to 21, 3 to 21, 5 to 8); wire(8 to 11, 8 to 6, 10 to 3, 14 to 3, 16 to 6, 16 to 11) }
+            "bill" -> { wire(5 to 2, 19 to 2, 19 to 22, 16 to 20, 12 to 22, 8 to 20, 5 to 22, 5 to 2); wire(9 to 8, 15 to 8); wire(9 to 13, 15 to 13) }
+            "play" -> { ring(10); wire(10 to 8, 16 to 12, 10 to 16, 10 to 8) }
+            "home" -> { wire(2 to 12, 12 to 3, 22 to 12); wire(5 to 10, 5 to 21, 19 to 21, 19 to 10); wire(10 to 21, 10 to 15, 14 to 15, 14 to 21) }
+            "heart" -> wire(12 to 21, 3 to 12, 3 to 7, 6 to 4, 9 to 4, 12 to 7, 15 to 4, 18 to 4, 21 to 7, 21 to 12, 12 to 21)
+            "book" -> { wire(12 to 6, 3 to 4, 3 to 19, 12 to 21, 21 to 19, 21 to 4, 12 to 6); wire(12 to 6, 12 to 21) }
             else -> wire(12 to 2, 22 to 12, 12 to 22, 2 to 12, 12 to 2)
         }
     }

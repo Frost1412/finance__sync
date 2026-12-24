@@ -1,16 +1,20 @@
 package vn.qltc.sokysu.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,10 +39,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,23 +62,28 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.data.Entry
+import vn.qltc.sokysu.data.Goal
+import vn.qltc.sokysu.data.Insight
 import vn.qltc.sokysu.data.WalletCard
-import java.time.YearMonth
+import vn.qltc.sokysu.data.moneyText
+import vn.qltc.sokysu.data.newId
 
 private enum class Tab(val title: String, val icon: String) {
-    DASHBOARD("Tổng quan", "dashboard"), JOURNAL("Nhật ký", "journal"),
-    CARDS("Thẻ", "cards"), SETTINGS("Cài đặt", "settings")
+    TODAY("Hôm nay", "dashboard"), JOURNAL("Nhật ký", "journal"),
+    ANALYSIS("Phân tích", "chart"), CARDS("Thẻ", "cards")
 }
 
 private sealed interface Sheet {
@@ -82,65 +93,95 @@ private sealed interface Sheet {
     data class Card(val card: WalletCard? = null) : Sheet
     data class Fund(val cardId: String, val reconcile: Boolean) : Sheet
     data class Refund(val entryId: String) : Sheet
+    data class Limit(val goal: Goal) : Sheet
     data object Connection : Sheet
 }
+
+private data class QuickRequest(val date: String, val template: Entry? = null, val serial: String = newId())
+
+private const val DAY = "day:"
+private const val CARD = "card:"
+private const val GOALS = "goals"
+private const val SETTINGS = "settings"
 
 @Composable
 fun LedgerApp(model: LedgerModel) = LedgerTheme {
     val state by model.snapshot.collectAsStateWithLifecycle()
+    val overview by model.overview.collectAsStateWithLifecycle()
     val today by model.today.collectAsStateWithLifecycle()
     val sync by model.sync.collectAsStateWithLifecycle()
     val connection by model.connection.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableStateOf(Tab.DASHBOARD) }
-    var day by rememberSaveable { mutableStateOf<String?>(null) }
-    var month by rememberSaveable { mutableStateOf<String?>(null) }
-    var cardId by rememberSaveable { mutableStateOf<String?>(null) }
-    var own by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
+    /** Pages opened on top of the tab, newest last. */
+    var stack by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var filter by rememberSaveable(stateSaver = JournalFilter.Saver) { mutableStateOf(JournalFilter()) }
+    // The same default as Today and the limits, so the first number seen on every page agrees.
+    var own by rememberSaveable { mutableStateOf(true) }
     var modal by remember { mutableStateOf<Sheet?>(null) }
+    var quick by remember { mutableStateOf<QuickRequest?>(null) }
+    var closing by remember { mutableStateOf<LocalDate?>(null) }
 
-    fun clearRoute() {
-        day = null
-        month = null
-        cardId = null
-    }
-    fun back() {
+    fun go(target: Tab) { tab = target; stack = emptyList() }
+    fun push(page: String) { if (stack.lastOrNull() != page) stack = stack + page }
+    fun back() { if (stack.isNotEmpty()) stack = stack.dropLast(1) else tab = Tab.TODAY }
+    fun notice(message: String) { scope.launch { snack.showSnackbar(message) } }
+    fun openDay(value: String) = push(DAY + value)
+    fun openJournal(value: JournalFilter) { filter = value; go(Tab.JOURNAL) }
+    fun add(date: String = today.toString(), template: Entry? = null) { quick = QuickRequest(date, template) }
+    fun showDemo() { scope.launch { model.showDemo(); filter = JournalFilter(); go(Tab.TODAY) } }
+    fun exitDemo() { model.exitDemo(); filter = JournalFilter(); go(Tab.TODAY) }
+    fun follow(insight: Insight) {
         when {
-            day != null -> day = null
-            month != null -> month = null
-            cardId != null -> cardId = null
-            else -> tab = Tab.DASHBOARD
+            insight.entryId != null -> modal = Sheet.Detail(insight.entryId)
+            insight.merchant != null -> openJournal(JournalFilter(query = insight.merchant))
+            insight.category != null -> openJournal(
+                JournalFilter(category = insight.category, from = today.withDayOfMonth(1).toString(), to = today.toString()),
+            )
         }
     }
-    fun notice(message: String) { scope.launch { snack.showSnackbar(message) } }
-    fun openDay(value: String) { day = value }
+    fun saved(entry: Entry) {
+        quick = null
+        if (closing != null) return
+        scope.launch {
+            snack.currentSnackbarData?.dismiss()
+            val answer = snack.showSnackbar("Đã lưu ${moneyText(entry.amount, entry.currency)} · ${entry.category}", "Hoàn tác", duration = SnackbarDuration.Short)
+            if (answer == SnackbarResult.ActionPerformed) model.edit { void(entry.id, deleted = true) }
+        }
+    }
 
-    BackHandler(enabled = day != null || month != null || cardId != null || tab != Tab.DASHBOARD) { back() }
+    BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
+    val covered = quick != null || closing != null
     Scaffold(
+        // Hidden pages must not be reachable by a screen reader.
+        modifier = if (covered) Modifier.clearAndSetSemantics {} else Modifier,
         containerColor = Ink, contentColor = Paper, contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snack) },
+        snackbarHost = {
+            SnackbarHost(snack, Modifier.padding(bottom = 14.dp)) {
+                Snackbar(it, shape = Cut(8f), containerColor = PanelRaised, contentColor = Paper, actionColor = JadeBright)
+            }
+        },
         bottomBar = {
             Box(Modifier.fillMaxWidth().background(InkDeep).navigationBarsPadding(), contentAlignment = Alignment.Center) {
-                Navigation(tab, onTab = { tab = it; clearRoute() }, add = { modal = Sheet.Edit() })
+                Navigation(tab, onTab = { if (it == Tab.JOURNAL && tab != it) filter = JournalFilter(); go(it) }, add = { add() })
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             AstrolabeBackdrop(Modifier.fillMaxSize())
             Column(Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().displayCutoutPadding()) {
-                // Ornate top brass header bar
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(listOf(InkDeep.copy(alpha = 0.92f), Ink.copy(alpha = 0.72f)))
                         )
-                        .padding(horizontal = 16.dp)
+                        .padding(start = 16.dp, end = 8.dp)
                         .height(56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (day != null || month != null || cardId != null) {
+                    if (stack.isNotEmpty()) {
                         IconAction("back", "Quay lại") { back() }
                     } else {
                         Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
@@ -158,63 +199,66 @@ fun LedgerApp(model: LedgerModel) = LedgerTheme {
                     }
                     LedgerStatus(label, state.demo || sync.connected, syncing = sync.running && sync.connected) {
                         when {
-                            state.demo -> { model.exitDemo(); clearRoute(); tab = Tab.DASHBOARD }
+                            state.demo -> exitDemo()
                             sync.connected -> model.syncNow()
                             else -> modal = Sheet.Connection
                         }
                     }
+                    IconAction("settings", "Cài đặt") { push(SETTINGS) }
                 }
                 HeaderRule()
-                val route = listOf(tab.name, month.orEmpty(), day.orEmpty(), cardId.orEmpty(), state.demo.toString())
-                    .joinToString("/")
+                val view = overview
+                val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString()).joinToString("/")
                 val pageState = rememberSaveableStateHolder()
-                Crossfade(route, animationSpec = tween(180), label = "Trang sổ") { page ->
+                if (state.loaded && view != null) Crossfade(route, animationSpec = tween(180), label = "Trang sổ") { page ->
                     pageState.SaveableStateProvider(page) {
-                        val parts = page.split("/")
-                        val pageTab = Tab.valueOf(parts[0])
-                        val pageMonth = parts[1].ifBlank { null }
-                        val pageDay = parts[2].ifBlank { null }
-                        val pageCard = state.cards.find { it.id == parts[3] }
-                        val listState = rememberLazyListState()
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            state = listState,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            contentPadding = PaddingValues(
-                                start = 16.dp, end = 16.dp, top = 14.dp, bottom = 30.dp
-                            ),
-                        ) {
-                            when {
-                                pageDay != null -> journal(
-                                    state, today, pageDay, own, { openDay(it) }, { modal = Sheet.Detail(it) },
-                                    { modal = Sheet.Split(it) }, { modal = Sheet.Edit(makeEntry(pageDay)) }
+                        val (tabName, top) = page.split("/")
+                        val card = state.cards.find { CARD + it.id == top }
+                        when {
+                            top.startsWith(DAY) -> JournalPage(
+                                state, today, top.removePrefix(DAY), own, JournalFilter(), {}, ::openDay, { modal = Sheet.Detail(it) },
+                                { modal = Sheet.Split(it) }, { add(top.removePrefix(DAY)) },
+                            )
+                            card != null -> PageList {
+                                cardDetail(
+                                    state, card, today, edit = { modal = Sheet.Card(card) },
+                                    fund = { modal = Sheet.Fund(card.id, it) }, open = { modal = Sheet.Detail(it) },
                                 )
-                                pageMonth != null -> monthView(state, YearMonth.parse(pageMonth), own, { month = it }, { openDay(it) })
-                                pageCard != null -> cardDetail(
-                                    state, pageCard, today, edit = { modal = Sheet.Card(pageCard) },
-                                    fund = { modal = Sheet.Fund(pageCard.id, it) }, open = { modal = Sheet.Detail(it) }
-                                )
-                                pageTab == Tab.DASHBOARD -> dashboard(
-                                    state, today, own, { own = it }, ::openDay,
-                                    { month = YearMonth.from(today).toString() }, { cardId = it },
-                                    { modal = Sheet.Detail(it) }, { modal = Sheet.Edit() },
-                                    { scope.launch { model.showDemo() } }, { tab = Tab.CARDS }, { tab = Tab.JOURNAL },
-                                )
-                                pageTab == Tab.JOURNAL -> journal(
-                                    state, today, null, own, { openDay(it) }, { modal = Sheet.Detail(it) },
-                                    { modal = Sheet.Split(it) }, { modal = Sheet.Edit() }
-                                )
-                                pageTab == Tab.CARDS -> cardsScreen(state, today, { modal = Sheet.Card() }, { cardId = it })
-                                else -> settings(
-                                    state, sync, connection, { modal = Sheet.Connection }, model::syncNow,
-                                    { scope.launch { model.showDemo(); clearRoute(); tab = Tab.DASHBOARD } },
-                                    { model.exitDemo(); clearRoute(); tab = Tab.DASHBOARD }, { tab = Tab.CARDS },
-                                )
+                            }
+                            top == GOALS -> PageList { goalsPage(view) { modal = Sheet.Limit(it) } }
+                            top == SETTINGS -> PageList {
+                                settings(state, sync, connection, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo) { go(Tab.CARDS) }
+                            }
+                            tabName == Tab.JOURNAL.name -> JournalPage(
+                                state, today, null, own, filter, { filter = it }, ::openDay, { modal = Sheet.Detail(it) },
+                                { modal = Sheet.Split(it) }, { add() },
+                            )
+                            tabName == Tab.ANALYSIS.name -> AnalysisPage(
+                                state, view, today, own, { own = it },
+                                AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal),
+                            )
+                            tabName == Tab.CARDS.name -> PageList { cardsScreen(state, today, { modal = Sheet.Card() }, { push(CARD + it) }) }
+                            else -> PageList {
+                                todayPage(state, view, today, TodayActions(
+                                    goals = { if (view.budget == null) modal = Sheet.Limit(Goal(view.currency, amount = 0)) else push(GOALS) },
+                                    closeDay = { closing = it }, add = { add() }, repeat = { add(template = it) }, insight = ::follow,
+                                    analysis = { go(Tab.ANALYSIS) }, journal = { openJournal(JournalFilter()) },
+                                    entry = { modal = Sheet.Detail(it) }, demo = ::showDemo,
+                                ))
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    Rising(closing) { day ->
+        overview?.let { CloseDay(model, state, it, day, today, add = { add(day.toString()) }, close = { closing = null }) }
+    }
+    Rising(quick) { request ->
+        key(request.serial) {
+            QuickAdd(model, state, request.date, today, request.template, { quick = null }, { quick = null; modal = Sheet.Edit(it) }, ::saved)
         }
     }
 
@@ -230,11 +274,32 @@ fun LedgerApp(model: LedgerModel) = LedgerTheme {
             is Sheet.Card -> CardForm(model, sheet.card, ::close)
             is Sheet.Fund -> state.cards.find { it.id == sheet.cardId }?.let { FundForm(model, state, it, sheet.reconcile, ::close) }
             is Sheet.Refund -> state.activeEntries.find { it.id == sheet.entryId }?.let { RefundForm(model, state, it, ::close) }
+            is Sheet.Limit -> GoalForm(model, state, sheet.goal, overview?.currencies.orEmpty(), today, ::close)
             Sheet.Connection -> ConnectionForm(model, connection, ::close)
             null -> Unit
         }
     }
 }
+
+/** Keeps drawing the last value while it slides away, after the caller has already cleared it. */
+@Composable
+private fun <T : Any> Rising(value: T?, content: @Composable (T) -> Unit) {
+    val last = remember { mutableStateOf(value) }
+    if (value != null) last.value = value
+    AnimatedVisibility(
+        value != null,
+        enter = slideInVertically(tween(220)) { it / 6 } + fadeIn(tween(160)),
+        exit = slideOutVertically(tween(180)) { it / 6 } + fadeOut(tween(140)),
+    ) { last.value?.let { content(it) } }
+}
+
+@Composable
+fun PageList(content: LazyListScope.() -> Unit) = LazyColumn(
+    modifier = Modifier.fillMaxSize(), state = rememberLazyListState(),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 30.dp),
+    content = content,
+)
 
 @Composable
 private fun HeaderRule() {
@@ -252,23 +317,14 @@ private fun HeaderRule() {
     }
 }
 
-private fun makeEntry(date: String) = Entry(
-    date = date, time = vn.qltc.sokysu.data.nowTime(), currency = vn.qltc.sokysu.data.defaultCurrency,
-    amount = 0, merchant = "", cardId = vn.qltc.sokysu.data.CASH, cardName = "Tiền mặt",
-)
-
 @Composable
 private fun LedgerStatus(label: String, active: Boolean, syncing: Boolean, click: () -> Unit) {
     val tint = if (active) JadeBright else Muted
-    val pulse = if (active) {
-        val transition = rememberInfiniteTransition(label = "StatusPulse")
-        val value by transition.animateFloat(
-            initialValue = 0.45f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(if (syncing) 650 else 1700), RepeatMode.Reverse),
-            label = "GlowAlpha",
-        )
-        value
-    } else 0.7f
+    // Moves only while something is happening; an endless pulse would redraw the header all day.
+    val pulse = if (syncing) rememberInfiniteTransition(label = "StatusPulse").animateFloat(
+        initialValue = 0.45f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "GlowAlpha",
+    ) else null
     val shape = Cut(8f)
     Box(
         Modifier.height(48.dp).tactileClickable(role = Role.Button, pressedScale = 0.95f, onClick = click),
@@ -285,11 +341,10 @@ private fun LedgerStatus(label: String, active: Boolean, syncing: Boolean, click
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(8.dp), contentAlignment = Alignment.Center) {
-                if (active) {
-                    Box(Modifier.size(8.dp).background(tint.copy(alpha = 0.32f * pulse), CircleShape))
-                }
-                Box(Modifier.size(4.5.dp).background(tint.copy(alpha = if (active) 0.75f + 0.25f * pulse else 0.8f), CircleShape))
+            Canvas(Modifier.size(8.dp)) {
+                val glow = pulse?.value ?: 0.7f
+                if (active) drawCircle(tint.copy(alpha = 0.32f * glow))
+                drawCircle(tint.copy(alpha = if (active) 0.75f + 0.25f * glow else 0.8f), size.minDimension * .28f)
             }
             Text(label, color = tint, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
         }
@@ -316,11 +371,11 @@ private fun Navigation(selected: Tab, onTab: (Tab) -> Unit, add: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TabItem(Tab.DASHBOARD, selected, Modifier.weight(1f), onTab)
+                TabItem(Tab.TODAY, selected, Modifier.weight(1f), onTab)
                 TabItem(Tab.JOURNAL, selected, Modifier.weight(1f), onTab)
                 Spacer(Modifier.width(68.dp))
+                TabItem(Tab.ANALYSIS, selected, Modifier.weight(1f), onTab)
                 TabItem(Tab.CARDS, selected, Modifier.weight(1f), onTab)
-                TabItem(Tab.SETTINGS, selected, Modifier.weight(1f), onTab)
             }
         }
         // Floating Royal Seal Diamond "+" Crest
@@ -329,7 +384,7 @@ private fun Navigation(selected: Tab, onTab: (Tab) -> Unit, add: () -> Unit) {
                 .align(Alignment.TopCenter)
                 .offset(y = (-14).dp)
                 .size(60.dp)
-                .semantics { contentDescription = "Thêm giao dịch" }
+                .semantics { contentDescription = "Ghi khoản chi" }
                 .tactileClickable(role = Role.Button, pressedScale = 0.90f, onClick = add),
             contentAlignment = Alignment.Center,
         ) {
@@ -390,7 +445,8 @@ private fun TabItem(tab: Tab, selected: Tab, modifier: Modifier, onClick: (Tab) 
             Sigil(tab.icon, color, Modifier.size(20.dp))
             Text(
                 tab.title, color = if (current) Paper else Muted,
-                fontSize = 10.5.sp,
+                // Four fixed slots cannot grow with the text size; the icon and the page title still do their part.
+                fontSize = with(LocalDensity.current) { 12.dp.toSp() }, maxLines = 1, softWrap = false,
                 fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
                 letterSpacing = 0.15.sp,
             )

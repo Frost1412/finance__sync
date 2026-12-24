@@ -81,7 +81,29 @@ fun appsScriptUrl(input: String): String {
     return url
 }
 
-data class RemoteLedger(val entries: List<Entry>, val cards: List<WalletCard>, val topups: List<Topup>, val cursor: String)
+data class RemoteLedger(
+    val entries: List<Entry>, val cards: List<WalletCard>, val topups: List<Topup>, val cursor: String,
+    val skipped: List<String> = emptyList(),
+)
+
+/** One hand-edited row that cannot be read must not hold back every other row, on this pull or the next. */
+fun decodeLedger(result: JSONObject): RemoteLedger {
+    // A reply without this list is not a ledger at all, unlike a ledger with one bad row.
+    result.getJSONArray("transactions")
+    val skipped = mutableListOf<String>()
+    fun <T> read(table: String, idKey: String, decode: (JSONObject) -> T): List<T> =
+        result.optJSONArray(table)?.objects().orEmpty().mapNotNull { record ->
+            try { decode(record) } catch (_: Exception) {
+                skipped += record.optString(idKey).ifBlank { table }
+                null
+            }
+        }
+    return RemoteLedger(
+        read("transactions", "id", ::decodeEntry), read("cards", "card_id", ::decodeCard),
+        read("topups", "topup_id", ::decodeTopup),
+        result.getString("server_time").also { Instant.parse(it) }, skipped,
+    )
+}
 
 class SheetsFailure(val code: Int, message: String) : IOException(message)
 
@@ -93,13 +115,7 @@ class Sheets(private val connection: Connection) {
     fun pull(since: String): RemoteLedger {
         val token = URLEncoder.encode(connection.token, "UTF-8")
         val cursor = URLEncoder.encode(since, "UTF-8")
-        val result = request("${connection.url}?token=$token&since=$cursor")
-        return RemoteLedger(
-            result.getJSONArray("transactions").objects().map(::decodeEntry),
-            result.optJSONArray("cards")?.objects()?.map(::decodeCard).orEmpty(),
-            result.optJSONArray("topups")?.objects()?.map(::decodeTopup).orEmpty(),
-            result.getString("server_time").also { Instant.parse(it) },
-        )
+        return decodeLedger(request("${connection.url}?token=$token&since=$cursor"))
     }
 
     private fun request(url: String, payload: JSONObject? = null): JSONObject {
