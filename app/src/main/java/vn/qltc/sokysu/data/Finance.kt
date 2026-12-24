@@ -151,9 +151,13 @@ val incomeCategories = listOf("Lương", "Thưởng", "Kinh doanh", "Được t�
 fun income(entries: List<Entry>): Map<String, Long> =
     entries.filter { it.active && it.effectiveKind == Kind.INCOME }.groupingBy(Entry::currency).fold(0L) { total, entry -> total + entry.amount }
 
-fun searchText(text: String): String =
-    Normalizer.normalize(text.lowercase(Locale.ROOT).replace('đ', 'd'), Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
+private val accents = Regex("\\p{M}+")
+
+fun searchText(text: String): String {
+    val plain = text.lowercase(Locale.ROOT).replace('đ', 'd')
+    // Nothing to strip from plain ASCII, and long ledgers normalize thousands of names.
+    return if (plain.all { it < '\u0080' }) plain else Normalizer.normalize(plain, Normalizer.Form.NFD).replace(accents, "")
+}
 
 fun categorize(merchant: String): String {
     val name = searchText(merchant)

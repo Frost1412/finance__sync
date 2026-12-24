@@ -254,7 +254,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                             )
                             card != null -> PageList {
                                 cardDetail(
-                                    state, card, today, s, edit = { modal = Sheet.Card(card) },
+                                    state, card, s, edit = { modal = Sheet.Card(card) },
                                     fund = { modal = Sheet.Fund(card.id, it) }, open = { modal = Sheet.Detail(it) },
                                 )
                             }
@@ -270,7 +270,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                                 state, view, today, own, { own = it },
                                 AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal),
                             )
-                            tabName == Tab.CARDS.name -> PageList { cardsScreen(state, today, s, { modal = Sheet.Card() }, { push(CARD + it) }) }
+                            tabName == Tab.CARDS.name -> PageList { cardsScreen(state, s, { modal = Sheet.Card() }, { push(CARD + it) }) }
                             else -> PageList {
                                 todayPage(state, view, today, s, TodayActions(
                                     goals = { if (state.goals.isEmpty()) limit = Goal(view.currency, amount = 0) else push(GOALS) },
