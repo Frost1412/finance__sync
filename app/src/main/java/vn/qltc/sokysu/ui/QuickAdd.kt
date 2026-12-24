@@ -86,18 +86,19 @@ import vn.qltc.sokysu.data.typedText
 fun QuickAdd(
     model: LedgerModel, state: Snapshot, date: String, today: LocalDate, template: Entry?,
     addCard: () -> Unit, close: () -> Unit, details: (Entry) -> Unit, saved: (Entry) -> Unit,
+    guided: Boolean = false,
 ) {
     val s = LocalStrings.current
     val currencies = remember(state.cards, state.activeEntries) {
-        (currenciesByUse(state.activeEntries, today) + state.cards.map { it.currency }).ifEmpty { listOf(defaultCurrency) }.distinct()
+        (currenciesByUse(state.activeEntries, today) + state.cards.map { it.currency }).ifEmpty { listOf(model.guide.currency ?: defaultCurrency) }.distinct()
     }
     fun latest(kind: Kind) = state.activeEntries.firstOrNull { it.effectiveKind == kind }
     fun methodOf(entry: Entry) = resolveCard(entry, state.cards)?.id ?: payMethod(entry)?.id
     val last = remember { template ?: latest(Kind.EXPENSE) }
     var kind by rememberSaveable { mutableStateOf(Kind.EXPENSE) }
     val incoming = kind == Kind.INCOME
-    var method by rememberSaveable { mutableStateOf(last?.let(::methodOf) ?: CASH) }
-    var currency by rememberSaveable { mutableStateOf(last?.currency ?: currencies.first()) }
+    var method by rememberSaveable { mutableStateOf(last?.let(::methodOf) ?: model.guide.method ?: CASH) }
+    var currency by rememberSaveable { mutableStateOf(last?.currency ?: model.guide.currency ?: currencies.first()) }
     /** Empty means "now", read when saving rather than when the screen was opened. */
     var moment by rememberSaveable { mutableStateOf(if (date == today.toString()) "" else "${date}T${nowTime()}") }
     var amount by rememberSaveable { mutableStateOf(template?.let { typedAmount(it.amount, it.currency) }.orEmpty()) }
@@ -157,6 +158,7 @@ fun QuickAdd(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (guided || !state.demo) QuickHint(model.guide, guided, typed = amount.isNotEmpty())
             CategoryGrid(category, if (incoming) incomeCategories else categories) { chosen = it; focus.clearFocus() }
             Field(if (incoming) s.pick("Từ đâu? (không bắt buộc)", "From where? (optional)") else s.pick("Ở đâu? (không bắt buộc)", "Where? (optional)"), merchant, { merchant = it })
         }

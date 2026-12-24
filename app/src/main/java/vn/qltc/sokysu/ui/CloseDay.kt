@@ -147,6 +147,7 @@ fun CloseDay(
                     Size((size.width * progress - size.height).coerceAtLeast(0f), size.height * .22f), radius)
             }
         }
+        if (!state.demo) OneTimeHint(model.guide, Hint.CLOSE_DAY, s.pick("Chốt sổ là xác nhận đã ghi đủ. Ngày không chi cũng tính.", "Closing confirms the day is complete. Days without spending count too."))
         AnimatedContent(
             step, Modifier.weight(1f),
             transitionSpec = {

@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import vn.qltc.sokysu.R
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.SyncState
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Insight
@@ -47,22 +50,14 @@ import vn.qltc.sokysu.data.moneyText
 class TodayActions(
     val goals: () -> Unit, val closeDay: (LocalDate) -> Unit, val add: () -> Unit, val repeat: (Entry) -> Unit,
     val insight: (Insight) -> Unit, val analysis: () -> Unit, val journal: () -> Unit,
-    val entry: (String) -> Unit, val demo: () -> Unit,
+    val entry: (String) -> Unit, val demo: () -> Unit, val guide: () -> Unit, val sync: SyncState,
 )
 
 /** One screen, one question: how is today going, and what is the next small step? */
 fun LazyListScope.todayPage(state: Snapshot, view: Overview, today: LocalDate, s: AppStrings, act: TodayActions) {
     item("hero") { Hero(view, today, canPlan = state.activeEntries.isNotEmpty(), s, act.goals) }
     if (state.activeEntries.isEmpty()) {
-        item("start") {
-            LedgerPanel(Modifier.metaphorEntrance("today-start", delayMs = 70), accent = CarmineBright) {
-                Headline(s.pick("Bắt đầu bằng một khoản", "Start with one entry"), size = 22)
-                Quiet(s.pick("Ghi khoản chi gần nhất của bạn, mất chừng năm giây. Hoặc xem thử sổ mẫu đã có sẵn bốn tháng dữ liệu.",
-                    "Log your latest expense, it takes about five seconds. Or look around the sample ledger with four months of data."))
-                BigAction(s.pick("Ghi khoản đầu tiên", "Log the first one"), onClick = act.add)
-                if (!state.demo) Link(s.viewDemo, act.demo)
-            }
-        }
+        item("start") { EmptyLedger(state.demo, act) }
         return
     }
     item("streak") { StreakPanel(view.streak, s, act.closeDay) }
@@ -85,6 +80,30 @@ fun LazyListScope.todayPage(state: Snapshot, view: Overview, today: LocalDate, s
     }
     item("recent") { Column { Section(s.recentEntries, s.tabJournal, act.journal) } }
     items(state.activeEntries.take(4), key = { "recent-" + it.id }) { TransactionRow(it, state.cards, s) { act.entry(it.id) } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EmptyLedger(demo: Boolean, act: TodayActions) {
+    val s = LocalStrings.current
+    val sync = act.sync
+    LedgerPanel(Modifier.metaphorEntrance("today-start", delayMs = 70), accent = CarmineBright) {
+        // Someone restoring a ledger should not be told to start over while it is on its way.
+        if (sync.connected && sync.running) {
+            Headline(s.pick("Đang tải sổ của bạn về", "Bringing your ledger back"), size = 22)
+            Quiet(s.pick("Các khoản trên Google Sheets sẽ hiện ở đây khi tải xong.", "Entries from Google Sheets appear here once they arrive."))
+            return@LedgerPanel
+        }
+        Headline(s.pick("Bắt đầu bằng một khoản", "Start with one entry"), size = 22)
+        if (sync.connected && sync.message.isNotBlank()) Quiet("Google Sheets: " + s.syncMessage(sync.message))
+        Quiet(s.pick("Ghi khoản chi gần nhất của bạn, mất chừng năm giây. Hoặc xem thử sổ mẫu đã có sẵn bốn tháng dữ liệu.",
+            "Log your latest expense, it takes about five seconds. Or look around the sample ledger with four months of data."))
+        BigAction(s.pick("Ghi khoản đầu tiên", "Log the first one"), onClick = act.add)
+        if (!demo) FlowRow {
+            Link(s.viewDemo, act.demo)
+            Link(s.pick("Xem hướng dẫn", "Show the guide"), act.guide)
+        }
+    }
 }
 
 @Composable

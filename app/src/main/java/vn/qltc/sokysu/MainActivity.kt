@@ -41,6 +41,7 @@ import vn.qltc.sokysu.data.Topup
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.overviewOf
 import vn.qltc.sokysu.ui.AppLang
+import vn.qltc.sokysu.ui.GuideStore
 import vn.qltc.sokysu.ui.LedgerApp
 import vn.qltc.sokysu.ui.stringsFor
 import java.time.LocalDate
@@ -88,6 +89,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     private val sample by lazy {
         Repository(Room.inMemoryDatabaseBuilder(application, LedgerDatabase::class.java).build())
     }
+    val guide = GuideStore(application)
     private val demoMode = MutableStateFlow(false)
     private val current get() = if (demoMode.value) sample else live
     val snapshot = demoMode.flatMapLatest { demo ->

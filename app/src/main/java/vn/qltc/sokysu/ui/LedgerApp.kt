@@ -83,9 +83,11 @@ import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.Insight
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.NextMove
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.newId
+import vn.qltc.sokysu.data.startingIn
 
 private enum class Tab(val icon: String) {
     TODAY("dashboard"), JOURNAL("journal"), ANALYSIS("chart"), CARDS("cards");
@@ -125,7 +127,9 @@ fun LedgerApp(model: LedgerModel) = LedgerTheme {
 @Composable
 private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     val state by model.snapshot.collectAsStateWithLifecycle()
-    val overview by model.overview.collectAsStateWithLifecycle()
+    val latest by model.overview.collectAsStateWithLifecycle()
+    val overview = latest?.startingIn(model.guide.currency)
+    val guide = model.guide.visible(state)
     val today by model.today.collectAsStateWithLifecycle()
     val sync by model.sync.collectAsStateWithLifecycle()
     val connection by model.connection.collectAsStateWithLifecycle()
@@ -151,6 +155,17 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     fun add(date: String = today.toString(), template: Entry? = null) { quick = QuickRequest(date, template) }
     fun showDemo() { scope.launch { model.showDemo(); filter = JournalFilter(); go(Tab.TODAY) } }
     fun exitDemo() { model.exitDemo(); filter = JournalFilter(); go(Tab.TODAY) }
+    fun showGuide() { model.guide.reopen(state, overview?.currency ?: return) }
+    fun leaveGuide(move: NextMove?) {
+        when (move) {
+            NextMove.LIMIT -> overview?.let { limit = Goal(it.currency, amount = 0) }
+            NextMove.CARD -> go(Tab.CARDS)
+            NextMove.SPLIT -> openJournal(JournalFilter())
+            NextMove.CATEGORY_LIMIT -> { go(Tab.TODAY); push(GOALS) }
+            NextMove.ANALYSIS -> go(Tab.ANALYSIS)
+            NextMove.CLOSE_DAY, null -> Unit
+        }
+    }
     fun follow(insight: Insight) {
         when {
             insight.entryId != null -> modal = Sheet.Detail(insight.entryId)
@@ -162,7 +177,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
     fun saved(entry: Entry) {
         quick = null
-        if (closing != null) return
+        if (closing != null || guide != null) return
         scope.launch {
             snack.currentSnackbarData?.dismiss()
             val answer = snack.showSnackbar(
@@ -174,7 +189,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
 
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
-    val covered = quick != null || closing != null || limit != null
+    val covered = quick != null || closing != null || limit != null || guide != null
     Scaffold(
         // Hidden pages must not be reachable by a screen reader.
         modifier = if (covered) Modifier.clearAndSetSemantics {} else Modifier,
@@ -233,7 +248,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                     RouteSlashEffect(route, Modifier.matchParentSize())
                 }
                 val pageState = rememberSaveableStateHolder()
-                if (state.loaded && view != null) AnimatedContent(
+                if (state.loaded && view != null && guide == null) AnimatedContent(
                     targetState = route,
                     transitionSpec = {
                         val forward = targetState >= initialState
@@ -260,23 +275,29 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                             }
                             top == GOALS -> PageList { goalsPage(view, s) { limit = it } }
                             top == SETTINGS -> PageList {
-                                settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo) { go(Tab.CARDS) }
+                                settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide) { go(Tab.CARDS) }
                             }
                             tabName == Tab.JOURNAL.name -> JournalPage(
                                 state, today, null, own, filter, { filter = it }, ::openDay, { modal = Sheet.Detail(it) },
                                 { modal = Sheet.Split(it) }, { add() },
                             )
-                            tabName == Tab.ANALYSIS.name -> AnalysisPage(
-                                state, view, today, own, { own = it },
-                                AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal),
-                            )
+                            tabName == Tab.ANALYSIS.name -> Column {
+                                if (!state.demo && view.currencies.isNotEmpty()) OneTimeHint(
+                                    model.guide, Hint.ANALYSIS, s.pick("Chạm một danh mục hay nơi chi để xem các khoản phía sau.", "Tap a category or place to see the entries behind it."),
+                                    Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                                )
+                                AnalysisPage(
+                                    state, view, today, own, { own = it },
+                                    AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal),
+                                )
+                            }
                             tabName == Tab.CARDS.name -> PageList { cardsScreen(state, today, s, { modal = Sheet.Card() }, { push(CARD + it) }) }
                             else -> PageList {
                                 todayPage(state, view, today, s, TodayActions(
                                     goals = { if (state.goals.isEmpty()) limit = Goal(view.currency, amount = 0) else push(GOALS) },
                                     closeDay = { closing = it }, add = { add() }, repeat = { add(template = it) }, insight = ::follow,
                                     analysis = { go(Tab.ANALYSIS) }, journal = { openJournal(JournalFilter()) },
-                                    entry = { modal = Sheet.Detail(it) }, demo = ::showDemo,
+                                    entry = { modal = Sheet.Detail(it) }, demo = ::showDemo, guide = ::showGuide, sync = sync,
                                 ))
                             }
                         }
@@ -286,6 +307,10 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         }
     }
 
+    if (guide != null) Onboarding(
+        model, state, guide, today, lang, connection != null, hidden = quick != null,
+        demo = ::showDemo, connect = { modal = Sheet.Connection }, log = { add() }, leave = ::leaveGuide,
+    )
     Rising(closing) { day ->
         overview?.let { CloseDay(model, state, it, day, today, add = { add(day.toString()) }, close = { closing = null }) }
     }
@@ -294,7 +319,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
     Rising(quick) { request ->
         key(request.serial) {
-            QuickAdd(model, state, request.date, today, request.template, { modal = Sheet.Card() }, { quick = null }, { quick = null; modal = Sheet.Edit(it) }, ::saved)
+            QuickAdd(model, state, request.date, today, request.template, { modal = Sheet.Card() }, { quick = null }, { quick = null; modal = Sheet.Edit(it) }, ::saved, guided = guide != null)
         }
     }
 
