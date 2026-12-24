@@ -40,7 +40,7 @@ fun payMethod(entry: Entry): PayMethod? =
 fun newId(): String = UUID.randomUUID().toString()
 
 enum class Kind(val title: String) {
-    EXPENSE("Chi tiêu"), REFUND("Hoàn tiền"), TOPUP("Nạp tiền"), VOID("Đã hủy")
+    EXPENSE("Chi tiêu"), INCOME("Tiền vào"), REFUND("Hoàn tiền"), TOPUP("Nạp tiền"), VOID("Đã hủy")
 }
 
 enum class CardType(val title: String) { PREPAID("Trả trước"), POSTPAID("Trả sau") }

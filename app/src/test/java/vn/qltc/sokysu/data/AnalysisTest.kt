@@ -61,6 +61,16 @@ class AnalysisTest {
     }
 
     @Test
+    fun incomeIsCountedForTheSameStretchAsSpending() {
+        val rows = listOf(entry("2026-12-02", 4000, "Chợ"), entry("2026-12-05", 90_000, "Studio").copy(kind = "INCOME"),
+            entry("2026-12-28", 5000, "Ghi trước").copy(kind = "INCOME"), entry("2026-11-05", 80_000, "Studio").copy(kind = "INCOME"))
+        fun month(offset: Int) = analyze(rows, emptyList(), windowOf(DashboardRange.MONTH, today, offset), "EUR", own = true)
+        assertEquals(90_000L to 4000L, month(0).income to month(0).net)
+        assertEquals(80_000L, month(-1).income)
+        assertTrue(month(0).recurring.isEmpty() && month(0).merchants.single().name == "Chợ")
+    }
+
+    @Test
     fun forecastAddsDueBillsAndIsNotStretchedByOneBigPurchase() {
         val daily = (1L..28L).map { entry(today.minusDays(it).toString(), 1000, "Quán $it") }
         val bill = (1L..3L).map { entry(LocalDate.of(2026, 12, 28).minusMonths(it).toString(), 3000, "Vodafone") }

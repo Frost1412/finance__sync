@@ -70,7 +70,7 @@ function harness() {
   return {
     sheets,
     post: (payload, auth = token) => JSON.parse(context.doPost({postData: {contents: JSON.stringify({token: auth, ...payload})}})),
-    get: (since = '', auth = token) => JSON.parse(context.doGet({parameter: {token: auth, since}})),
+    get: (since = '', auth = token, v = '2') => JSON.parse(context.doGet({parameter: {token: auth, since, v}})),
   };
 }
 
@@ -121,6 +121,18 @@ test('keeps payment methods without a card apart from real cards', () => {
     assert.equal(api.post({id: `tx-${id}`, amount: 1, currency: 'EUR', card_id: id}).status, 'ok');
   });
   assert.deepEqual(api.get().transactions.map((row) => row.card_id), ['cash', 'transfer', 'ewallet', 'bankcard']);
+});
+
+test('hides income from app versions that cannot read it', () => {
+  const api = harness();
+  assert.equal(api.post({id: 'pay', tx_type: 'INCOME', amount: 100, currency: 'EUR', merchant: 'Grab'}).status, 'ok');
+  assert.equal(api.post({id: 'buy', amount: 5, currency: 'EUR', merchant: 'Lidl'}).status, 'ok');
+  const row = api.get().transactions.find(({id}) => id === 'pay');
+  assert.equal(row.tx_type, 'INCOME');
+  assert.equal(row.category, 'Khác');
+  assert.deepEqual(api.get('', undefined, undefined).transactions.length, 2);
+  assert.deepEqual(api.get('', undefined, '1').transactions.map(({id}) => id), ['buy']);
+  assert.deepEqual(api.get('', undefined, '').transactions.map(({id}) => id), ['buy']);
 });
 
 test('mirrors topups idempotently and carries deletion through the pull response', () => {

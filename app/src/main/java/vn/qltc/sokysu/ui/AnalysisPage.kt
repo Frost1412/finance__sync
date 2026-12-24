@@ -37,6 +37,7 @@ import vn.qltc.sokysu.data.Cadence
 import vn.qltc.sokysu.data.DashboardRange
 import vn.qltc.sokysu.data.Forecast
 import vn.qltc.sokysu.data.Insight
+import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Recurring
 import vn.qltc.sokysu.data.SpendingPoint
@@ -102,6 +103,7 @@ fun AnalysisPage(state: Snapshot, view: Overview, today: LocalDate, own: Boolean
         }
         val result = data ?: return@PageList
         item("total") { TotalPanel(result, budget, act.openDay) { range = DashboardRange.MONTH; offset = it } }
+        if (result.income > 0) item("flow") { FlowPanel(result) { act.journal(JournalFilter(flow = Kind.INCOME.name, from = window.start.toString(), to = window.through.toString())) } }
         if (result.empty) return@PageList
         result.forecast?.let { item("forecast") { ForecastPanel(it, budget, currency) } }
         val notes = insights(result, budget, s)
@@ -109,7 +111,7 @@ fun AnalysisPage(state: Snapshot, view: Overview, today: LocalDate, own: Boolean
             Panel(s.pick("Có gì đáng chú ý?", "What stands out?")) { notes.forEach { note ->
                 InsightRow(note) {
                     if (note.category == null) act.insight(note)
-                    else act.journal(JournalFilter(category = note.category, from = window.start.toString(), to = window.through.toString()))
+                    else act.journal(JournalFilter(category = note.category, flow = Kind.EXPENSE.name, from = window.start.toString(), to = window.through.toString()))
                 }
             } }
         }
@@ -119,7 +121,7 @@ fun AnalysisPage(state: Snapshot, view: Overview, today: LocalDate, own: Boolean
                 if (result.net != result.charts.expenses) Quiet(moneyText(result.charts.expenses - result.net, currency).let { s.pick("Trước khi trừ $it hoàn tiền.", "Before $it in refunds.") })
                 result.categories.forEach { row ->
                     CategoryBar(row, result.categories.first().amount, result.charts.expenses, currency) {
-                        act.journal(JournalFilter(category = row.label, from = window.start.toString(), to = window.through.toString()))
+                        act.journal(JournalFilter(category = row.label, flow = Kind.EXPENSE.name, from = window.start.toString(), to = window.through.toString()))
                     }
                 }
             }
@@ -201,6 +203,20 @@ private fun TotalPanel(data: Analysis, budget: BudgetStatus?, openDay: (String) 
             }
         }
     }
+}
+
+@Composable
+private fun FlowPanel(data: Analysis, open: () -> Unit) = Panel(LocalStrings.current.pick("Vào bao nhiêu, ra bao nhiêu?", "How much in, how much out?")) {
+    val s = LocalStrings.current
+    val left = data.income - data.net
+    DataRow(s.kindTitle(Kind.INCOME), null, moneyText(data.income, data.currency), open)
+    DataRow(s.pick("Tiền ra", "Money out"), null, moneyText(data.net, data.currency))
+    Rule()
+    DataRow(
+        if (left >= 0) s.pick("Còn lại", "Left over") else s.pick("Chi nhiều hơn thu", "Spent beyond income"),
+        if (left < 0 || data.net <= 0) null else shareText(data.net, data.income, s).let { s.pick("Đã chi $it số tiền vào", "$it of the money in is spent") },
+        moneyText(abs(left), data.currency),
+    )
 }
 
 @Composable

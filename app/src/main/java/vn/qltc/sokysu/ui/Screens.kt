@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +62,7 @@ import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.balance
 import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.needsCard
 import vn.qltc.sokysu.data.payMethod
@@ -68,19 +71,28 @@ import vn.qltc.sokysu.data.searchText
 import vn.qltc.sokysu.data.spending
 
 /** Narrows the journal; the analysis page opens it with the slice behind a number. */
-data class JournalFilter(val query: String = "", val category: String = "", val open: Boolean = false, val from: String = "", val to: String = "") {
+data class JournalFilter(
+    val query: String = "", val category: String = "", val open: Boolean = false, val from: String = "", val to: String = "",
+    /** Kind name to show only money out or only money in. */
+    val flow: String = "",
+) {
     val active get() = this != JournalFilter()
 
     fun matches(entry: Entry, words: List<String>, cards: List<WalletCard>, s: AppStrings): Boolean =
         (category.isEmpty() || entry.category == category) &&
             (from.isEmpty() || entry.date >= from) && (to.isEmpty() || entry.date <= to) &&
             (!open || isOpen(entry, cards)) &&
+            when (flow) {
+                Kind.INCOME.name -> entry.effectiveKind == Kind.INCOME
+                Kind.EXPENSE.name -> entry.effectiveKind == Kind.EXPENSE || entry.effectiveKind == Kind.REFUND
+                else -> true
+            } &&
             (words.isEmpty() || searchText("${entry.merchant} ${entry.note} ${entry.category} ${s.categoryLabel(entry.category)} ${entry.cardName} ${payMethod(entry)?.let(s::methodLabel).orEmpty()}").let { text -> words.all { it in text } })
 
     companion object {
         val Saver = listSaver<JournalFilter, Any>(
-            { listOf(it.query, it.category, it.open, it.from, it.to) },
-            { JournalFilter(it[0] as String, it[1] as String, it[2] as Boolean, it[3] as String, it[4] as String) },
+            { listOf(it.query, it.category, it.open, it.from, it.to, it.flow) },
+            { JournalFilter(it[0] as String, it[1] as String, it[2] as Boolean, it[3] as String, it[4] as String, it[5] as String) },
         )
     }
 }
@@ -105,10 +117,17 @@ fun JournalPage(
         if (date == null && all.isNotEmpty()) item("filter") { JournalFilters(all, state.cards, filter, setFilter) }
         if (entries.isNotEmpty() && (date != null || filter.active)) item("total") {
             LedgerPanel {
-                Caption((if (own) s.myShare else s.totalBill).uppercase(), Antique)
-                val totals = spending(entries, own, state.activeEntries)
-                if (totals.isEmpty()) Figure("0", size = 28)
-                totals.toSortedMap().forEach { (currency, amount) -> Figure(moneyText(amount, currency), size = 28) }
+                val spent = spending(entries, own, state.activeEntries)
+                val received = income(entries)
+                if (received.isNotEmpty()) {
+                    Caption(s.kindTitle(Kind.INCOME).uppercase(), JadeBright)
+                    received.toSortedMap().forEach { (currency, amount) -> Figure("+" + moneyText(amount, currency), size = 28) }
+                }
+                if (spent.isNotEmpty() || received.isEmpty()) {
+                    Caption((if (own) s.myShare else s.totalBill).uppercase(), Antique)
+                    if (spent.isEmpty()) Figure("0", size = 28)
+                    spent.toSortedMap().forEach { (currency, amount) -> Figure(moneyText(amount, currency), size = 28) }
+                }
                 Quiet(s.txCount(entries.size))
             }
         }
@@ -147,10 +166,17 @@ private fun JournalFilters(all: List<Entry>, cards: List<WalletCard>, filter: Jo
     val used = remember(all) { all.groupingBy(Entry::category).eachCount().entries.sortedByDescending { it.value }.map { it.key } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Field(s.pick("Tìm nơi chi, ghi chú, thẻ", "Search places, notes, cards"), filter.query, { change(filter.copy(query = it)) })
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val row = rememberLazyListState()
+        // A list keeps its place when something is inserted in front, which would hide "clear" and the chosen chip.
+        LaunchedEffect(filter.active, filter.category, filter.flow, filter.open) { row.scrollToItem(0) }
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (filter.active) item("clear") { Pill("✕ " + s.pick("Bỏ lọc", "Clear"), false, outlined = true) { change(JournalFilter()) } }
             if (filter.from.isNotEmpty()) item("period") {
                 Pill("${displayDate(filter.from).take(5)} – ${displayDate(filter.to).take(5)}", true) { change(filter.copy(from = "", to = "")) }
+            }
+            if (all.any { it.effectiveKind == Kind.INCOME }) items(listOf(Kind.EXPENSE, Kind.INCOME), key = { it.name }) { kind ->
+                val label = if (kind == Kind.INCOME) s.kindTitle(kind) else s.pick("Tiền ra", "Money out")
+                Pill(label, filter.flow == kind.name, outlined = true) { change(filter.copy(flow = if (filter.flow == kind.name) "" else kind.name)) }
             }
             if (open > 0 || filter.open) item("open") { Pill(s.pick("Cần xử lý ($open)", "Needs a look ($open)"), filter.open, outlined = true) { change(filter.copy(open = !filter.open)) } }
             // The chosen one leads, so an active filter is never scrolled out of sight.
@@ -294,20 +320,20 @@ fun TransactionRow(
                 Text(entry.merchant, color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     (if (showDate) displayDate(entry.date) + " · " else "") + entry.time + " · " +
-                        if (entry.effectiveKind == Kind.EXPENSE) s.categoryLabel(entry.category) else s.kindTitle(entry.effectiveKind),
+                        if (entry.effectiveKind == Kind.EXPENSE || entry.effectiveKind == Kind.INCOME) s.categoryLabel(entry.category) else s.kindTitle(entry.effectiveKind),
                     color = Muted, fontSize = 12.5.sp,
                 )
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val prefix = when (entry.effectiveKind) {
                     Kind.EXPENSE -> "−"
-                    Kind.REFUND, Kind.TOPUP -> "+"
+                    Kind.REFUND, Kind.TOPUP, Kind.INCOME -> "+"
                     Kind.VOID -> ""
                 }
                 Text(
                     prefix + moneyText(entry.amount, entry.currency),
                     color = when (entry.effectiveKind) {
-                        Kind.REFUND, Kind.TOPUP -> JadeBright
+                        Kind.REFUND, Kind.TOPUP, Kind.INCOME -> JadeBright
                         Kind.VOID -> Muted
                         else -> Paper
                     },

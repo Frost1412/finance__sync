@@ -26,6 +26,11 @@ class ConnectionStore(context: Context) {
     private val prefs = context.getSharedPreferences("sheets", Context.MODE_PRIVATE)
     private val keyName = "sokysu.sheets.token"
 
+    private companion object {
+        /** Renamed with protocol 2: the first pull after an update starts over and collects rows hidden from older versions. */
+        const val CURSOR = "cursor-v2"
+    }
+
     fun read(): Connection? {
         val url = prefs.getString("url", null) ?: return null
         val encoded = prefs.getString("token", null) ?: return null
@@ -38,7 +43,7 @@ class ConnectionStore(context: Context) {
     fun save(connection: Connection?) {
         val previous = runCatching { read() }.getOrNull()
         if (previous == connection && (connection != null || !prefs.contains("url"))) return
-        val editor = prefs.edit().remove("cursor")
+        val editor = prefs.edit().remove(CURSOR)
         if (connection == null) {
             editor.remove("url").remove("token")
         } else {
@@ -50,9 +55,9 @@ class ConnectionStore(context: Context) {
         check(editor.commit()) { "Không thể lưu kết nối" }
     }
 
-    fun cursor(): String = prefs.getString("cursor", "").orEmpty()
+    fun cursor(): String = prefs.getString(CURSOR, "").orEmpty()
     fun saveCursor(cursor: String) {
-        check(prefs.edit().putString("cursor", cursor).commit()) { "Không thể lưu mốc đồng bộ" }
+        check(prefs.edit().putString(CURSOR, cursor).commit()) { "Không thể lưu mốc đồng bộ" }
     }
 
     private fun key(): SecretKey {
@@ -115,7 +120,7 @@ class Sheets(private val connection: Connection) {
     fun pull(since: String): RemoteLedger {
         val token = URLEncoder.encode(connection.token, "UTF-8")
         val cursor = URLEncoder.encode(since, "UTF-8")
-        return decodeLedger(request("${connection.url}?token=$token&since=$cursor"))
+        return decodeLedger(request("${connection.url}?token=$token&since=$cursor&v=2"))
     }
 
     private fun request(url: String, payload: JSONObject? = null): JSONObject {
@@ -197,7 +202,7 @@ fun decodeEntry(record: JSONObject): Entry = with(record) {
         time = LocalTime.parse(getString("time")).toString().take(5),
         amount = amount, currency = unit, merchant = merchant,
         cardRaw = string("card_raw").trim(), cardId = string("card_id"), cardName = string("card_name", UNKNOWN),
-        location = string("location"), category = string("category").ifBlank { categorize(merchant) },
+        location = string("location"), category = string("category").ifBlank { if (kind == Kind.INCOME) OTHER else categorize(merchant) },
         kind = kind.name, note = string("note"),
         split = optBoolean("is_split"), splitNote = string("split_note"), myShare = share,
         deleted = optBoolean("deleted"), refundOf = string("refund_of"), sync = SYNCED,

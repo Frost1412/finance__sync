@@ -454,6 +454,10 @@ fun categoryIcon(category: String): String = when (category) {
     "Nhà ở" -> "home"
     "Sức khỏe" -> "heart"
     "Học tập" -> "book"
+    "Lương" -> "cash"
+    "Thưởng" -> "star"
+    "Kinh doanh" -> "chart"
+    "Được tặng" -> "gift"
     else -> "diamond"
 }
 
@@ -580,6 +584,8 @@ fun Sigil(name: String, color: Color, modifier: Modifier = Modifier.size(23.dp))
             "cash" -> { wire(2 to 6, 22 to 6, 22 to 18, 2 to 18, 2 to 6); ring(3) }
             "transfer" -> { wire(3 to 8, 20 to 8); wire(16 to 4, 20 to 8, 16 to 12); wire(21 to 16, 4 to 16); wire(8 to 12, 4 to 16, 8 to 20) }
             "phone" -> { wire(7 to 2, 17 to 2, 17 to 22, 7 to 22, 7 to 2); wire(11 to 18, 13 to 18) }
+            "star" -> wire(12 to 2, 15 to 9, 22 to 10, 17 to 15, 18 to 22, 12 to 18, 6 to 22, 7 to 15, 2 to 10, 9 to 9, 12 to 2)
+            "gift" -> { wire(3 to 8, 21 to 8, 21 to 12, 3 to 12, 3 to 8); wire(5 to 12, 5 to 21, 19 to 21, 19 to 12); wire(12 to 8, 12 to 21); wire(12 to 8, 7 to 3, 12 to 5, 17 to 3, 12 to 8) }
             "clock" -> { ring(9); wire(12 to 7, 12 to 12, 16 to 14) }
             "close" -> { wire(6 to 6, 18 to 18); wire(18 to 6, 6 to 18) }
             "check" -> wire(4 to 13, 10 to 19, 20 to 6)

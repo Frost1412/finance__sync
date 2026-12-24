@@ -106,6 +106,14 @@ fun reviews(entries: List<Entry>, cards: List<WalletCard>, checks: Collection<St
 fun needsCard(entry: Entry, cards: List<WalletCard>): Boolean =
     payMethod(entry) == null && resolveCard(entry, cards) == null
 
+/** The same source as before, else the latest kind of income, else a salary. */
+fun suggestIncomeCategory(source: String, entries: List<Entry>): String {
+    val key = merchantKey(source)
+    val past = entries.filter { it.active && it.effectiveKind == Kind.INCOME }
+    return (past.filter { source.isNotBlank() && merchantKey(it.merchant) == key }.ifEmpty { past })
+        .maxByOrNull { it.date + it.time }?.category ?: incomeCategories.first()
+}
+
 /** What this merchant was filed under last time; keywords only for merchants never seen before. */
 fun suggestCategory(merchant: String, entries: List<Entry>): String {
     if (merchant.isBlank()) return OTHER

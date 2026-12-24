@@ -100,6 +100,19 @@ class HabitTest {
         assertEquals(OTHER, suggestCategory("  ", rows))
     }
 
+    @Test
+    fun incomeStaysOutOfBudgetsReviewsAndExpenseSuggestions() {
+        val pay = entry("2026-03-01", 90_000, "Studio").copy(kind = "INCOME", category = OTHER)
+        val rows = listOf(pay, entry("2026-03-01", 500, "Quán").copy(category = "Ăn uống"))
+        assertEquals(500L, budgetStatus(Goal("EUR", amount = 1000), spendingValues(rows, true), today).spent)
+        assertTrue(reviews(rows, emptyList(), emptyList(), today).isEmpty())
+        assertEquals(OTHER, suggestCategory("Studio", rows))
+        assertTrue(frequentEntries(rows + pay.copy(id = "again"), today).isEmpty())
+        assertEquals("Lương", suggestIncomeCategory("", emptyList()))
+        val gift = pay.copy(id = "gift", merchant = "Mẹ", category = "Được tặng", date = "2026-02-01")
+        assertEquals("Được tặng", suggestIncomeCategory("mẹ", rows + gift))
+    }
+
     private var serial = 0
     private fun entry(date: String, amount: Long, merchant: String) = Entry(
         id = "h${serial++}", date = date, time = "12:00", amount = amount, currency = "EUR", merchant = merchant, cardId = CASH,

@@ -145,6 +145,12 @@ val categories = listOf(
     "Ăn uống", "Siêu thị", "Di chuyển", "Mua sắm", "Hóa đơn", "Giải trí", "Nhà ở", "Sức khỏe", "Học tập", OTHER,
 )
 
+val incomeCategories = listOf("Lương", "Thưởng", "Kinh doanh", "Được tặng", OTHER)
+
+/** Money earned or given. Refunds undo a purchase and top-ups only move money, so neither counts. */
+fun income(entries: List<Entry>): Map<String, Long> =
+    entries.filter { it.active && it.effectiveKind == Kind.INCOME }.groupingBy(Entry::currency).fold(0L) { total, entry -> total + entry.amount }
+
 fun searchText(text: String): String =
     Normalizer.normalize(text.lowercase(Locale.ROOT).replace('đ', 'd'), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "")
@@ -181,7 +187,7 @@ fun balance(card: WalletCard, entries: List<Entry>, topups: List<Topup>): Long {
     val changes = linked.filter(Entry::active).sumOf { entry ->
         when (entry.effectiveKind) {
             Kind.EXPENSE -> -entry.amount
-            Kind.REFUND, Kind.TOPUP -> entry.amount
+            Kind.REFUND, Kind.TOPUP, Kind.INCOME -> entry.amount
             Kind.VOID -> 0L
         }
     }
@@ -202,7 +208,7 @@ fun spendingValues(entries: List<Entry>, own: Boolean, allEntries: List<Entry> =
         when (entry.effectiveKind) {
             Kind.EXPENSE -> SpendingValue(entry, if (own) entry.myShare ?: entry.amount else entry.amount)
             Kind.REFUND -> SpendingValue(entry, -(shares[entry.id] ?: entry.amount))
-            Kind.TOPUP, Kind.VOID -> null
+            Kind.TOPUP, Kind.INCOME, Kind.VOID -> null
         }
     }
 }

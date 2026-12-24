@@ -259,7 +259,8 @@ private fun AnswerTile(
 @Composable
 private fun ConfirmDay(state: Snapshot, day: LocalDate, today: LocalDate, add: () -> Unit, confirm: () -> Unit) {
     val rows = state.activeEntries.filter { it.date == day.toString() && it.effectiveKind != Kind.TOPUP }
-    val shares = spendingValues(rows, own = true, allEntries = state.activeEntries).associate { it.entry.id to it.amount }
+    val shares = spendingValues(rows, own = true, allEntries = state.activeEntries).associate { it.entry.id to it.amount } +
+        rows.filter { it.effectiveKind == Kind.INCOME }.associate { it.id to -it.amount }
     val s = LocalStrings.current
     val title = if (day == today) {
         if (rows.isEmpty()) s.pick("Hôm nay không chi gì?", "Nothing spent today?") else s.pick("Sổ hôm nay đủ chưa?", "Is today complete?")

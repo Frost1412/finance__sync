@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,11 +70,13 @@ import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.fractionDigits
+import vn.qltc.sokysu.data.incomeCategories
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.payMethod
 import vn.qltc.sokysu.data.resolveCard
 import vn.qltc.sokysu.data.suggestCategory
+import vn.qltc.sokysu.data.suggestIncomeCategory
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.data.typedText
@@ -88,10 +91,12 @@ fun QuickAdd(
     val currencies = remember(state.cards, state.activeEntries) {
         (currenciesByUse(state.activeEntries, today) + state.cards.map { it.currency }).ifEmpty { listOf(defaultCurrency) }.distinct()
     }
-    val last = remember { template ?: state.activeEntries.firstOrNull { it.effectiveKind == Kind.EXPENSE } }
-    var method by rememberSaveable {
-        mutableStateOf(last?.let { resolveCard(it, state.cards)?.id ?: payMethod(it)?.id } ?: CASH)
-    }
+    fun latest(kind: Kind) = state.activeEntries.firstOrNull { it.effectiveKind == kind }
+    fun methodOf(entry: Entry) = resolveCard(entry, state.cards)?.id ?: payMethod(entry)?.id
+    val last = remember { template ?: latest(Kind.EXPENSE) }
+    var kind by rememberSaveable { mutableStateOf(Kind.EXPENSE) }
+    val incoming = kind == Kind.INCOME
+    var method by rememberSaveable { mutableStateOf(last?.let(::methodOf) ?: CASH) }
     var currency by rememberSaveable { mutableStateOf(last?.currency ?: currencies.first()) }
     /** Empty means "now", read when saving rather than when the screen was opened. */
     var moment by rememberSaveable { mutableStateOf(if (date == today.toString()) "" else "${date}T${nowTime()}") }
@@ -99,7 +104,11 @@ fun QuickAdd(
     var merchant by rememberSaveable { mutableStateOf(template?.merchant.orEmpty()) }
     var chosen by rememberSaveable { mutableStateOf(template?.category.orEmpty()) }
     val card = state.cards.firstOrNull { it.id == method }
-    val category = chosen.ifEmpty { remember(merchant, state.activeEntries) { suggestCategory(merchant, state.activeEntries) } }
+    val category = chosen.ifEmpty {
+        remember(merchant, state.activeEntries, kind) {
+            if (incoming) suggestIncomeCategory(merchant, state.activeEntries) else suggestCategory(merchant, state.activeEntries)
+        }
+    }
     val work = formWork()
     val focus = LocalFocusManager.current
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -114,20 +123,27 @@ fun QuickAdd(
         val value = amount.trimEnd(',').ifEmpty { "0" }
         return Entry(
             id = work.id, date = at.toLocalDate().toString(), time = at.format(clock), amount = parseMoney(value, currency), currency = currency,
-            merchant = merchant.trim().ifBlank { if (category == OTHER) s.pick("Khoản chi", "Expense") else s.categoryLabel(category) },
-            cardId = method, cardName = card?.name ?: PayMethod.of(method)?.storedName.orEmpty(), category = category,
+            merchant = merchant.trim().ifBlank {
+                if (category != OTHER) s.categoryLabel(category) else if (incoming) s.kindTitle(kind) else s.pick("Khoản chi", "Expense")
+            },
+            cardId = method, cardName = card?.name ?: PayMethod.of(method)?.storedName.orEmpty(), category = category, kind = kind.name,
         )
     }
 
     Overlay({ if (!work.busy) close() }) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction("close", s.close) { if (!work.busy) close() }
-            Text(
-                s.pick("Khoản chi mới", "New expense"),
-                Modifier.weight(1f).padding(start = 6.dp), color = Paper, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Link(s.pick("Thêm chi tiết", "More details"), { work.submit { details(draft()) } }, color = Antique)
+            Segments(
+                listOf(Kind.EXPENSE to s.pick("Tiền ra", "Money out"), Kind.INCOME to s.kindTitle(Kind.INCOME)), kind, Modifier.weight(1f),
+            ) { next ->
+                if (next != kind) {
+                    kind = next
+                    chosen = ""
+                    // Salaries rarely arrive the way coffee is paid, so each direction remembers its own method.
+                    latest(next)?.takeIf { it.currency == currency }?.let(::methodOf)?.let { method = it }
+                }
+            }
+            Link(s.pick("Chi tiết", "Details"), { work.submit { details(draft()) } }, color = Antique)
         }
         AmountLine(amount, currency) {
             CurrencyMenu(currency, currencyChoices(currencies)) {
@@ -141,8 +157,8 @@ fun QuickAdd(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            CategoryGrid(category) { chosen = it; focus.clearFocus() }
-            Field(s.pick("Ở đâu? (không bắt buộc)", "Where? (optional)"), merchant, { merchant = it })
+            CategoryGrid(category, if (incoming) incomeCategories else categories) { chosen = it; focus.clearFocus() }
+            Field(if (incoming) s.pick("Từ đâu? (không bắt buộc)", "From where? (optional)") else s.pick("Ở đâu? (không bắt buộc)", "Where? (optional)"), merchant, { merchant = it })
         }
         if (work.error.isNotBlank()) Text(work.error, color = Rose, fontWeight = FontWeight.SemiBold)
         if (!typing) Keypad(currency) { amount = typeAmount(amount, it, currency) }
@@ -260,11 +276,11 @@ fun AmountLine(amount: String, currency: String, button: @Composable () -> Unit 
 
 /** Fewer, wider tiles on small phones or with large text, so no name is ever cut off. */
 @Composable
-fun CategoryGrid(selected: String, pick: (String) -> Unit) {
+fun CategoryGrid(selected: String, options: List<String> = categories, pick: (String) -> Unit) {
     val screen = LocalConfiguration.current
     val columns = (screen.screenWidthDp / screen.fontScale / 68).toInt().coerceIn(3, 5)
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        categories.chunked(columns).forEach { row ->
+        options.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { label -> CategoryTile(label, label == selected, Modifier.weight(1f)) { pick(label) } }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -286,7 +302,8 @@ private fun CategoryTile(label: String, selected: Boolean, modifier: Modifier, c
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
         Sigil(categoryIcon(label), if (selected) JadeBright else Antique, Modifier.size(21.dp))
-        Text(LocalStrings.current.categoryLabel(label), color = if (selected) Paper else Muted, fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(LocalStrings.current.categoryLabel(label), color = if (selected) Paper else Muted, fontSize = 12.sp, letterSpacing = 0.sp, lineHeight = 15.sp,
+            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

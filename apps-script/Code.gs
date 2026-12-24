@@ -72,6 +72,8 @@ function doGet(event) {
   return locked(props, (book, cursor) => {
     const since = params.since ? Date.parse(params.since) : -Infinity;
     if (Number.isNaN(since)) throw new InputError('Invalid since');
+    // Version 1.1.0 and older stop syncing for good on a type they do not know, so it is never sent to them.
+    const knowsIncome = Number(params.v || 1) >= 2;
     const read = (name) => records(book[name], name).filter((record) => {
       const updated = Date.parse(record.updated_at);
       return updated > since || Number.isNaN(updated);
@@ -80,7 +82,8 @@ function doGet(event) {
       delete record._sheet_row;
       return record;
     });
-    return {transactions: read('Transactions'), cards: read('Cards'), topups: read('CardTopups'), server_time: cursor};
+    const transactions = read('Transactions').filter((row) => knowsIncome || row.tx_type !== 'INCOME');
+    return {transactions, cards: read('Cards'), topups: read('CardTopups'), server_time: cursor};
   });
 }
 
@@ -195,7 +198,7 @@ function styleLedger(tables) {
       .setRanges([fullTxRange])
       .build(),
     SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=OR($L2="REFUND",$L2="TOPUP")')
+      .whenFormulaSatisfied('=OR($L2="REFUND",$L2="TOPUP",$L2="INCOME")')
       .setBackground(theme.jadeBg)
       .setFontColor(theme.jadeText)
       .setRanges([fullTxRange])
@@ -418,7 +421,7 @@ function transaction(raw, props) {
   const type = valueString(raw.tx_type || 'EXPENSE', 12).toUpperCase();
   const time = valueString(raw.time || Utilities.formatDate(now, zone, 'HH:mm'), 8);
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ||
-      !['EXPENSE', 'REFUND', 'TOPUP', 'VOID'].includes(type) || amount <= 0) throw new InputError('Invalid transaction');
+      !['EXPENSE', 'INCOME', 'REFUND', 'TOPUP', 'VOID'].includes(type) || amount <= 0) throw new InputError('Invalid transaction');
   const share = raw.my_share === '' || raw.my_share == null ? null : number(raw.my_share, unit);
   if (share !== null && (share < 0 || share > amount)) throw new InputError('Invalid split share');
   const merchant = valueString(raw.merchant, 240).replace(/\s+/g, ' ') || 'Apple Pay';
@@ -427,7 +430,7 @@ function transaction(raw, props) {
     amount, currency: unit, merchant,
     card_raw: valueString(raw.card_raw, 240), card_id: raw.card_id ? validId(raw.card_id) : '',
     card_name: valueString(raw.card_name, 120) || 'Unknown Card', location: valueString(raw.location, 300),
-    category: valueString(raw.category, 120) || categoryFor(merchant), tx_type: type, note: valueString(raw.note, 3500),
+    category: valueString(raw.category, 120) || (type === 'INCOME' ? 'Khác' : categoryFor(merchant)), tx_type: type, note: valueString(raw.note, 3500),
     is_split: bool(raw.is_split), split_note: valueString(raw.split_note, 45000), my_share: share,
     deleted: bool(raw.deleted), refund_of: raw.refund_of ? validId(raw.refund_of) : '', sync_status: 'SYNCED',
   };

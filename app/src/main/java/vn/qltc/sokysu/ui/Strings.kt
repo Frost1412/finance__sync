@@ -229,6 +229,7 @@ data class AppStrings(
 
     fun kindTitle(kind: Kind): String = when (kind) {
         Kind.EXPENSE -> if (lang == AppLang.VI) "Chi tiêu" else "Expense"
+        Kind.INCOME -> pick("Tiền vào", "Money in")
         Kind.REFUND -> if (lang == AppLang.VI) "Hoàn tiền" else "Refund"
         Kind.TOPUP -> if (lang == AppLang.VI) "Nạp tiền" else "Top-up"
         Kind.VOID -> if (lang == AppLang.VI) "Đã hủy" else "Voided"
@@ -252,6 +253,10 @@ data class AppStrings(
             "Nhà ở" -> "Housing"
             "Sức khỏe" -> "Health"
             "Học tập" -> "Learning"
+            "Lương" -> "Salary"
+            "Thưởng" -> "Bonus"
+            "Kinh doanh" -> "Business"
+            "Được tặng" -> "Gift"
             "Khác" -> "Other"
             else -> raw
         }

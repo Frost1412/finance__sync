@@ -72,6 +72,18 @@ class FinanceTest {
     }
 
     @Test
+    fun incomeRaisesABalanceButNeverLowersSpending() {
+        val card = WalletCard(id = "card", name = "Ví", currency = "EUR", initial = 1000)
+        val rows = listOf(entry("buy", 400), entry("back", 100, Kind.REFUND), entry("pay", 5000, Kind.INCOME), entry("top", 700, Kind.TOPUP),
+            entry("gone", 900, Kind.INCOME).copy(deleted = true), entry("usd", 50, Kind.INCOME).copy(currency = "USD"))
+        assertEquals(mapOf("EUR" to 300L), spending(rows, own = true))
+        assertEquals("Hoàn tiền và nạp thẻ không phải thu nhập", mapOf("EUR" to 5000L, "USD" to 50L), income(rows))
+        assertEquals(1000L - 400 + 100 + 5000 + 700, balance(card, rows, emptyList()))
+        val synced = decodeEntry(entry("pay", 5000, Kind.INCOME).copy(category = "Lương").json())
+        assertEquals(Kind.INCOME to "Lương", synced.effectiveKind to synced.category)
+    }
+
+    @Test
     fun paymentsWithoutACardAreKnownMethodsAndSurviveSync() {
         val card = WalletCard(id = "own", name = "Ví điện tử", currency = "EUR")
         val rows = PayMethod.entries.map { entry(it.id, 100).copy(cardId = it.id, cardName = it.storedName) }

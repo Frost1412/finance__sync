@@ -48,6 +48,7 @@ fun sampleLedger(today: LocalDate): SampleLedger {
         add(ago(10).minusMonths(back), "09:00", "Vodafone", 2999, "Hóa đơn", visa)
         add(ago(6).minusMonths(back), "07:30", "Netflix", if (month == 0) 1499 else 1299, "Giải trí", visa)
         add(today.plusDays(3).minusMonths(back + 1), "06:00", "FitX", 2490, "Sức khỏe", visa)
+        add(ago(9).minusMonths(back), "09:00", "Studio Nord", 145_000, "Lương", null, kind = Kind.INCOME, method = PayMethod.TRANSFER)
         add(ago(8).minusMonths(back), "10:00", "Nạp tiền", 45_000, OTHER, revolut, kind = Kind.TOPUP)
     }
     val random = Random(1412)

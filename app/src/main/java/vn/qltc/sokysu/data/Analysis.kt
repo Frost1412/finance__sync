@@ -82,6 +82,8 @@ data class Analysis(
     val recurring: List<Recurring>,
     val anomalies: List<Anomaly>,
     val forecast: Forecast?,
+    /** Money in during the same stretch, always in full: a split only concerns spending. */
+    val income: Long,
 ) {
     val net get() = charts.net
     val change get() = previousNet?.let { net - it }
@@ -141,6 +143,7 @@ fun analyze(entries: List<Entry>, cards: List<WalletCard>, window: Window, curre
         forecast = if (window.range == DashboardRange.MONTH && window.current) {
             forecast(ledger, bills, billIds, charts.net, window.today, first)
         } else null,
+        income = income(entries.filter { it.date in window.period })[currency] ?: 0,
     )
 }
 

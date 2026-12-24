@@ -77,6 +77,7 @@ import vn.qltc.sokysu.data.currencyCode
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.equalShares
+import vn.qltc.sokysu.data.incomeCategories
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.newId
 import vn.qltc.sokysu.data.nowTime
@@ -287,9 +288,13 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
         Field(s.merchantField, merchant, {
             merchant = it
             // Follow the merchant only while the category is still the untouched guess.
-            if (!editing && category == guessed) { guessed = suggestCategory(it, state.activeEntries); category = guessed }
+            if (!editing && kind != Kind.INCOME.name && category == guessed) { guessed = suggestCategory(it, state.activeEntries); category = guessed }
         })
-        if (!lockedKind) Choice(s.typeField, kind, listOf(Kind.EXPENSE, Kind.REFUND).map { it.name to s.kindTitle(it) }) { kind = it }
+        if (!lockedKind) Choice(s.typeField, kind, listOf(Kind.EXPENSE, Kind.INCOME, Kind.REFUND).map { it.name to s.kindTitle(it) }) {
+            kind = it
+            val fitting = if (it == Kind.INCOME.name) incomeCategories else categories
+            if (category !in fitting) category = if (it == Kind.INCOME.name) fitting.first() else OTHER
+        }
         Choice(s.methodField, method, buildList {
             if (kind != Kind.TOPUP.name) addAll(PayMethod.entries.map { it.id to s.methodLabel(it) })
             if (originalChoice == KEEP) add(KEEP to (entry?.cardRaw?.ifBlank { s.unknownCardLabel } ?: s.unknownCardLabel))
@@ -299,7 +304,7 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
             state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
         }
         if (state.cards.none { it.id == method }) Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
-        Choice(s.categoryField, category, (categories + category).distinct().map { it to s.categoryLabel(it) }) { category = it }
+        Choice(s.categoryField, category, ((if (kind == Kind.INCOME.name) incomeCategories else categories) + category).distinct().map { it to s.categoryLabel(it) }) { category = it }
         TransactionDateTime(date, time, { date = it }, { time = it })
         Field(s.noteField, note, { note = it }, multiline = true)
         Action(s.saveEntry, Modifier.fillMaxWidth()) {

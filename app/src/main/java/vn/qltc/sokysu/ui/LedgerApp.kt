@@ -82,6 +82,7 @@ import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.Insight
+import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.newId
@@ -155,7 +156,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
             insight.entryId != null -> modal = Sheet.Detail(insight.entryId)
             insight.merchant != null -> openJournal(JournalFilter(query = insight.merchant))
             insight.category != null -> openJournal(
-                JournalFilter(category = insight.category, from = today.withDayOfMonth(1).toString(), to = today.toString()),
+                JournalFilter(category = insight.category, flow = Kind.EXPENSE.name, from = today.withDayOfMonth(1).toString(), to = today.toString()),
             )
         }
     }
