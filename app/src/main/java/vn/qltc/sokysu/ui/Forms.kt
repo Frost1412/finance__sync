@@ -71,7 +71,6 @@ import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SYNCED
 import vn.qltc.sokysu.data.WalletCard
-import vn.qltc.sokysu.data.balance
 import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.currencyCode
 import vn.qltc.sokysu.data.defaultCurrency
@@ -493,7 +492,7 @@ fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
 fun FundForm(model: LedgerModel, state: Snapshot, card: WalletCard, reconcile: Boolean, close: () -> Unit) {
     val s = LocalStrings.current
     val work = formWork()
-    val current = balance(card, state.entries.filter { resolveCard(it, state.cards)?.id == card.id }, state.topups)
+    val current = state.index.book(card).figure
     var amount by rememberSaveable { mutableStateOf(if (reconcile) typedAmount(current, card.currency) else "") }
     var note by rememberSaveable { mutableStateOf("") }
     Form(if (reconcile) s.reconcileTitle else s.topupTitle, work, close) {

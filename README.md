@@ -215,7 +215,7 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 node --test apps-script/Code.test.cjs
 ```
 
-Lệnh build tạo `app/build/outputs/apk/release/app-release-unsigned.apk`. Ký bằng `apksigner` với keystore riêng của bạn để các bản cập nhật về sau cài đè được lên nhau (giữ keystore và mật khẩu ngoài kho mã công khai). Nếu chỉ cần bản chạy thử cục bộ, dùng `:app:assembleDebug` để tạo `app-debug.apk`. ([Tài liệu apksigner](https://developer.android.com/tools/apksigner))
+Lệnh build tạo `app/build/outputs/apk/release/app-release-unsigned.apk`, đã qua R8; giữ lại `app/build/outputs/mapping/release/mapping.txt` của từng bản phát hành để đọc được báo cáo lỗi. Ký bằng `apksigner` với keystore riêng của bạn để các bản cập nhật về sau cài đè được lên nhau (giữ keystore và mật khẩu ngoài kho mã công khai). Nếu chỉ cần bản chạy thử cục bộ, dùng `:app:assembleDebug` để tạo `app-debug.apk`. ([Tài liệu apksigner](https://developer.android.com/tools/apksigner))
 
 ---
 

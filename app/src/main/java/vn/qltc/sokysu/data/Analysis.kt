@@ -103,6 +103,9 @@ data class Analysis(
     val empty get() = charts.timeline.all { it.count == 0 }
 }
 
+// Declared first: the set below already runs merchantKey while this file loads.
+private val notLetters = Regex("[^\\p{L}]+")
+
 /** Names the app fills in itself when no merchant was typed; they say nothing about where money went. */
 private val placeholders = (categories + listOf(
     "Giao dịch", "Khoản chi", "Tiền mặt", "Apple Pay", "Nạp tiền", "Transaction", "Expense", "Cash", "Top-up",
@@ -112,7 +115,7 @@ private val placeholders = (categories + listOf(
 /** Groups "REWE City 0412" with "Rewe City 77": branch numbers and punctuation are not identity. */
 fun merchantKey(merchant: String): String {
     val plain = searchText(merchant)
-    return plain.replace(Regex("[^\\p{L}]+"), " ").trim().ifBlank { plain.trim() }
+    return plain.replace(notLetters, " ").trim().ifBlank { plain.trim() }
 }
 
 /** With [exchange] every currency that has a rate is counted in [currency]; without it only [currency] itself is. */

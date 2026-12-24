@@ -220,8 +220,12 @@ fun Modifier.hudFiligree(
     drawLine(accent.copy(alpha = 0.48f), Offset(1.dp.toPx(), size.height - cut - 1.dp.toPx()), Offset(cut + 1.dp.toPx(), size.height - 1.dp.toPx()), 1.2.dp.toPx())
 }
 
+/** Reused because motes and halos draw diamonds on every frame; a recorded drawing keeps its own copy of the path. */
+private object Scratch { val path = Path() }
+
 fun DrawScope.drawDiamond(center: Offset, radius: Float, color: Color, strokeOnly: Boolean = false, strokeWidth: Float = 1.5f) {
-    val path = Path().apply {
+    val path = Scratch.path.apply {
+        rewind()
         moveTo(center.x, center.y - radius)
         lineTo(center.x + radius, center.y)
         lineTo(center.x, center.y + radius)

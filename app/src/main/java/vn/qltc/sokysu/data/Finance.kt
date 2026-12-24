@@ -154,9 +154,13 @@ fun income(entries: List<Entry>): Map<String, Long> = totals(received(entries, K
 fun received(entries: List<Entry>, kind: Kind): List<SpendingValue> =
     entries.filter { it.active && it.effectiveKind == kind }.map { SpendingValue(it, it.amount) }
 
-fun searchText(text: String): String =
-    Normalizer.normalize(text.lowercase(Locale.ROOT).replace('đ', 'd'), Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
+private val accents = Regex("\\p{M}+")
+
+fun searchText(text: String): String {
+    val plain = text.lowercase(Locale.ROOT).replace('đ', 'd')
+    // Nothing to strip from plain ASCII, and long ledgers normalize thousands of names.
+    return if (plain.all { it < '\u0080' }) plain else Normalizer.normalize(plain, Normalizer.Form.NFD).replace(accents, "")
+}
 
 fun categorize(merchant: String): String {
     val name = searchText(merchant)

@@ -41,12 +41,25 @@ fun topupNote(topups: Map<String, Long>, s: AppStrings): String = amountsText(to
 
 /** Money in, money out, refunds and top-ups under their own names; one line per currency, then one estimate across them. */
 @Composable
-fun MoneySummary(entries: List<Entry>, all: List<Entry>, own: Boolean, exchange: Exchange, size: Int = 28) {
+fun MoneySummary(entries: List<Entry>, all: List<Entry>, own: Boolean, exchange: Exchange, size: Int = 28) =
+    MoneySummary(remember(entries, all, own) { moneyRows(entries, all, own) }, own, exchange, size)
+
+/** Sorted by direction once, away from the main thread where the list may be long. */
+class MoneyRows(val earned: List<SpendingValue>, val spent: List<SpendingValue>, val refunds: List<SpendingValue>, val topups: Map<String, Long>)
+
+fun moneyRows(entries: List<Entry>, all: List<Entry>, own: Boolean): MoneyRows {
+    val spent = spendingValues(entries, own, all)
+    return MoneyRows(
+        received(entries, Kind.INCOME), spent,
+        spent.filter { it.entry.effectiveKind == Kind.REFUND }.map { it.copy(amount = -it.amount) }, totals(received(entries, Kind.TOPUP)),
+    )
+}
+
+@Composable
+fun MoneySummary(rows: MoneyRows, own: Boolean, exchange: Exchange, size: Int = 28) {
     val s = LocalStrings.current
-    val earned = remember(entries) { received(entries, Kind.INCOME) }
-    val spent = remember(entries, all, own) { spendingValues(entries, own, all) }
-    val refunds = spent.filter { it.entry.effectiveKind == Kind.REFUND }.map { it.copy(amount = -it.amount) }
-    val topups = totals(received(entries, Kind.TOPUP))
+    val (earned, spent, refunds) = Triple(rows.earned, rows.spent, rows.refunds)
+    val topups = rows.topups
     if (earned.isNotEmpty()) Amounts(s.kindTitle(Kind.INCOME), JadeBright, "+", earned, exchange, size)
     if (refunds.isNotEmpty() && refunds.size == spent.size) Amounts(s.kindTitle(Kind.REFUND), JadeBright, "+", refunds, exchange, size)
     else if (spent.isNotEmpty() || earned.isEmpty() && topups.isEmpty()) {

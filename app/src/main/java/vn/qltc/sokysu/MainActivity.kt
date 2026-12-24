@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -35,9 +36,9 @@ import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.LedgerDatabase
+import vn.qltc.sokysu.data.LedgerIndex
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Repository
-import vn.qltc.sokysu.data.SYNCED
 import vn.qltc.sokysu.data.SyncLog
 import vn.qltc.sokysu.data.Topup
 import vn.qltc.sokysu.data.WalletCard
@@ -78,18 +79,19 @@ class MainActivity : ComponentActivity() {
 
 data class Snapshot(
     val demo: Boolean = false,
-    val entries: List<Entry> = emptyList(),
-    val cards: List<WalletCard> = emptyList(),
-    val topups: List<Topup> = emptyList(),
+    /** Compared by identity, so noticing a change never walks through a long ledger on the main thread. */
+    val index: LedgerIndex = LedgerIndex.EMPTY,
     val logs: List<SyncLog> = emptyList(),
     val goals: List<Goal> = emptyList(),
     val checks: List<String> = emptyList(),
     val exchange: Exchange = Exchange(),
     val loaded: Boolean = false,
 ) {
-    val activeEntries = entries.filter(Entry::active)
-    val pending get() = entries.count { it.sync != SYNCED } + cards.count { it.sync != SYNCED } +
-        topups.count { it.sync != SYNCED }
+    val entries: List<Entry> get() = index.entries
+    val cards: List<WalletCard> get() = index.cards
+    val topups: List<Topup> get() = index.topups
+    val activeEntries: List<Entry> get() = index.active
+    val pending get() = index.pending
 }
 
 data class SyncState(val connected: Boolean = false, val running: Boolean = false, val message: String = "")
@@ -106,13 +108,18 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     val guide = GuideStore(application)
     private val demoMode = MutableStateFlow(false)
     private val current get() = if (demoMode.value) sample else live
+    private val _today = MutableStateFlow(LocalDate.now())
+    val today = _today.asStateFlow()
+    /** The previous snapshot stays in place while the next one is worked out. */
     val snapshot = demoMode.flatMapLatest { demo ->
         val dao = (if (demo) sample else live).dao
-        combine(dao.entries(), dao.cards(), dao.topups(), dao.logs()) { entries, cards, topups, logs ->
-            Snapshot(demo, entries, cards, topups, logs, loaded = true)
-        }.combine(dao.goals()) { state, goals -> state.copy(goals = goals) }
-            .combine(dao.dayChecks()) { state, checks -> state.copy(checks = checks) }
-            .combine(dao.exchange()) { state, exchange -> state.copy(exchange = exchange) }
+        // Room repeats a query whenever its table is written, even if every row came out the same.
+        val index = combine(
+            dao.entries().distinctUntilChanged(), dao.cards().distinctUntilChanged(), dao.topups().distinctUntilChanged(), _today, ::LedgerIndex,
+        )
+        combine(index, dao.logs(), dao.goals(), dao.dayChecks(), dao.exchange()) { ledger, logs, goals, checks, exchange ->
+            Snapshot(demo, ledger, logs, goals, checks, exchange, loaded = true)
+        }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, Snapshot())
     private val prefs = application.getSharedPreferences(AppLang.PREFS, Context.MODE_PRIVATE)
     private val _language = MutableStateFlow(AppLang.saved(application))
@@ -123,9 +130,10 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         _language.value = lang
     }
 
-    private val _today = MutableStateFlow(LocalDate.now())
-    val today = _today.asStateFlow()
-    val overview: StateFlow<Overview?> = combine(snapshot.filter { it.loaded }, _today, _language, ::Triple).mapLatest { (state, day, lang) ->
+    /** Every sync writes log lines; those change nothing the overview is made of. */
+    private val books = snapshot.filter { it.loaded }
+        .distinctUntilChanged { old, new -> old.index === new.index && old.goals == new.goals && old.checks == new.checks && old.exchange == new.exchange }
+    val overview: StateFlow<Overview?> = combine(books, _today, _language, ::Triple).mapLatest { (state, day, lang) ->
         overviewOf(state.entries, state.cards, state.goals, state.checks, day, stringsFor(lang), state.exchange)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
     /** Waits here until the ledger is loaded; the screen that acts on it calls [answered]. */

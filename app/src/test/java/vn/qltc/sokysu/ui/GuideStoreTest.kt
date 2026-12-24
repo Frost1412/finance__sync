@@ -11,9 +11,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.data.LedgerIndex
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Guide
 import vn.qltc.sokysu.data.GuideStep
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -21,7 +23,7 @@ class GuideStoreTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val empty = Snapshot(loaded = true)
     private val entry = Entry(date = "2026-12-22", time = "09:00", amount = 100, currency = "EUR", merchant = "Café")
-    private val used = empty.copy(entries = listOf(entry))
+    private val used = empty.copy(index = LedgerIndex(listOf(entry), emptyList(), emptyList(), LocalDate.of(2026, 12, 22)))
 
     /** A new instance reads what the previous process left behind. */
     private fun reopened() = GuideStore(app)
