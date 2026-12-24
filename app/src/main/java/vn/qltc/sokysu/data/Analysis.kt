@@ -65,6 +65,9 @@ data class Forecast(val spent: Long, val bills: Long, val routine: Long, val low
     val total get() = spent + bills + routine
 }
 
+/** Money an estimate across currencies had to leave out because its [currency] has no rate yet. */
+data class LeftOut(val currency: String, val spent: Long, val income: Long, val spentBefore: Long, val incomeBefore: Long)
+
 data class Analysis(
     val window: Window,
     val currency: String,
@@ -84,7 +87,17 @@ data class Analysis(
     val forecast: Forecast?,
     /** Money in during the same stretch, always in full: a split only concerns spending. */
     val income: Long,
+    /** Null under the same condition as [previousNet], judged on money in as well. */
+    val previousIncome: Long?,
+    /** The user's own money moved onto a card, by its own currency: neither in nor out. */
+    val topups: Map<String, Long>,
+    /** True once any figure rests on a rate, so all of them are estimates. */
+    val converted: Boolean,
+    val leftOut: List<LeftOut>,
 ) {
+    val refunds get() = charts.expenses - charts.net
+    val left get() = income - net
+    val previousLeft get() = previousIncome?.let { earned -> previousNet?.let { earned - it } }
     val net get() = charts.net
     val change get() = previousNet?.let { net - it }
     val empty get() = charts.timeline.all { it.count == 0 }
@@ -102,9 +115,17 @@ fun merchantKey(merchant: String): String {
     return plain.replace(Regex("[^\\p{L}]+"), " ").trim().ifBlank { plain.trim() }
 }
 
-fun analyze(entries: List<Entry>, cards: List<WalletCard>, window: Window, currency: String, own: Boolean): Analysis {
+/** With [exchange] every currency that has a rate is counted in [currency]; without it only [currency] itself is. */
+fun analyze(
+    entries: List<Entry>, cards: List<WalletCard>, window: Window, currency: String, own: Boolean, exchange: Exchange? = null,
+): Analysis {
     val today = window.today.toString()
-    val ledger = spendingValues(entries, own).filter { it.entry.currency == currency && it.entry.date <= today }
+    fun counted(values: List<SpendingValue>) = values.filter { it.entry.date <= today }.let { exchange?.unify(it, currency) ?: it }
+    val spent = counted(spendingValues(entries, own))
+    val incoming = counted(received(entries, Kind.INCOME))
+    val ledger = spent.filter { it.currency == currency }
+    val earned = incoming.filter { it.currency == currency }
+    val topups = received(entries, Kind.TOPUP).filter { it.entry.date in window.period && (exchange != null || it.currency == currency) }
     val first = ledger.minOfOrNull { it.entry.date }?.let(LocalDate::parse)
     val rows = ledger.filter { it.entry.date in window.period }
     val expenses = rows.filter(SpendingValue::isExpense)
@@ -143,8 +164,25 @@ fun analyze(entries: List<Entry>, cards: List<WalletCard>, window: Window, curre
         forecast = if (window.range == DashboardRange.MONTH && window.current) {
             forecast(ledger, bills, billIds, charts.net, window.today, first)
         } else null,
-        income = income(entries.filter { it.date in window.period })[currency] ?: 0,
+        income = earned.filter { it.entry.date in window.period }.sumOf(SpendingValue::amount),
+        previousIncome = if (comparable || earned.any { it.entry.date <= window.previous.start.plusDays(3).toString() }) {
+            earned.filter { it.entry.date in window.previous }.sumOf(SpendingValue::amount)
+        } else null,
+        topups = totals(topups),
+        converted = (ledger + earned).any { it.entry.currency != currency },
+        leftOut = if (exchange == null) emptyList() else leftOut(spent, incoming, window, currency),
     )
+}
+
+/** The period before counts too: a gap there would distort the comparison just as quietly. */
+private fun leftOut(spent: List<SpendingValue>, received: List<SpendingValue>, window: Window, currency: String): List<LeftOut> {
+    fun sums(values: List<SpendingValue>, period: SpendingPeriod) =
+        totals(values.filter { it.currency != currency && it.entry.date in period }).filterValues { it != 0L }
+    val parts = listOf(sums(spent, window.period), sums(received, window.period), sums(spent, window.previous), sums(received, window.previous))
+    return parts.flatMapTo(sortedSetOf()) { it.keys }.map { code ->
+        val (out, into, outBefore, intoBefore) = parts.map { it[code] ?: 0 }
+        LeftOut(code, out, into, outBefore, intoBefore)
+    }
 }
 
 private fun runningTotals(ledger: List<SpendingValue>, month: YearMonth, through: LocalDate): List<Long> {
@@ -274,21 +312,22 @@ fun changePercent(now: Long, before: Long): Int? =
 
 /** Plain sentences, most useful first. Every claim carries the number it rests on. */
 fun insights(data: Analysis, budget: BudgetStatus? = null, s: Wording = VietnameseWording): List<Insight> = buildList {
-    fun money(amount: Long) = moneyText(amount, data.currency)
+    fun money(amount: Long) = (if (data.converted) APPROX else "") + moneyText(amount, data.currency)
     val forecast = data.forecast
-    if (budget != null && forecast != null && !budget.over) {
+    // Both sides have to count the same money, or a limit in one currency is judged by spending in several.
+    if (budget != null && forecast != null && !budget.over && budget.spent == data.net) {
         val gap = forecast.total - budget.goal.amount
         val end = money(forecast.total)
         if (gap > 0) add(Insight(Tone.WATCH,
             s.pick("Có thể vượt hạn mức ${money(gap)}", "On course to exceed the limit by ${money(gap)}"),
-            s.pick("Theo nhịp hiện tại, cuối tháng khoảng $end. Giữ dưới ${money(budget.allowance)} mỗi ngày để về đích.",
-                "At this pace the month ends around $end. Stay under ${money(budget.allowance)} a day to make it.")))
+            s.pick("Theo nhịp hiện tại, cuối tháng khoảng $end. Giữ dưới ${budget.text(budget.allowance)} mỗi ngày để về đích.",
+                "At this pace the month ends around $end. Stay under ${budget.text(budget.allowance)} a day to make it.")))
         else add(Insight(Tone.GOOD, s.pick("Đang đi đúng hạn mức", "On track with your limit"),
             s.pick("Theo nhịp hiện tại, cuối tháng khoảng $end, còn dư ${money(-gap)}.",
                 "At this pace the month ends around $end, leaving ${money(-gap)}.")))
     }
     if (budget?.over == true) add(Insight(Tone.WATCH,
-        s.pick("Đã vượt hạn mức ${money(-budget.remaining)}", "${money(-budget.remaining)} over the limit"),
+        s.pick("Đã vượt hạn mức ${budget.text(-budget.remaining)}", "${budget.text(-budget.remaining)} over the limit"),
         s.pick("Còn ${budget.daysLeft} ngày trong tháng. Xem danh mục nào còn có thể giảm.",
             "Days left this month: ${budget.daysLeft}. See which category can still give a little.")))
 

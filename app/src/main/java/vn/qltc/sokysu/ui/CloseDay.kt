@@ -65,6 +65,7 @@ import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Entry
+import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
@@ -74,7 +75,6 @@ import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.reviews
-import vn.qltc.sokysu.data.spending
 import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.suggestCategory
 
@@ -165,7 +165,7 @@ fun CloseDay(
                         answer(page.review.key) { model.edit { assign(page.review.entry.id, card) } }
                     }
                 }
-                Step.Confirm -> ConfirmDay(state, day, today, add) {
+                Step.Confirm -> ConfirmDay(state, view.exchange, day, today, add) {
                     scope.launch {
                         try {
                             model.edit { closeDay(day, today) }
@@ -257,15 +257,16 @@ private fun AnswerTile(
 }
 
 @Composable
-private fun ConfirmDay(state: Snapshot, day: LocalDate, today: LocalDate, add: () -> Unit, confirm: () -> Unit) {
-    val rows = state.activeEntries.filter { it.date == day.toString() && it.effectiveKind != Kind.TOPUP }
-    val shares = spendingValues(rows, own = true, allEntries = state.activeEntries).associate { it.entry.id to it.amount } +
-        rows.filter { it.effectiveKind == Kind.INCOME }.associate { it.id to -it.amount }
+private fun ConfirmDay(state: Snapshot, exchange: Exchange, day: LocalDate, today: LocalDate, add: () -> Unit, confirm: () -> Unit) {
+    val rows = state.activeEntries.filter { it.date == day.toString() }
+    // Topping up a card spends nothing, so on its own it still makes a quiet day.
+    val quiet = rows.all { it.effectiveKind == Kind.TOPUP }
+    val shares = spendingValues(rows, own = true, allEntries = state.activeEntries).associate { it.entry.id to it.amount }
     val s = LocalStrings.current
     val title = if (day == today) {
-        if (rows.isEmpty()) s.pick("Hôm nay không chi gì?", "Nothing spent today?") else s.pick("Sổ hôm nay đủ chưa?", "Is today complete?")
+        if (quiet) s.pick("Hôm nay không chi gì?", "Nothing spent today?") else s.pick("Sổ hôm nay đủ chưa?", "Is today complete?")
     } else {
-        if (rows.isEmpty()) s.pick("Hôm qua không chi gì?", "Nothing spent yesterday?") else s.pick("Sổ hôm qua đủ chưa?", "Is yesterday complete?")
+        if (quiet) s.pick("Hôm qua không chi gì?", "Nothing spent yesterday?") else s.pick("Sổ hôm qua đủ chưa?", "Is yesterday complete?")
     }
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -273,33 +274,33 @@ private fun ConfirmDay(state: Snapshot, day: LocalDate, today: LocalDate, add: (
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Headline(title, size = 27)
-            if (rows.isEmpty()) Quiet(s.pick(
+            if (quiet) Quiet(s.pick(
                 "Ngày không chi vẫn được tính vào chuỗi. Nếu còn khoản nào chưa ghi, thêm ngay bây giờ.",
                 "A day without spending still counts. If something is missing, add it now.",
             ))
-            else {
-                spending(rows, own = true, allEntries = state.activeEntries).toSortedMap().forEach { (currency, amount) ->
-                    Figure(moneyText(amount, currency), size = 34)
-                }
-                Quiet("${s.myShare} · ${s.txCount(rows.size)}")
+            if (rows.isNotEmpty()) {
+                MoneySummary(rows, state.activeEntries, own = true, exchange, size = 34)
+                Quiet(s.txCount(rows.size))
                 rows.forEach { entry ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Sigil(categoryIcon(entry.category), Antique, Modifier.size(18.dp))
                         Column(Modifier.weight(1f)) {
                             Text(entry.merchant, color = Paper, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (entry.effectiveKind != Kind.EXPENSE) Text(s.kindTitle(entry.effectiveKind), color = Muted, fontSize = 12.5.sp)
                             if (entry.split) Text(moneyText(entry.amount, entry.currency).let { s.pick("Hóa đơn $it, đã chia", "Bill of $it, split") }, color = Muted, fontSize = 12.5.sp)
                         }
                         // Lines show the same share the total is made of, so they add up.
-                        val share = shares[entry.id] ?: 0
-                        Text((if (share < 0) "+" else "") + moneyText(abs(share), entry.currency),
-                            color = Paper, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        val incoming = entry.effectiveKind == Kind.INCOME || entry.effectiveKind == Kind.REFUND
+                        Text((if (incoming) "+" else "") + moneyText(abs(shares[entry.id] ?: entry.amount), entry.currency),
+                            color = if (incoming) JadeBright else if (entry.effectiveKind == Kind.TOPUP) Muted else Paper,
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
             Action(s.pick("Thêm khoản còn thiếu", "Add a missing entry"), primary = false, onClick = add)
         }
         BigAction(
-            if (rows.isEmpty()) s.pick("Đúng, chốt sổ", "Right, close it") else s.pick("Đủ rồi, chốt sổ", "Complete, close it"),
+            if (quiet) s.pick("Đúng, chốt sổ", "Right, close it") else s.pick("Đủ rồi, chốt sổ", "Complete, close it"),
             Modifier.padding(vertical = 12.dp), onClick = confirm,
         )
     }
@@ -336,13 +337,13 @@ private fun Tomorrow(budget: BudgetStatus) {
     val s = LocalStrings.current
     LedgerPanel(accent = if (budget.over) Rose else Jade) {
         if (budget.over) {
-            val excess = moneyText(-budget.remaining, budget.goal.currency)
+            val excess = budget.text(-budget.remaining)
             val left = s.days(budget.daysLeft - 1)
             Quiet(s.pick("Tháng này đã vượt hạn mức $excess. Còn $left.", "This month is $excess over the limit, with $left left."))
         }
         else {
             Caption(s.pick("TỪ MAI, MỖI NGÀY CÒN", "FROM TOMORROW, PER DAY"), JadeBright)
-            Figure(moneyText(budget.remaining / (budget.daysLeft - 1), budget.goal.currency), size = 26)
+            Figure(budget.text(budget.remaining / (budget.daysLeft - 1)), size = 26)
         }
     }
 }

@@ -62,7 +62,6 @@ import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.PaymentSpending
 import vn.qltc.sokysu.data.SpendingPoint
 import vn.qltc.sokysu.data.compactMoney
-import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.niceStep
 
 /** One hue from quiet to loud; the last two steps are light enough to need dark digits. */
@@ -110,6 +109,7 @@ fun SpendingBars(
     val gain = points.maxOf { it.amount }.coerceAtLeast(0)
     val loss = -points.minOf { it.amount }.coerceAtMost(0)
     val scale = (gain.toDouble() + loss).coerceAtLeast(1.0)
+    val money = moneyFormat()
     Row(Modifier.fillMaxWidth().selectableGroup()) {
         points.forEach { point ->
             val active = point == selected
@@ -117,7 +117,7 @@ fun SpendingBars(
             Column(
                 Modifier.weight(1f).clip(Cut(6f))
                     .background(if (active) Jade.copy(alpha = .12f) else Color.Transparent)
-                    .semantics { contentDescription = "${label(point)}: ${moneyText(point.amount, currency)}" }
+                    .semantics { contentDescription = "${label(point)}: ${money(point.amount, currency)}" }
                     .selectable(active, role = Role.Tab) { pick(point) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -159,7 +159,7 @@ fun PaceChart(
     val step = niceStep(peak, currency)
     val top = ceil(peak.toDouble() / step).toLong() * step
     val span = maxOf(days, before.size)
-    val summary = moneyText(now.getOrElse(picked - 1) { now.lastOrNull() ?: 0 }, currency)
+    val summary = amountText(now.getOrElse(picked - 1) { now.lastOrNull() ?: 0 }, currency)
         .let { s.pick("Tổng dồn theo ngày. Ngày $picked: $it", "Running total by day. Day $picked: $it") }
     Canvas(
         Modifier.fillMaxWidth().height(190.dp).semantics { contentDescription = summary }
@@ -226,6 +226,7 @@ fun LineKey(color: Color, text: String) {
 @Composable
 fun SpendingCalendar(points: List<SpendingPoint>, today: LocalDate, picked: LocalDate?, currency: String, pick: (LocalDate) -> Unit) {
     val s = LocalStrings.current
+    val money = moneyFormat()
     val sorted = points.map { it.amount }.filter { it > 0 }.sorted()
     fun level(amount: Long) = if (sorted.size < 4) heat.lastIndex else (1..3).count { amount > sorted[(sorted.size * it / 4).coerceAtMost(sorted.lastIndex)] }
     val lead = points.first().period.start.dayOfWeek.ordinal
@@ -247,7 +248,7 @@ fun SpendingCalendar(points: List<SpendingPoint>, today: LocalDate, picked: Loca
                                 .background(if (shade >= 0) heat[shade] else InkDeep.copy(alpha = if (day > today) .2f else .6f))
                                 .border(if (day == picked) 2.dp else .7.dp,
                                     if (day == picked) Paper else if (day == today) Antique else Color.Transparent, Cut(5f))
-                                .semantics { contentDescription = s.pick("Ngày", "Day") + " ${day.dayOfMonth}: ${moneyText(point.amount, currency)}" }
+                                .semantics { contentDescription = s.pick("Ngày", "Day") + " ${day.dayOfMonth}: ${money(point.amount, currency)}" }
                                 .selectable(day == picked, enabled = day <= today, role = Role.Button) { pick(day) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -282,7 +283,7 @@ fun CategoryBar(row: CategoryTrend, largest: Long, total: Long, currency: String
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row {
                 Text(s.categoryLabel(row.label), Modifier.weight(1f), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                Text(moneyText(row.amount, currency), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                Text(amountText(row.amount, currency), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
             }
             Canvas(Modifier.fillMaxWidth().height(8.dp)) {
                 val width = (size.width * (row.amount.toDouble() / largest).toFloat()).coerceAtLeast(3.dp.toPx())
@@ -296,7 +297,7 @@ fun CategoryBar(row: CategoryTrend, largest: Long, total: Long, currency: String
                     Text(when {
                         before == 0L -> s.pick("Mới so với kỳ trước", "New this period")
                         change == 0L -> s.pick("Bằng kỳ trước", "Same as before")
-                        else -> "${if (change > 0) "▲" else "▼"} ${moneyText(abs(change), currency)}"
+                        else -> "${if (change > 0) "▲" else "▼"} ${amountText(abs(change), currency)}"
                     }, color = Muted, fontSize = 12.5.sp)
                 }
             }
@@ -328,7 +329,7 @@ fun PaymentCard(payments: List<PaymentSpending>, total: Long, currency: String, 
                     Text(s.paymentLabel(payment.key, payment.label), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(shareText(payment.amount, total, s), color = Muted, fontSize = 12.5.sp)
                 }
-                Text(moneyText(payment.amount, currency), color = Paper, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(amountText(payment.amount, currency), color = Paper, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 if (card != null) Sigil("arrow", Muted, Modifier.size(14.dp))
             }
         }

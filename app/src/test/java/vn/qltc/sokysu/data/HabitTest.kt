@@ -60,6 +60,62 @@ class HabitTest {
         assertEquals(700L, view.otherBudgets.single().spent)
     }
 
+    private val rates = Exchange(listOf(Rate("USD", "1", "EUR", "0.9", "2026-12-20")))
+
+    @Test
+    fun aLimitCountsOtherCurrenciesOnlyOnceEveryOneOfThemHasARate() {
+        val day = LocalDate.of(2026, 12, 22)
+        val dollars = entry("2026-12-22", 1000, "Bar").copy(currency = "USD", split = true, myShare = 500)
+        val yen = entry("2026-12-06", 3000, "Ramen").copy(currency = "JPY")
+        val rows = listOf(entry("2026-12-05", 9000, "Chợ"), dollars, entry("2026-11-05", 9000, "Cũ").copy(currency = "GBP"))
+        fun status(rows: List<Entry>, exchange: Exchange) = budgetStatus(Goal("EUR", amount = 20_000), spendingValues(rows, own = true), day, exchange)
+
+        val full = status(rows, rates)
+        assertEquals("Chỉ phần mình chi được quy đổi", 9000L + 450, full.spent)
+        assertEquals(450L to 450L, full.converted to full.spentToday)
+        assertEquals(mapOf("USD" to 500L), full.foreign)
+        assertTrue("Bảng Anh của tháng trước không cản tháng này", full.approx && full.unpriced.isEmpty())
+
+        val partly = status(rows + yen, rates)
+        assertEquals("Thiếu một tỷ giá thì không cộng nửa vời", 9000L to 0L, partly.spent to partly.converted)
+        assertEquals(listOf("JPY"), partly.unpriced)
+        assertEquals(mapOf("USD" to 500L, "JPY" to 3000L), partly.foreign)
+        assertFalse(partly.approx)
+    }
+
+    @Test
+    fun moneyIsWatchedByOneLimitOnly() {
+        val euro = Goal("EUR", amount = 1)
+        val dollar = Goal("USD", amount = 1)
+        val food = Goal("EUR", "Ăn uống", 1)
+        val goals = listOf(euro, dollar, food)
+        assertTrue(watches(euro, goals, "EUR", "GBP"))
+        assertFalse("Đô la có hạn mức riêng", watches(euro, goals, "EUR", "USD"))
+        assertFalse(watches(dollar, goals, "EUR", "GBP"))
+        assertTrue("Hạn mức danh mục không có đối thủ nào", watches(food, goals, "EUR", "USD"))
+        assertTrue("Hạn mức duy nhất tính cả loại tiền báo cáo", watches(dollar, listOf(dollar), "VND", "VND"))
+    }
+
+    @Test
+    fun theFirstScreenFollowsTheReportCurrencyAndNamesTheRest() {
+        val day = LocalDate.of(2026, 12, 22)
+        val rows = listOf(
+            entry("2026-12-05", 9000, "Chợ"), entry("2026-12-22", 100, "Chợ"), entry("2026-12-22", 1000, "Bar").copy(currency = "USD"),
+            entry("2026-12-01", 500, "Lương").copy(currency = "USD", kind = "INCOME"),
+        )
+        fun view(exchange: Exchange, vararg goals: Goal) = overviewOf(rows, emptyList(), goals.toList(), emptyList(), day, exchange = exchange)
+        val plain = view(Exchange())
+        assertEquals(Triple("EUR", 100L, 9100L), Triple(plain.currency, plain.spentToday, plain.spentMonth))
+        assertEquals(OtherSpending(mapOf("USD" to 1000L), mapOf("USD" to 1000L), converted = null), plain.others)
+        assertEquals(900L, view(rates).others.converted)
+        val chosen = view(rates.copy(report = "USD"))
+        assertEquals(Triple("USD", 1000L, 1000L), Triple(chosen.currency, chosen.spentToday, chosen.spentMonth))
+        assertEquals(mapOf("EUR" to 9100L), chosen.others.month)
+        assertEquals(10_000L, view(rates, Goal("EUR", amount = 50_000)).budget!!.spent)
+        val separate = view(rates, Goal("EUR", amount = 50_000), Goal("USD", amount = 5000))
+        assertEquals(9100L to 1000L, separate.budget!!.spent to separate.otherBudgets.single().spent)
+    }
+
     @Test
     fun usualMonthSkipsPartialMonths() {
         val values = spendingValues(listOf(

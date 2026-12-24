@@ -86,6 +86,7 @@ import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.newId
+import vn.qltc.sokysu.data.reportIn
 
 private enum class Tab(val icon: String) {
     TODAY("dashboard"), JOURNAL("journal"), ANALYSIS("chart"), CARDS("cards");
@@ -141,6 +142,8 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     var quick by remember { mutableStateOf<QuickRequest?>(null) }
     var closing by remember { mutableStateOf<LocalDate?>(null) }
     var limit by remember { mutableStateOf<Goal?>(null) }
+    /** The currency whose rate is being entered. */
+    var rate by remember { mutableStateOf<String?>(null) }
 
     fun go(target: Tab) { tab = target; stack = emptyList() }
     fun push(page: String) { if (stack.lastOrNull() != page) stack = stack + page }
@@ -174,7 +177,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
 
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
-    val covered = quick != null || closing != null || limit != null
+    val covered = quick != null || closing != null || limit != null || rate != null
     Scaffold(
         // Hidden pages must not be reachable by a screen reader.
         modifier = if (covered) Modifier.clearAndSetSemantics {} else Modifier,
@@ -250,7 +253,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                         when {
                             top.startsWith(DAY) -> JournalPage(
                                 state, today, top.removePrefix(DAY), own, JournalFilter(), {}, ::openDay, { modal = Sheet.Detail(it) },
-                                { modal = Sheet.Split(it) }, { add(top.removePrefix(DAY)) },
+                                { modal = Sheet.Split(it) }, view.exchange, { add(top.removePrefix(DAY)) },
                             )
                             card != null -> PageList {
                                 cardDetail(
@@ -258,17 +261,19 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                                     fund = { modal = Sheet.Fund(card.id, it) }, open = { modal = Sheet.Detail(it) },
                                 )
                             }
-                            top == GOALS -> PageList { goalsPage(view, s) { limit = it } }
+                            top == GOALS -> PageList { goalsPage(view, s, { rate = it }) { limit = it } }
                             top == SETTINGS -> PageList {
-                                settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo) { go(Tab.CARDS) }
+                                settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, {
+                                    currencySettings(view, s, { scope.launch { model.edit { reportIn(it) } } }) { rate = it }
+                                }) { go(Tab.CARDS) }
                             }
                             tabName == Tab.JOURNAL.name -> JournalPage(
                                 state, today, null, own, filter, { filter = it }, ::openDay, { modal = Sheet.Detail(it) },
-                                { modal = Sheet.Split(it) }, { add() },
+                                { modal = Sheet.Split(it) }, view.exchange, { add() },
                             )
                             tabName == Tab.ANALYSIS.name -> AnalysisPage(
                                 state, view, today, own, { own = it },
-                                AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal),
+                                AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal) { rate = it },
                             )
                             tabName == Tab.CARDS.name -> PageList { cardsScreen(state, today, s, { modal = Sheet.Card() }, { push(CARD + it) }) }
                             else -> PageList {
@@ -290,7 +295,11 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         overview?.let { CloseDay(model, state, it, day, today, add = { add(day.toString()) }, close = { closing = null }) }
     }
     Rising(limit) { goal ->
-        key(goal) { GoalForm(model, state, goal, overview?.currencies.orEmpty(), today) { limit = null } }
+        overview?.let { key(goal) { GoalForm(model, state, it, goal, today) { limit = null } } }
+    }
+    Rising(rate) { code ->
+        val recent = state.activeEntries.firstOrNull { it.currency == code && it.effectiveKind in listOf(Kind.EXPENSE, Kind.INCOME) }
+        overview?.let { key(code) { RateForm(model, it, code, recent, today) { rate = null } } }
     }
     Rising(quick) { request ->
         key(request.serial) {

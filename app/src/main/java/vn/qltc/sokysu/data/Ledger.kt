@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -122,6 +123,18 @@ data class Goal(val currency: String, val category: String = "", val amount: Lon
 @Entity(tableName = "DayChecks")
 data class DayCheck(@PrimaryKey val date: String)
 
+/**
+ * "[units] [currency] = [worth] [against]" as typed, so one side is always 1. Text keeps every digit.
+ * With one row per currency the rows form a tree: no second route between two currencies can contradict the first.
+ * Stays on this device.
+ */
+@Entity(tableName = "Rates")
+data class Rate(@PrimaryKey val currency: String, val units: String, val against: String, val worth: String, val date: String)
+
+/** A choice that belongs to one ledger, so the sample ledger never inherits it. Stays on this device. */
+@Entity(tableName = "Preferences")
+data class Preference(@PrimaryKey val name: String, val value: String)
+
 @Dao
 interface LedgerDao {
     @Query("SELECT * FROM Transactions ORDER BY date DESC, time DESC, id") fun entries(): Flow<List<Entry>>
@@ -137,6 +150,17 @@ interface LedgerDao {
     @Query("SELECT date FROM DayChecks") suspend fun allDayChecks(): List<String>
     @Query("DELETE FROM Goals WHERE currency = :currency AND category = :category")
     suspend fun deleteGoal(currency: String, category: String)
+
+    @Query("SELECT * FROM Rates ORDER BY currency") fun rates(): Flow<List<Rate>>
+    @Query("SELECT * FROM Rates") suspend fun allRates(): List<Rate>
+    @Query("DELETE FROM Rates") suspend fun clearRates()
+    @Query("SELECT value FROM Preferences WHERE name = :name") fun preference(name: String): Flow<String?>
+    @Transaction suspend fun quote(rate: Rate) = replaceRates(requoted(allRates(), rate))
+    @Transaction suspend fun unquote(currency: String, report: String) = replaceRates(unquoted(allRates(), currency, report))
+    @Transaction suspend fun replaceRates(rates: List<Rate>) {
+        clearRates()
+        upsert(rates)
+    }
 
     @Query("SELECT * FROM Transactions WHERE id = :id") suspend fun entry(id: String): Entry?
     @Query("SELECT * FROM Cards WHERE id = :id") suspend fun card(id: String): WalletCard?
@@ -157,6 +181,8 @@ interface LedgerDao {
     @Upsert suspend fun upsert(log: SyncLog)
     @Upsert suspend fun upsert(goal: Goal)
     @Upsert suspend fun upsert(check: DayCheck)
+    @Upsert suspend fun upsert(rates: List<Rate>)
+    @Upsert suspend fun upsert(preference: Preference)
 
     @Query("UPDATE Transactions SET sync = :status WHERE id = :id AND revision = :revision")
     suspend fun entryStatus(id: String, revision: String, status: String)
@@ -167,8 +193,8 @@ interface LedgerDao {
 }
 
 @Database(
-    entities = [Entry::class, WalletCard::class, Topup::class, SyncLog::class, Goal::class, DayCheck::class],
-    version = 2,
+    entities = [Entry::class, WalletCard::class, Topup::class, SyncLog::class, Goal::class, DayCheck::class, Rate::class, Preference::class],
+    version = 3,
 )
 abstract class LedgerDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
@@ -183,12 +209,21 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        /** Only adds tables as well. */
+        val RATES = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Rates` (`currency` TEXT NOT NULL, `units` TEXT NOT NULL, " +
+                    "`against` TEXT NOT NULL, `worth` TEXT NOT NULL, `date` TEXT NOT NULL, PRIMARY KEY(`currency`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Preferences` (`name` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`name`))")
+            }
+        }
+
         @Volatile private var shared: LedgerDatabase? = null
 
         /** One instance per process: the reminder and the screens must see the same writes. */
         fun open(context: Context): LedgerDatabase = shared ?: synchronized(this) {
             shared ?: Room.databaseBuilder(context.applicationContext, LedgerDatabase::class.java, "ledger.db")
-                .addMigrations(GOALS_AND_CHECKS).build().also { shared = it }
+                .addMigrations(GOALS_AND_CHECKS, RATES).build().also { shared = it }
         }
     }
 }

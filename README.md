@@ -28,14 +28,15 @@ Mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, khôn
 
 - **Hôm nay:** Một con số chính là số tiền hôm nay còn chi được, tính từ hạn mức tháng chia đều cho những ngày còn lại. Bên dưới là chuỗi chốt sổ, các khoản quen để ghi lại bằng một chạm và hai điều đáng chú ý nhất.
 - **Ghi nhanh:** Bàn phím số lớn, chạm danh mục, lưu. Thời gian mặc định là **Bây giờ**, đổi sang hôm qua hoặc giờ khác ngay dưới số tiền; nút cạnh số tiền đổi loại tiền tệ. Cách trả nằm sát nút Lưu: thẻ của bạn, tiền mặt, chuyển khoản, ví điện tử hoặc thẻ ngân hàng. App đoán sẵn cách trả và danh mục từ những lần trước, có nút hoàn tác ngay sau khi lưu. Tiền Việt có phím `000`.
-- **Tiền ra và tiền vào:** Chọn ngay đầu màn ghi nhanh. Thu nhập có danh mục riêng (lương, thưởng, kinh doanh, được tặng), được tính riêng với chi tiêu và không làm tăng hạn mức. Hoàn tiền và nạp thẻ không phải thu nhập. Phân tích cho biết vào bao nhiêu, ra bao nhiêu và còn lại bao nhiêu trong kỳ.
+- **Tiền ra và tiền vào:** Chọn ngay đầu màn ghi nhanh. Thu nhập có danh mục riêng (lương, thưởng, kinh doanh, được tặng), được tính riêng với chi tiêu và không làm tăng hạn mức. Hoàn tiền và nạp thẻ không phải thu nhập. Phân tích cho biết vào bao nhiêu, ra bao nhiêu và còn lại bao nhiêu trong kỳ, đặt cạnh cùng kỳ trước.
+- **Nhiều loại tiền trong một sổ:** Mỗi loại tiền luôn có con số riêng, không bao giờ cộng thẳng vào nhau. Muốn xem gộp thì nhập tỷ giá trong **Cài đặt → Tiền tệ và tỷ giá** theo câu "1 EUR = 27.500 ₫" (không cần mạng) và chọn **đồng tiền báo cáo**. Khi đó Phân tích có thêm nút **Tất cả ≈ VND**, Nhật ký và Chốt sổ có thêm dòng cộng lại, hạn mức tính cả phần quy đổi. Mọi con số quy đổi đều mang dấu **≈** và ghi ngày nhập tỷ giá. Loại nào chưa có tỷ giá thì app nêu tên, số tiền đang để ngoài và nút nhập.
 - **Chốt sổ mỗi ngày:** Chừng một phút, mỗi màn một câu hỏi (khoản này thuộc danh mục nào, trả bằng thẻ nào), rồi xác nhận sổ đã đủ. Chuỗi ngày chỉ tính việc **chốt sổ**: ngày không chi vẫn được tính như ngày chi nhiều, và giao dịch Apple Pay tự đổ về không tự kéo dài chuỗi. Quên hôm qua thì chốt bù được trong hôm nay. Có thể bật thông báo nhắc buổi tối (mặc định tắt, không hiện số tiền).
 - **Mục tiêu tháng:** Hạn mức cho cả tháng và cho từng danh mục, với ba mức gợi ý lấy từ chính các tháng trước của bạn.
 - **Phân tích:** Xem theo 7 ngày, tháng hoặc năm và lùi về kỳ cũ. Gồm so sánh với **cùng kỳ** (tháng đang dở chỉ so với đúng số ngày đó của tháng trước), đường tổng dồn so với hạn mức, dự báo cuối tháng, lịch chi tiêu, danh mục tăng giảm, nơi chi nhiều nhất, thứ tốn nhất trong tuần, khoản định kỳ tự nhận ra và khoản lớn khác thường. Chạm vào danh mục hay nơi chi để mở đúng các giao dịch phía sau con số. Có thể chuyển giữa **Phần mình chi** và **Tổng hóa đơn**.
 - **Nhật ký giao dịch:** Tìm theo nơi chi, ghi chú, thẻ (không cần gõ dấu), lọc theo danh mục hoặc các khoản **Cần xử lý**. Sửa, ghi nhận hoàn tiền (có kiểm tra số dư còn có thể hoàn), hủy hoặc xóa mềm giao dịch. Chia đều hoặc chia tùy chỉnh cho một hóa đơn hay cả ngày (cùng tiền tệ), kèm nút copy tóm tắt để gửi cho bạn bè.
 - **Hai ngôn ngữ:** Đổi giữa Tiếng Việt và English trong **Cài đặt**, áp dụng cho mọi màn, nhận xét phân tích và thông báo nhắc.
 - **Ví & thẻ:** Phân biệt thẻ **trả trước** (có nạp tiền, đối soát khớp số dư, thanh năng lượng 10 vạch hiển thị số dư còn lại so với số dư ban đầu) và thẻ **trả sau** (hiển thị chi ròng tháng hiện tại). Mỗi thẻ lưu **bí danh Wallet** để tự nhận diện giao dịch gửi từ Apple Pay.
-- **Đồng bộ hai chiều qua Google Sheets:** App tự gửi vài giây sau mỗi lần ghi và kéo giao dịch mới về khi mở hoặc quay lại màn hình. Một dòng sửa tay bị sai định dạng trên Sheets chỉ bị bỏ qua và báo lại, không chặn các dòng khác. **Nhật ký đồng bộ** trong **Cài đặt** ghi rõ thời điểm, chiều `PUSH`/`PULL` và trạng thái thành công hay lỗi. Tiền tệ luôn được tổng hợp tách biệt (`EUR`, `VND`, `USD`...), không tự quy đổi gộp.
+- **Đồng bộ hai chiều qua Google Sheets:** App tự gửi vài giây sau mỗi lần ghi và kéo giao dịch mới về khi mở hoặc quay lại màn hình. Một dòng sửa tay bị sai định dạng trên Sheets chỉ bị bỏ qua và báo lại, không chặn các dòng khác. **Nhật ký đồng bộ** trong **Cài đặt** ghi rõ thời điểm, chiều `PUSH`/`PULL` và trạng thái thành công hay lỗi. Trên Sheets, tiền tệ luôn được tổng hợp tách biệt (`EUR`, `VND`, `USD`...); tỷ giá chỉ nằm trong app.
 - **Sổ mẫu độc lập:** Bấm **Xem sổ mẫu** ngay ở màn chính hoặc trong **Cài đặt** để thử toàn bộ biểu đồ, chia hóa đơn và thẻ trên cơ sở dữ liệu riêng trong bộ nhớ, không đụng vào sổ thật.
 
 ---
@@ -47,9 +48,13 @@ Mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, khôn
 | Hôm nay còn chi được | (hạn mức − đã chi trước hôm nay) ÷ số ngày còn lại kể cả hôm nay − đã chi hôm nay |
 | Dự báo cuối tháng | đã chi + khoản định kỳ còn đến hạn + tuần điển hình (trung vị tối đa 4 tuần gần nhất) × số ngày còn lại ÷ 7. Khoảng dao động lấy từ tuần nhẹ nhất và nặng nhất |
 | Khoản định kỳ | cùng nơi chi, ít nhất 3 lần cách nhau 24–38 ngày và giá lệch không quá 25%, hoặc 4 lần hằng tuần lệch không quá 10% |
+| Số quy đổi (≈) | từng giao dịch × tỷ giá bạn nhập, làm tròn một lần về đơn vị nhỏ nhất của đồng tiền báo cáo (nửa đơn vị trở lên thì tăng), rồi mới cộng, nên các phần luôn cộng lại đúng tổng. Hai loại tiền không có tỷ giá trực tiếp được tính qua đồng chung |
+| Hạn mức khi có nhiều loại tiền | đủ tỷ giá của mọi loại đã chi trong tháng thì tính cả phần quy đổi, thiếu một loại thì chỉ tính đúng loại tiền của hạn mức. Loại tiền có hạn mức riêng chỉ tính ở hạn mức đó |
 | Khoản lớn khác thường | lớn hơn 3 lần trung vị của danh mục và vượt xa nhóm 25% cao nhất, khi danh mục có từ 8 khoản trong 180 ngày |
 
-Khi sổ chưa đủ dài để so sánh hay dự báo, app nói rõ điều đó thay vì đưa ra một con số. Hạn mức và chuỗi chốt sổ **chỉ lưu trên máy**, chưa đồng bộ qua Sheets, nên gỡ app là mất.
+Khi sổ chưa đủ dài để so sánh hay dự báo, app nói rõ điều đó thay vì đưa ra một con số. Hạn mức, tỷ giá và chuỗi chốt sổ **chỉ lưu trên máy**, chưa đồng bộ qua Sheets, nên gỡ app là mất.
+
+**Giới hạn của tỷ giá:** mỗi loại tiền có một tỷ giá hiện hành, dùng cho mọi ngày kể cả giao dịch cũ. App chưa lưu tỷ giá theo từng ngày, nên sửa tỷ giá là các con số ≈ của tháng trước cũng đổi theo. Số tiền gốc trong sổ không đổi.
 
 ---
 
@@ -182,6 +187,7 @@ app/                Ứng dụng Android (Kotlin, Jetpack Compose, Material 3, R
     data/           Room database, repository, đồng bộ Sheets
       Analysis.kt   So sánh kỳ, dự báo, khoản định kỳ, bất thường, nhận xét
       Habit.kt      Chuỗi chốt sổ, hạn mức, gợi ý từ thói quen
+      Rates.kt      Tỷ giá người dùng nhập và phép quy đổi
     ui/             Hệ thống thiết kế Fantasy HUD (Design.kt), màn hình, biểu đồ, form
     Reminder.kt     Thông báo nhắc chốt sổ
   src/test/         Unit test cho tính toán, thói quen, nâng cấp database và nhắc nhở
