@@ -117,6 +117,36 @@ class HabitTest {
     }
 
     @Test
+    fun theFirstMonthOnlyGetsItsShareOfTheDaysLeft() {
+        val goal = Goal("VND", amount = 5_000_000)
+        val day = LocalDate.of(2026, 12, 25)
+        fun view(rows: List<Entry>, today: LocalDate = day) = overviewOf(rows, emptyList(), listOf(goal), emptyList(), today).budget!!
+        fun spent(date: String, amount: Long) = entry(date, amount, "Chợ").copy(currency = "VND")
+
+        val fresh = view(listOf(spent("2026-12-25", 45_000)))
+        assertEquals("7 trong 31 ngày", 1_129_032L, fresh.limit)
+        assertEquals(day, fresh.since)
+        assertEquals(161_290L, fresh.allowance)
+        assertEquals(161_290L - 45_000, fresh.leftToday)
+        assertEquals(1f / 7, fresh.elapsed, .001f)
+
+        val later = view(listOf(spent("2026-12-25", 45_000)), LocalDate.of(2026, 12, 31))
+        assertEquals("Hạn mức không trôi theo ngày", fresh.limit, later.limit)
+        assertEquals(fresh.limit - 45_000, later.allowance)
+        assertEquals(1f, later.elapsed, .001f)
+
+        assertEquals("Ghi bù khoản cũ hơn thì tính từ ngày đó", 5_000_000L * 12 / 31, view(listOf(spent("2026-12-25", 1), spent("2026-12-20", 1))).limit)
+        for (known in listOf("2026-12-01", "2026-11-30")) view(listOf(spent(known, 1), spent("2026-12-25", 1))).run {
+            assertEquals(5_000_000L, limit)
+            assertNull(since)
+        }
+        val next = view(listOf(spent("2026-12-25", 45_000)), LocalDate.of(2027, 1, 2))
+        assertEquals("Tháng sau tính đủ", 5_000_000L to null, next.limit to next.since)
+        assertEquals("Khoản ghi trước ngày không kéo mốc lên", 5_000_000L * 7 / 31, view(listOf(spent("2026-12-28", 1))).limit)
+        assertEquals(1L, budgetStatus(Goal("VND", amount = 1), emptyList(), day, start = day).limit)
+    }
+
+    @Test
     fun usualMonthSkipsPartialMonths() {
         val values = spendingValues(listOf(
             entry("2026-10-20", 700, "Chợ"), entry("2026-11-10", 4000, "Chợ"), entry("2026-12-10", 6000, "Chợ"),

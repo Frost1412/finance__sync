@@ -40,21 +40,34 @@ data class BudgetStatus(
     val converted: Long = 0,
     /** Currencies that still need a rate. Until then [foreign] is not counted at all. */
     val unpriced: List<String> = emptyList(),
+    /** What this month may cost: the goal itself, or its share of the days left when the ledger began in this month. */
+    val limit: Long = goal.amount,
+    /** The day the ledger began, only while that shortens [limit]. */
+    val since: LocalDate? = null,
 ) {
     val approx get() = foreign.isNotEmpty() && unpriced.isEmpty()
     /** A figure of this limit, marked once part of it was converted. */
     fun text(amount: Long): String = (if (approx) APPROX else "") + moneyText(amount, goal.currency)
-    val remaining get() = goal.amount - spent
+    val remaining get() = limit - spent
     val leftToday get() = allowance - spentToday
     val over get() = remaining < 0
-    val used get() = (spent.toDouble() / goal.amount).toFloat()
+    val used get() = (spent.toDouble() / limit).toFloat()
     /** Ahead of the calendar by more than a tenth of the month. */
     val tight get() = !over && used > elapsed + .1f
 }
 
-/** Pass the [values] this limit watches, see [watches]; category goals and the month narrow them down here. */
-fun budgetStatus(goal: Goal, values: List<SpendingValue>, today: LocalDate, exchange: Exchange = Exchange()): BudgetStatus {
+/**
+ * Pass the [values] this limit watches, see [watches]; category goals and the month narrow them down here.
+ * [start] is the first day the ledger knows. What was spent earlier in that month is unknown, so a limit only gets
+ * the share of the days from then on. Otherwise a month begun on the 25th would hand out thirty days of money in seven.
+ */
+fun budgetStatus(
+    goal: Goal, values: List<SpendingValue>, today: LocalDate, exchange: Exchange = Exchange(), start: LocalDate = today.withDayOfMonth(1),
+): BudgetStatus {
     val month = YearMonth.from(today)
+    val since = start.takeIf { it > month.atDay(1) && it <= today }
+    val covered = month.lengthOfMonth() - (since?.dayOfMonth ?: 1) + 1
+    val limit = if (since == null) goal.amount else (goal.amount * covered / month.lengthOfMonth()).coerceAtLeast(1)
     val period = SpendingPeriod(month.atDay(1), today)
     val watched = values.filter { (goal.overall || it.entry.category == goal.category) && it.entry.date in period }
     val unpriced = exchange.unify(watched, goal.currency).filter { it.currency != goal.currency }.map { it.currency }.distinct()
@@ -64,13 +77,17 @@ fun budgetStatus(goal: Goal, values: List<SpendingValue>, today: LocalDate, exch
     val daysLeft = month.lengthOfMonth() - today.dayOfMonth + 1
     return BudgetStatus(
         goal, spent, todays, daysLeft,
-        allowance = (goal.amount - (spent - todays)).coerceAtLeast(0) / daysLeft,
-        elapsed = today.dayOfMonth.toFloat() / month.lengthOfMonth(),
+        allowance = (limit - (spent - todays)).coerceAtLeast(0) / daysLeft,
+        elapsed = (covered - daysLeft + 1).toFloat() / covered,
         foreign = totals(watched.filter { it.currency != goal.currency }).filterValues { it != 0L },
         converted = rows.filter { it.entry.currency != goal.currency }.sumOf(SpendingValue::amount),
-        unpriced = unpriced.sorted(),
+        unpriced = unpriced.sorted(), limit = limit, since = since,
     )
 }
+
+/** The first day with anything on record; an empty ledger begins today. */
+fun ledgerStart(entries: List<Entry>, today: LocalDate): LocalDate =
+    entries.filter(Entry::active).minOfOrNull(Entry::date)?.let(LocalDate::parse)?.takeIf { it <= today } ?: today
 
 /** Converted when every part has a rate, otherwise [to] alone: half a conversion would look like a full total. */
 fun Exchange.allOrOwn(values: List<SpendingValue>, to: String): List<SpendingValue> =
@@ -185,7 +202,8 @@ fun overviewOf(
     val currency = exchange.report.ifEmpty { currencies.firstOrNull() ?: goals.firstOrNull()?.currency ?: defaultCurrency }
     val values = spendingValues(entries, own = true)
     val window = windowOf(DashboardRange.MONTH, today)
-    fun status(goal: Goal) = budgetStatus(goal, values.filter { watches(goal, goals, currency, it.currency) }, today, exchange)
+    val start = ledgerStart(entries, today)
+    fun status(goal: Goal) = budgetStatus(goal, values.filter { watches(goal, goals, currency, it.currency) }, today, exchange, start)
     val budget = goals.firstOrNull { it.overall && it.currency == currency }?.let(::status)
     // The notes judge the limit, so they look at the same money it does.
     val month = exchange.takeIf { it.rates.isNotEmpty() }

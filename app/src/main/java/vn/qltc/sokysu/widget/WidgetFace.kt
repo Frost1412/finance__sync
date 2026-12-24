@@ -31,7 +31,7 @@ fun widgetFace(view: Overview, hidden: Boolean, s: AppStrings): WidgetFace {
         else s.pick("Tháng này ${money(view.spentMonth)}", "This month ${money(view.spentMonth)}"),
     )
     val left = s.pick("còn ${s.days(budget.daysLeft)}", "${s.days(budget.daysLeft)} left")
-    val detail = (if (hidden) s.pick("Đang ẩn số tiền", "Amounts are hidden") else "${budget.text(budget.spent)} / ${moneyText(budget.goal.amount, view.currency)}") + " · $left"
+    val detail = (if (hidden) s.pick("Đang ẩn số tiền", "Amounts are hidden") else "${budget.text(budget.spent)} / ${moneyText(budget.limit, view.currency)}") + " · $left"
     return when {
         budget.over -> face(s.pick("ĐÃ VƯỢT HẠN MỨC THÁNG", "OVER THE MONTHLY LIMIT"), s.pick("VƯỢT HẠN MỨC", "OVER LIMIT"), Rose, -budget.remaining, detail)
         budget.leftToday < 0 -> face(s.pick("HÔM NAY CHI QUÁ NHỊP", "OVER TODAY'S PACE"), s.pick("QUÁ NHỊP", "OVER PACE"), Rose, -budget.leftToday, detail)

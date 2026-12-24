@@ -48,6 +48,7 @@ Mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, khôn
 | Con số | Cách tính |
 | --- | --- |
 | Hôm nay còn chi được | (hạn mức − đã chi trước hôm nay) ÷ số ngày còn lại kể cả hôm nay − đã chi hôm nay |
+| Hạn mức của tháng đầu | hạn mức × số ngày từ khoản đầu tiên đến cuối tháng ÷ số ngày trong tháng. App không biết phần đã chi trước khi có sổ, nên không chia cả tháng cho vài ngày còn lại. Từ tháng sau tính đủ |
 | Dự báo cuối tháng | đã chi + khoản định kỳ còn đến hạn + tuần điển hình (trung vị tối đa 4 tuần gần nhất) × số ngày còn lại ÷ 7. Khoảng dao động lấy từ tuần nhẹ nhất và nặng nhất |
 | Khoản định kỳ | cùng nơi chi, ít nhất 3 lần cách nhau 24–38 ngày và giá lệch không quá 25%, hoặc 4 lần hằng tuần lệch không quá 10% |
 | Số quy đổi (≈) | từng giao dịch × tỷ giá bạn nhập, làm tròn một lần về đơn vị nhỏ nhất của đồng tiền báo cáo (nửa đơn vị trở lên thì tăng), rồi mới cộng, nên các phần luôn cộng lại đúng tổng. Hai loại tiền không có tỷ giá trực tiếp được tính qua đồng chung |

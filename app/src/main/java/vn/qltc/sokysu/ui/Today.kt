@@ -152,11 +152,11 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, s: AppStrin
                 Figure(budget.text(amount))
                 BudgetBar(budget, Modifier.padding(top = 4.dp))
                 Text(
-                    "${budget.text(budget.spent)} / ${moneyText(budget.goal.amount, view.currency)} · " +
+                    "${budget.text(budget.spent)} / ${moneyText(budget.limit, view.currency)} · " +
                         s.pick("còn ${s.days(budget.daysLeft)}", "${s.days(budget.daysLeft)} left"),
                     color = Paper.copy(alpha = .9f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 )
-                listOfNotNull(budgetNote(budget, s), otherSpending(view, s)).forEach { Quiet(it) }
+                listOfNotNull(firstMonthNote(budget, s), budgetNote(budget, s), otherSpending(view, s)).forEach { Quiet(it) }
             }
         }
     }

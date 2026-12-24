@@ -200,7 +200,7 @@ private fun TotalPanel(data: Analysis, budget: BudgetStatus?, exchange: Exchange
         if (data.window.range == DashboardRange.MONTH) {
             var picked by rememberSaveable(data.window.start.toString()) { mutableIntStateOf(0) }
             val day = if (picked in 1..data.pace.size) picked else data.pace.size
-            PaceChart(data.pace, data.previousPace, budget?.goal?.amount, data.window.end.dayOfMonth, day, currency) { picked = it }
+            PaceChart(data.pace, data.previousPace, budget?.limit, data.window.end.dayOfMonth, day, currency) { picked = it }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LineKey(Jade, s.pick("Tháng này", "This month"))
                 if (data.previousPace.isNotEmpty()) LineKey(Muted.copy(alpha = .6f), s.pick("Tháng trước", "Last month"))
@@ -306,7 +306,7 @@ private fun ForecastPanel(forecast: Forecast, budget: BudgetStatus?, currency: S
     Figure("≈ " + moneyText(forecast.total, currency), size = 30)
     Quiet(s.pick("Khoảng $low đến $high, tùy tuần nhẹ hay tuần nặng.", "Between $low and $high, depending on a quiet or a busy week."))
     if (budget != null) {
-        val gap = budget.goal.amount - forecast.total
+        val gap = budget.limit - forecast.total
         val size = amountText(abs(gap), currency)
         Text(if (gap >= 0) s.pick("Còn dư khoảng $size so với hạn mức", "About $size under the limit") else s.pick("Vượt hạn mức khoảng $size", "About $size over the limit"),
             color = if (gap >= 0) JadeBright else Rose, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)

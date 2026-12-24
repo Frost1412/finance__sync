@@ -71,7 +71,9 @@ class WidgetTest {
     private fun face(entries: List<Entry>, limit: Long? = null, hidden: Boolean = false, lang: AppLang = AppLang.VI, checks: List<String> = emptyList()): WidgetFace {
         val s = stringsFor(lang)
         val currency = entries.firstOrNull()?.currency ?: "EUR"
-        return widgetFace(overviewOf(entries, emptyList(), listOfNotNull(limit?.let { Goal(currency, amount = it) }), checks, today, s), hidden, s)
+        // A ledger that began earlier gets the whole limit; the first month is covered with the budget itself.
+        val known = if (limit == null) entries else entries + spent(1, today.withDayOfMonth(1).minusDays(1), currency)
+        return widgetFace(overviewOf(known, emptyList(), listOfNotNull(limit?.let { Goal(currency, amount = it) }), checks, today, s), hidden, s)
     }
 
     private val noLimit = listOf(spent(1_250), spent(3_000, today.minusDays(2)), spent(90_000, kind = Kind.INCOME))
@@ -213,6 +215,7 @@ class WidgetTest {
         dao.upsert(entry.copy(amount = 2_000)); await("sửa") { text(R.id.widget_figure) == moneyText(2_000, "EUR") }
         dao.upsert(entry.copy(kind = Kind.VOID.name)); await("hủy, sổ trống thì về tiền mặc định như màn Hôm nay") { text(R.id.widget_figure) == moneyText(0, defaultCurrency) }
         dao.upsert(entry)
+        dao.upsert(spent(1, now.withDayOfMonth(1).minusDays(1)))
         dao.upsert(Goal("EUR", amount = 1_000)); await("đặt hạn mức") { text(R.id.widget_figure) == moneyText(250, "EUR") }
         dao.deleteGoal("EUR", ""); await("bỏ hạn mức") { text(R.id.widget_figure) == moneyText(1_250, "EUR") }
         assertEquals("Close day", text(R.id.widget_close))

@@ -316,7 +316,7 @@ fun insights(data: Analysis, budget: BudgetStatus? = null, s: Wording = Vietname
     val forecast = data.forecast
     // Both sides have to count the same money, or a limit in one currency is judged by spending in several.
     if (budget != null && forecast != null && !budget.over && budget.spent == data.net) {
-        val gap = forecast.total - budget.goal.amount
+        val gap = forecast.total - budget.limit
         val end = money(forecast.total)
         if (gap > 0) add(Insight(Tone.WATCH,
             s.pick("Có thể vượt hạn mức ${money(gap)}", "On course to exceed the limit by ${money(gap)}"),

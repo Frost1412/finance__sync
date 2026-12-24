@@ -44,6 +44,7 @@ import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.challenges
 import vn.qltc.sokysu.data.currencyChoices
+import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.spendingValues
@@ -105,6 +106,12 @@ private fun firstFree(view: Overview): String =
     categories.first { it == OTHER || view.categoryBudgets.none { budget -> budget.goal.category == it && budget.goal.currency == view.currency } }
 
 /** What the limit adds from other currencies, or what it cannot add yet and why. */
+fun firstMonthNote(budget: BudgetStatus, s: AppStrings): String? = budget.since?.let {
+    val day = displayDate(it.toString()).take(5)
+    val full = moneyText(budget.goal.amount, budget.goal.currency)
+    s.pick("Tháng đầu chỉ tính từ $day. Từ tháng sau: $full.", "The first month counts from $day. From next month: $full.")
+}
+
 fun budgetNote(budget: BudgetStatus, s: AppStrings): String? {
     if (budget.foreign.isEmpty()) return null
     val parts = amountsText(budget.foreign)
@@ -119,14 +126,14 @@ private fun BudgetSummary(budget: BudgetStatus) {
     val left = budget.text(abs(budget.remaining))
     BudgetBar(budget)
     Row(Modifier.fillMaxWidth()) {
-        Text("${budget.text(budget.spent)} / ${moneyText(budget.goal.amount, budget.goal.currency)}", Modifier.weight(1f), color = Paper, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("${budget.text(budget.spent)} / ${moneyText(budget.limit, budget.goal.currency)}", Modifier.weight(1f), color = Paper, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(when {
             budget.over -> s.pick("Vượt $left", "$left over")
             budget.tight -> s.pick("Hơi nhanh · còn $left", "A bit fast · $left left")
             else -> s.pick("Còn $left", "$left left")
         }, color = if (budget.over) Rose else Muted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
     }
-    budgetNote(budget, s)?.let { Quiet(it) }
+    listOfNotNull(firstMonthNote(budget, s), budgetNote(budget, s)).forEach { Quiet(it) }
 }
 
 /** Same keypad as a new expense. Three levels come from the user's own past months, one tap each. */

@@ -87,6 +87,7 @@ import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.guideFor
 import vn.qltc.sokysu.data.guideOf
 import vn.qltc.sokysu.data.moneyText
+import vn.qltc.sokysu.data.ledgerStart
 import vn.qltc.sokysu.data.perDay
 import vn.qltc.sokysu.data.roughly
 import vn.qltc.sokysu.data.spendingValues
@@ -361,12 +362,16 @@ private fun AskLimit(guide: Guide, state: Snapshot, today: LocalDate, save: (Gui
         else {
             val daily = moneyText(perDay(plan.amount, today), unit)
             Text(s.pick("Mỗi ngày khoảng $daily", "About $daily a day"), color = JadeBright, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            // The same figure Today will open with, which is higher when the month is already under way.
-            val status = budgetStatus(plan, values, today)
+            // The same figure Today will open with.
+            val status = budgetStatus(plan, values, today, start = ledgerStart(state.activeEntries, today))
             if (today.dayOfMonth > 1) {
                 val left = moneyText(roughly(status.leftToday.coerceAtLeast(0)), unit)
-                Quiet(s.pick("Tháng này còn ${s.days(status.daysLeft)}, nên hôm nay chi được khoảng $left.",
-                    "With ${s.days(status.daysLeft)} left this month, today starts at about $left."))
+                Quiet(if (status.since == null) s.pick("Tháng này còn ${s.days(status.daysLeft)}, nên hôm nay chi được khoảng $left.",
+                    "With ${s.days(status.daysLeft)} left this month, today starts at about $left.")
+                else moneyText(roughly(status.limit), unit).let {
+                    s.pick("Tháng này chỉ tính ${s.days(status.daysLeft)} còn lại, khoảng $it. Từ tháng sau tính đủ.",
+                        "This month only counts the ${s.days(status.daysLeft)} left, about $it. The full limit starts next month.")
+                })
             }
         }
     }
