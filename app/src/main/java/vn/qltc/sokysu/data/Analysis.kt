@@ -3,7 +3,9 @@ package vn.qltc.sokysu.data
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -43,8 +45,8 @@ data class SpendingStats(
     val count: Int, val perDay: Long, val medianTicket: Long, val noSpendDays: Int, val largest: SpendingValue?,
 )
 
-enum class Cadence(val label: String, val perYear: Int) {
-    WEEKLY("hằng tuần", 52), MONTHLY("hằng tháng", 12);
+enum class Cadence(val perYear: Int) {
+    WEEKLY(52), MONTHLY(12);
 
     fun after(date: LocalDate): LocalDate = if (this == WEEKLY) date.plusWeeks(1) else date.plusMonths(1)
 }
@@ -86,7 +88,11 @@ data class Analysis(
     val empty get() = charts.timeline.all { it.count == 0 }
 }
 
-private val placeholders = setOf("giao dich", "tien mat", "apple pay", "nap tien")
+/** Names the app fills in itself when no merchant was typed; they say nothing about where money went. */
+private val placeholders = (categories + listOf(
+    "Giao dịch", "Khoản chi", "Tiền mặt", "Apple Pay", "Nạp tiền", "Transaction", "Expense", "Cash", "Top-up",
+    "Dining", "Groceries", "Transit", "Shopping", "Bills", "Leisure", "Housing", "Health", "Learning", "Other",
+)).mapTo(HashSet(), ::merchantKey)
 
 /** Groups "REWE City 0412" with "Rewe City 77": branch numbers and punctuation are not identity. */
 fun merchantKey(merchant: String): String {
@@ -243,6 +249,17 @@ private fun forecast(
     )
 }
 
+/** Lets sentences built next to the numbers come out in the language on screen. */
+interface Wording {
+    fun pick(vi: String, en: String): String
+    fun categoryLabel(raw: String): String
+}
+
+object VietnameseWording : Wording {
+    override fun pick(vi: String, en: String) = vi
+    override fun categoryLabel(raw: String) = raw
+}
+
 enum class Tone { GOOD, WATCH, INFO }
 data class Insight(
     val tone: Tone, val title: String, val detail: String,
@@ -253,68 +270,89 @@ fun changePercent(now: Long, before: Long): Int? =
     if (before <= 0) null else ((now - before) * 100.0 / before).roundToInt()
 
 /** Plain sentences, most useful first. Every claim carries the number it rests on. */
-fun insights(data: Analysis, budget: BudgetStatus? = null): List<Insight> = buildList {
+fun insights(data: Analysis, budget: BudgetStatus? = null, s: Wording = VietnameseWording): List<Insight> = buildList {
     fun money(amount: Long) = moneyText(amount, data.currency)
     val forecast = data.forecast
     if (budget != null && forecast != null && !budget.over) {
         val gap = forecast.total - budget.goal.amount
-        if (gap > 0) add(Insight(Tone.WATCH, "Có thể vượt hạn mức ${money(gap)}",
-            "Theo nhịp hiện tại, cuối tháng khoảng ${money(forecast.total)}. Giữ dưới ${money(budget.allowance)} mỗi ngày để về đích."))
-        else add(Insight(Tone.GOOD, "Đang đi đúng hạn mức",
-            "Theo nhịp hiện tại, cuối tháng khoảng ${money(forecast.total)}, còn dư ${money(-gap)}."))
+        val end = money(forecast.total)
+        if (gap > 0) add(Insight(Tone.WATCH,
+            s.pick("Có thể vượt hạn mức ${money(gap)}", "On course to exceed the limit by ${money(gap)}"),
+            s.pick("Theo nhịp hiện tại, cuối tháng khoảng $end. Giữ dưới ${money(budget.allowance)} mỗi ngày để về đích.",
+                "At this pace the month ends around $end. Stay under ${money(budget.allowance)} a day to make it.")))
+        else add(Insight(Tone.GOOD, s.pick("Đang đi đúng hạn mức", "On track with your limit"),
+            s.pick("Theo nhịp hiện tại, cuối tháng khoảng $end, còn dư ${money(-gap)}.",
+                "At this pace the month ends around $end, leaving ${money(-gap)}.")))
     }
-    if (budget?.over == true) add(Insight(Tone.WATCH, "Đã vượt hạn mức ${money(-budget.remaining)}",
-        "Còn ${budget.daysLeft} ngày trong tháng. Xem danh mục nào còn có thể giảm."))
+    if (budget?.over == true) add(Insight(Tone.WATCH,
+        s.pick("Đã vượt hạn mức ${money(-budget.remaining)}", "${money(-budget.remaining)} over the limit"),
+        s.pick("Còn ${budget.daysLeft} ngày trong tháng. Xem danh mục nào còn có thể giảm.",
+            "Days left this month: ${budget.daysLeft}. See which category can still give a little.")))
 
     // Bills describe the present, so they stay out of a look back at an earlier month.
     val bills = if (data.window.current) data.recurring else emptyList()
     bills.filter { it.increase > it.before / 20 }.forEach {
-        add(Insight(Tone.WATCH, "${it.name} vừa tăng giá",
-            "Từ ${money(it.before)} lên ${money(it.amount)}, thêm khoảng ${money(it.increase * it.cadence.perYear)} mỗi năm.",
+        val extra = money(it.increase * it.cadence.perYear)
+        add(Insight(Tone.WATCH, s.pick("${it.name} vừa tăng giá", "${it.name} went up"),
+            s.pick("Từ ${money(it.before)} lên ${money(it.amount)}, thêm khoảng $extra mỗi năm.",
+                "From ${money(it.before)} to ${money(it.amount)}, about $extra more per year."),
             merchant = it.name))
     }
     val change = data.change
     val percent = data.previousNet?.let { changePercent(data.net, it) }
     if (change != null && percent != null && abs(percent) >= 10) {
-        val driver = data.drivers.firstOrNull { (it.amount - (it.previous ?: 0) > 0) == (change > 0) }
+        val more = change > 0
+        val driver = data.drivers.firstOrNull { (it.amount - (it.previous ?: 0) > 0) == more }
         val cause = driver?.let {
-            val part = abs(it.amount - (it.previous ?: 0))
-            " ${it.label} ${if (change > 0) "tăng" else "giảm"} nhiều nhất: ${money(part)}."
+            val part = money(abs(it.amount - (it.previous ?: 0)))
+            val label = s.categoryLabel(it.label)
+            s.pick(" $label ${if (more) "tăng" else "giảm"} nhiều nhất: $part.", " $label ${if (more) "rose" else "fell"} the most: $part.")
         }.orEmpty()
-        add(Insight(if (change > 0) Tone.WATCH else Tone.GOOD,
-            "Chi ${if (change > 0) "nhiều" else "ít"} hơn ${abs(percent)}% so với ${data.window.previousLabel}",
-            "Chênh ${money(abs(change))}.$cause", category = driver?.label))
+        val before = data.window.previousLabel(s)
+        add(Insight(if (more) Tone.WATCH else Tone.GOOD,
+            s.pick("Chi ${if (more) "nhiều" else "ít"} hơn ${abs(percent)}% so với $before",
+                "Spending is ${abs(percent)}% ${if (more) "higher" else "lower"} than $before"),
+            s.pick("Chênh ${money(abs(change))}.$cause", "A difference of ${money(abs(change))}.$cause"), category = driver?.label))
     }
     data.anomalies.take(2).forEach {
-        add(Insight(Tone.INFO, "${it.entry.merchant}: khoản lớn khác thường",
-            "${money(it.amount)}, gấp ${it.ratio.roundToInt()} lần mức thường thấy ở ${it.entry.category} (${money(it.typical)}).",
+        val label = s.categoryLabel(it.entry.category)
+        add(Insight(Tone.INFO, s.pick("${it.entry.merchant}: khoản lớn khác thường", "${it.entry.merchant}: unusually large"),
+            s.pick("${money(it.amount)}, gấp ${it.ratio.roundToInt()} lần mức thường thấy ở $label (${money(it.typical)}).",
+                "${money(it.amount)}, ${it.ratio.roundToInt()} times the usual $label entry (${money(it.typical)})."),
             entryId = it.entry.id))
     }
     bills.filter { it.next in data.window.today..data.window.today.plusDays(7) }.minByOrNull(Recurring::next)?.let {
-        add(Insight(Tone.INFO, "Sắp đến hạn: ${it.name}",
-            "Khoảng ${money(it.amount)} vào ${displayDate(it.next.toString())}.", merchant = it.name))
+        val date = displayDate(it.next.toString())
+        add(Insight(Tone.INFO, s.pick("Sắp đến hạn: ${it.name}", "Due soon: ${it.name}"),
+            s.pick("Khoảng ${money(it.amount)} vào $date.", "Around ${money(it.amount)} on $date."), merchant = it.name))
     }
     val everyday = data.weekdays.values.sum() / 7
     data.weekdays.maxByOrNull { it.value }?.takeIf { everyday > 0 && it.value * 2 >= everyday * 3 }?.let { (day, average) ->
-        add(Insight(Tone.INFO, "${weekdayName(day)} là ngày tốn nhất",
-            "Trung bình ${money(average)}, so với ${money(everyday)} của một ngày bất kỳ."))
+        val name = weekdayName(day, s)
+        add(Insight(Tone.INFO, s.pick("$name là ngày tốn nhất", "$name costs the most"),
+            s.pick("Trung bình ${money(average)}, so với ${money(everyday)} của một ngày bất kỳ.",
+                "${money(average)} on average, against ${money(everyday)} on any given day.")))
     }
     data.merchants.filter { it.count >= 5 && it.amount / it.count <= data.stats.medianTicket }.maxByOrNull(MerchantSpending::amount)?.let {
-        add(Insight(Tone.INFO, "${it.name}: nhỏ mà nhiều lần",
-            "${it.count} lần, mỗi lần khoảng ${money(it.amount / it.count)}, cộng lại ${money(it.amount)}.", merchant = it.name))
+        val each = money(it.amount / it.count)
+        add(Insight(Tone.INFO, s.pick("${it.name}: nhỏ mà nhiều lần", "${it.name}: small but frequent"),
+            s.pick("${it.count} lần, mỗi lần khoảng $each, cộng lại ${money(it.amount)}.",
+                "${it.count} visits at about $each each, ${money(it.amount)} in total."), merchant = it.name))
     }
     data.categories.firstOrNull { it.label == OTHER }?.takeIf { it.amount * 5 >= data.charts.expenses }?.let {
-        add(Insight(Tone.INFO, "Nhiều khoản chưa phân loại",
-            "“$OTHER” đang giữ ${money(it.amount)}. Phân loại lại để các con số bên dưới đúng hơn.", category = OTHER))
+        add(Insight(Tone.INFO, s.pick("Nhiều khoản chưa phân loại", "Many entries are uncategorized"),
+            s.pick("“$OTHER” đang giữ ${money(it.amount)}. Phân loại lại để các con số bên dưới đúng hơn.",
+                "“${s.categoryLabel(OTHER)}” holds ${money(it.amount)}. Sorting them makes the figures below more accurate."), category = OTHER))
     }
 }
 
-val Window.previousLabel: String
-    get() = when (range) {
-        DashboardRange.WEEK -> "7 ngày trước đó"
-        DashboardRange.MONTH -> if (current) "cùng kỳ tháng trước" else "tháng trước đó"
-        DashboardRange.YEAR -> if (current) "cùng kỳ năm trước" else "năm trước đó"
-    }
+fun Window.previousLabel(s: Wording): String = when (range) {
+    DashboardRange.WEEK -> s.pick("7 ngày trước đó", "the 7 days before")
+    DashboardRange.MONTH -> if (current) s.pick("cùng kỳ tháng trước", "the same days last month") else s.pick("tháng trước đó", "the month before")
+    DashboardRange.YEAR -> if (current) s.pick("cùng kỳ năm trước", "the same days last year") else s.pick("năm trước đó", "the year before")
+}
 
-fun weekdayName(day: DayOfWeek): String = if (day == DayOfWeek.SUNDAY) "Chủ nhật" else
-    "Thứ " + listOf("Hai", "Ba", "Tư", "Năm", "Sáu", "Bảy")[day.ordinal]
+fun weekdayName(day: DayOfWeek, s: Wording): String = s.pick(
+    if (day == DayOfWeek.SUNDAY) "Chủ nhật" else "Thứ " + listOf("Hai", "Ba", "Tư", "Năm", "Sáu", "Bảy")[day.ordinal],
+    day.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
+)

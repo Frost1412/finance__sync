@@ -1,6 +1,7 @@
 package vn.qltc.sokysu
 
 import android.app.Application
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -39,7 +40,9 @@ import vn.qltc.sokysu.data.SyncLog
 import vn.qltc.sokysu.data.Topup
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.overviewOf
+import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.LedgerApp
+import vn.qltc.sokysu.ui.stringsFor
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
@@ -94,10 +97,19 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         }.combine(dao.goals()) { state, goals -> state.copy(goals = goals) }
             .combine(dao.dayChecks()) { state, checks -> state.copy(checks = checks) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, Snapshot())
+    private val prefs = application.getSharedPreferences(AppLang.PREFS, Context.MODE_PRIVATE)
+    private val _language = MutableStateFlow(AppLang.saved(application))
+    val language = _language.asStateFlow()
+
+    fun setLanguage(lang: AppLang) {
+        prefs.edit().putString(AppLang.KEY, lang.code).apply()
+        _language.value = lang
+    }
+
     private val _today = MutableStateFlow(LocalDate.now())
     val today = _today.asStateFlow()
-    val overview: StateFlow<Overview?> = combine(snapshot.filter { it.loaded }, _today, ::Pair).mapLatest { (state, day) ->
-        overviewOf(state.entries, state.cards, state.goals, state.checks, day)
+    val overview: StateFlow<Overview?> = combine(snapshot.filter { it.loaded }, _today, _language, ::Triple).mapLatest { (state, day, lang) ->
+        overviewOf(state.entries, state.cards, state.goals, state.checks, day, stringsFor(lang))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val _sync = MutableStateFlow(SyncState())
     val sync = _sync.asStateFlow()

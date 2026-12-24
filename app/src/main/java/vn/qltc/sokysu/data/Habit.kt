@@ -76,14 +76,14 @@ fun usualMonth(values: List<SpendingValue>, currency: String, category: String, 
 }
 
 /** Three levels below the usual month, rounded down to figures a person would pick. */
-fun challenges(usual: Long, currency: String): List<Pair<String, Long>> =
-    listOf("Nhẹ nhàng" to 95, "Vừa sức" to 90, "Thử thách" to 80).map { (name, percent) ->
+fun challenges(usual: Long, currency: String): List<Long> =
+    listOf(95, 90, 80).map { percent ->
         val target = usual / 100 * percent + usual % 100 * percent / 100
         var step = 1L
         repeat(fractionDigits(currency)) { step *= 10 }
         while (target / step >= 100) step *= 10
         while (step > 1 && target / step < 10) step /= 10
-        name to target / step * step
+        target / step * step
     }
 
 enum class Question { CATEGORY, CARD }
@@ -141,6 +141,7 @@ data class Overview(
 
 fun overviewOf(
     entries: List<Entry>, cards: List<WalletCard>, goals: List<Goal>, checks: List<String>, today: LocalDate,
+    wording: Wording = VietnameseWording,
 ): Overview {
     val currencies = currenciesByUse(entries, today)
     val currency = currencies.firstOrNull() ?: goals.firstOrNull()?.currency ?: defaultCurrency
@@ -152,7 +153,7 @@ fun overviewOf(
         spentToday = values.filter { it.entry.currency == currency && it.entry.date == today.toString() }.sumOf(SpendingValue::amount),
         spentMonth = month.net, budget = budget,
         categoryBudgets = goals.filter { !it.overall }.map { budgetStatus(it, values, today) }.sortedByDescending(BudgetStatus::used),
-        streak = streak(checks, today), insights = insights(month, budget),
+        streak = streak(checks, today), insights = insights(month, budget, wording),
         frequent = frequentEntries(entries, today), currencies = currencies,
     )
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.BACKSPACE
@@ -61,7 +62,6 @@ import vn.qltc.sokysu.data.suggestCategory
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.data.typedText
-import java.time.LocalDate
 
 private data class Payment(val cardId: String, val name: String, val currency: String, val color: Color) {
     val key get() = "$cardId:$currency"
@@ -73,11 +73,12 @@ fun QuickAdd(
     model: LedgerModel, state: Snapshot, date: String, today: LocalDate, template: Entry?,
     close: () -> Unit, details: (Entry) -> Unit, saved: (Entry) -> Unit,
 ) {
-    val payments = remember(state.cards, state.activeEntries) {
+    val s = LocalStrings.current
+    val payments = remember(state.cards, state.activeEntries, s) {
         val currencies = (currenciesByUse(state.activeEntries, today) + state.cards.map { it.currency })
             .ifEmpty { listOf(defaultCurrency) }.distinct()
         state.cards.map { Payment(it.id, it.name, it.currency, cardColor(it)) } +
-            currencies.map { Payment(CASH, if (currencies.size > 1) "Tiền mặt · $it" else "Tiền mặt", it, Antique) }
+            currencies.map { Payment(CASH, if (currencies.size > 1) "${s.cashLabel} · $it" else s.cashLabel, it, Antique) }
     }
     val usual = remember {
         val last = template ?: state.activeEntries.firstOrNull { it.effectiveKind == Kind.EXPENSE }
@@ -98,20 +99,20 @@ fun QuickAdd(
         val value = amount.trimEnd(',').ifEmpty { "0" }
         return Entry(
             id = work.id, date = date, time = nowTime(), amount = parseMoney(value, payment.currency), currency = payment.currency,
-            merchant = merchant.trim().ifBlank { if (category == OTHER) "Khoản chi" else category },
+            merchant = merchant.trim().ifBlank { if (category == OTHER) s.pick("Khoản chi", "Expense") else s.categoryLabel(category) },
             cardId = payment.cardId, cardName = if (payment.cardId == CASH) "Tiền mặt" else payment.name, category = category,
         )
     }
 
     Overlay({ if (!work.busy) close() }) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction("close", "Đóng") { if (!work.busy) close() }
+            IconAction("close", s.close) { if (!work.busy) close() }
             Text(
-                if (date == today.toString()) "Khoản chi mới" else "Khoản chi · ${dateHeading(date, today)}",
+                s.pick("Khoản chi mới", "New expense") + if (date == today.toString()) "" else " · ${s.dateHeading(date, today)}",
                 Modifier.weight(1f).padding(start = 6.dp), color = Paper, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Link("Thêm chi tiết", { work.submit { details(draft()) } }, color = Antique)
+            Link(s.pick("Thêm chi tiết", "More details"), { work.submit { details(draft()) } }, color = Antique)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
             Figure(typedText(amount, payment.currency), color = if (amount.isEmpty()) Muted else Paper, size = 46)
@@ -140,13 +141,13 @@ fun QuickAdd(
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Field("Ở đâu? (không bắt buộc)", merchant, { merchant = it })
+            Field(s.pick("Ở đâu? (không bắt buộc)", "Where? (optional)"), merchant, { merchant = it })
         }
         if (work.error.isNotBlank()) Text(work.error, color = Rose, fontWeight = FontWeight.SemiBold)
         if (!typing) Keypad(payment.currency) { amount = typeAmount(amount, it, payment.currency) }
         val ready = amount.any { it in '1'..'9' }
         BigAction(
-            if (ready) "Lưu ${typedText(amount.trimEnd(','), payment.currency)}" else "Nhập số tiền",
+            if (ready) s.pick("Lưu", "Save") + " " + typedText(amount.trimEnd(','), payment.currency) else s.pick("Nhập số tiền", "Enter an amount"),
             Modifier.padding(vertical = 10.dp), enabled = ready && !work.busy,
         ) {
             work.submit {
@@ -187,13 +188,14 @@ private fun CategoryTile(label: String, selected: Boolean, modifier: Modifier, c
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
         Sigil(categoryIcon(label), if (selected) JadeBright else Antique, Modifier.size(21.dp))
-        Text(label, color = if (selected) Paper else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(LocalStrings.current.categoryLabel(label), color = if (selected) Paper else Muted, fontSize = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun Keypad(currency: String, press: (String) -> Unit) {
     val view = LocalView.current
+    val erase = LocalStrings.current.pick("Xóa một số", "Delete a digit")
     val corner = if (fractionDigits(currency) == 0) "000" else ","
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", corner, "0", BACKSPACE).chunked(3).forEach { row ->
@@ -201,7 +203,7 @@ private fun Keypad(currency: String, press: (String) -> Unit) {
                 row.forEach { key ->
                     Box(
                         Modifier.weight(1f).height(48.dp)
-                            .semantics { if (key == BACKSPACE) contentDescription = "Xóa một số" }
+                            .semantics { if (key == BACKSPACE) contentDescription = erase }
                             .tactileClickable(role = Role.Button, pressedScale = .93f) {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 press(key)

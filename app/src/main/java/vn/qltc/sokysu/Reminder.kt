@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import vn.qltc.sokysu.data.LedgerDatabase
 import vn.qltc.sokysu.data.streak
+import vn.qltc.sokysu.ui.AppLang
+import vn.qltc.sokysu.ui.stringsFor
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -52,13 +54,15 @@ object Reminder {
         val checks = LedgerDatabase.open(context).ledger().allDayChecks()
         if (today.toString() in checks || !allowed(context)) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Nhắc chốt sổ", NotificationManager.IMPORTANCE_DEFAULT))
         val run = streak(checks, today).current
         // No amounts: this can show on a locked screen.
-        val text = if (run > 0) "Một phút để giữ chuỗi $run ngày." else "Một phút xem lại các khoản hôm nay."
+        val s = stringsFor(AppLang.saved(context))
+        val text = if (run > 0) s.pick("Một phút để giữ chuỗi $run ngày.", "One minute to keep your $run-day streak.")
+        else s.pick("Một phút xem lại các khoản hôm nay.", "One minute to review today.")
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, s.pick("Nhắc chốt sổ", "Evening reminder"), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         manager.notify(1, android.app.Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_flame).setContentTitle("Chốt sổ hôm nay").setContentText(text)
+            .setSmallIcon(R.drawable.ic_flame).setContentTitle(s.pick("Chốt sổ hôm nay", "Close today")).setContentText(text)
             .setContentIntent(open).setAutoCancel(true).build())
     }
 

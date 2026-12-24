@@ -71,11 +71,11 @@ import vn.qltc.sokysu.data.spending
 data class JournalFilter(val query: String = "", val category: String = "", val open: Boolean = false, val from: String = "", val to: String = "") {
     val active get() = this != JournalFilter()
 
-    fun matches(entry: Entry, words: List<String>, cards: List<WalletCard>): Boolean =
+    fun matches(entry: Entry, words: List<String>, cards: List<WalletCard>, s: AppStrings): Boolean =
         (category.isEmpty() || entry.category == category) &&
             (from.isEmpty() || entry.date >= from) && (to.isEmpty() || entry.date <= to) &&
             (!open || isOpen(entry, cards)) &&
-            (words.isEmpty() || searchText("${entry.merchant} ${entry.note} ${entry.category} ${entry.cardName}").let { text -> words.all { it in text } })
+            (words.isEmpty() || searchText("${entry.merchant} ${entry.note} ${entry.category} ${s.categoryLabel(entry.category)} ${entry.cardName}").let { text -> words.all { it in text } })
 
     companion object {
         val Saver = listSaver<JournalFilter, Any>(
@@ -93,87 +93,86 @@ fun JournalPage(
     state: Snapshot, today: LocalDate, date: String?, own: Boolean, filter: JournalFilter, setFilter: (JournalFilter) -> Unit,
     openDay: (String) -> Unit, openEntry: (String) -> Unit, split: (List<String>) -> Unit, add: () -> Unit,
 ) {
+    val s = LocalStrings.current
     val all = remember(state.entries, date) { state.entries.filter { !it.deleted && (date == null || it.date == date) } }
-    val entries = remember(all, state.cards, filter, date) {
+    val entries = remember(all, state.cards, filter, date, s) {
         val words = searchText(filter.query).split(' ').filter(String::isNotBlank)
-        if (date != null || !filter.active) all else all.filter { filter.matches(it, words, state.cards) }
+        if (date != null || !filter.active) all else all.filter { filter.matches(it, words, state.cards, s) }
     }
     val days = remember(entries) { entries.groupBy(Entry::date) }
     PageList {
-        item("title") { Headline(if (date == null) "Nhật ký" else dateHeading(date, today), size = 32) }
+        item("title") { Headline(if (date == null) s.journalTitle else s.dateHeading(date, today), size = 32) }
         if (date == null && all.isNotEmpty()) item("filter") { JournalFilters(all, state.cards, filter, setFilter) }
         if (entries.isNotEmpty() && (date != null || filter.active)) item("total") {
             LedgerPanel {
-                Caption(if (own) "PHẦN MÌNH CHI" else "TỔNG CHI", Antique)
+                Caption((if (own) s.myShare else s.totalBill).uppercase(), Antique)
                 val totals = spending(entries, own, state.activeEntries)
                 if (totals.isEmpty()) Figure("0", size = 28)
                 totals.toSortedMap().forEach { (currency, amount) -> Figure(moneyText(amount, currency), size = 28) }
-                Quiet("${entries.size} giao dịch")
+                Quiet(s.txCount(entries.size))
             }
         }
         if (entries.isEmpty()) item("journal-empty") {
             LedgerPanel {
                 Quiet(when {
-                    date != null -> "Chưa có giao dịch trong ngày này."
-                    filter.active -> "Không có giao dịch nào khớp."
-                    else -> "Chưa có giao dịch trong nhật ký."
+                    date != null -> s.dayEmpty
+                    filter.active -> s.pick("Không có giao dịch nào khớp.", "Nothing matches.")
+                    else -> s.journalEmpty
                 })
-                if (filter.active && date == null) Action("Bỏ lọc", primary = false) { setFilter(JournalFilter()) }
-                else BigAction("Ghi khoản chi", onClick = add)
+                if (filter.active && date == null) Action(s.pick("Bỏ lọc", "Clear filters"), primary = false) { setFilter(JournalFilter()) }
+                else BigAction(s.pick("Ghi khoản chi", "Log an expense"), onClick = add)
             }
-        } else if (date != null) item("add") { Action("Thêm khoản cho ngày này", primary = false, onClick = add) }
+        } else if (date != null) item("add") { Action(s.pick("Thêm khoản cho ngày này", "Add an entry to this day"), primary = false, onClick = add) }
         days.forEach { (day, rows) ->
             val eligible = rows.filter { it.active && it.effectiveKind == Kind.EXPENSE }
             item("day-$day") {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (date == null) Link(dateHeading(day, today) + "  ›", { openDay(day) }, Modifier.weight(1f), AntiqueBright)
-                        else Caption("CÁC GIAO DỊCH", Antique, Modifier.weight(1f))
-                        if (eligible.isNotEmpty() && (date != null || !filter.active)) Link("Chia cả ngày", { split(eligible.map(Entry::id)) })
+                        if (date == null) Link(s.dateHeading(day, today) + "  ›", { openDay(day) }, Modifier.weight(1f), AntiqueBright)
+                        else Caption(s.transactionsCaps, Antique, Modifier.weight(1f))
+                        if (eligible.isNotEmpty() && (date != null || !filter.active)) Link(s.splitDay, { split(eligible.map(Entry::id)) })
                     }
                     Rule(Antique.copy(alpha = 0.45f))
                 }
             }
-            items(rows, key = Entry::id) { TransactionRow(it, state.cards) { openEntry(it.id) } }
+            items(rows, key = Entry::id) { TransactionRow(it, state.cards, s) { openEntry(it.id) } }
         }
     }
 }
 
 @Composable
 private fun JournalFilters(all: List<Entry>, cards: List<WalletCard>, filter: JournalFilter, change: (JournalFilter) -> Unit) {
+    val s = LocalStrings.current
     val open = remember(all, cards) { all.count { isOpen(it, cards) } }
     val used = remember(all) { all.groupingBy(Entry::category).eachCount().entries.sortedByDescending { it.value }.map { it.key } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field("Tìm nơi chi, ghi chú, thẻ", filter.query, { change(filter.copy(query = it)) })
+        Field(s.pick("Tìm nơi chi, ghi chú, thẻ", "Search places, notes, cards"), filter.query, { change(filter.copy(query = it)) })
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (filter.active) item("clear") { Pill("✕ Bỏ lọc", false, outlined = true) { change(JournalFilter()) } }
+            if (filter.active) item("clear") { Pill("✕ " + s.pick("Bỏ lọc", "Clear"), false, outlined = true) { change(JournalFilter()) } }
             if (filter.from.isNotEmpty()) item("period") {
                 Pill("${displayDate(filter.from).take(5)} – ${displayDate(filter.to).take(5)}", true) { change(filter.copy(from = "", to = "")) }
             }
-            if (open > 0 || filter.open) item("open") { Pill("Cần xử lý ($open)", filter.open, outlined = true) { change(filter.copy(open = !filter.open)) } }
+            if (open > 0 || filter.open) item("open") { Pill(s.pick("Cần xử lý ($open)", "Needs a look ($open)"), filter.open, outlined = true) { change(filter.copy(open = !filter.open)) } }
             // The chosen one leads, so an active filter is never scrolled out of sight.
             items(used.sortedByDescending { it == filter.category }, key = { it }) { category ->
-                Pill(category, filter.category == category, outlined = true) { change(filter.copy(category = if (filter.category == category) "" else category)) }
+                Pill(s.categoryLabel(category), filter.category == category, outlined = true) { change(filter.copy(category = if (filter.category == category) "" else category)) }
             }
         }
     }
 }
 
-fun LazyListScope.cardsScreen(state: Snapshot, today: LocalDate, add: () -> Unit, open: (String) -> Unit) {
-    pageTitle("Ví & thẻ", "PHƯƠNG THỨC THANH TOÁN")
+fun LazyListScope.cardsScreen(state: Snapshot, today: LocalDate, s: AppStrings, add: () -> Unit, open: (String) -> Unit) {
+    pageTitle(s.cardsTitle, s.cardsSubtitle)
     item {
-        Action("Thêm thẻ", onClick = add)
-        if (state.cards.isEmpty()) Quiet(
-            "Tạo thẻ để tự động nhận diện giao dịch Apple Pay và theo dõi số dư.",
-            Modifier.padding(top = 10.dp),
-        )
+        Action(s.addCard, onClick = add)
+        if (state.cards.isEmpty()) Quiet(s.cardsEmptyHint, Modifier.padding(top = 10.dp))
     }
     val unknown = state.activeEntries.count { it.cardId != CASH && resolveCard(it, state.cards) == null }
     if (unknown > 0) item {
-        LedgerPanel(accent = Rose) { Quiet("$unknown giao dịch cần gán thẻ. Mở giao dịch trong Nhật ký để gán.") }
+        LedgerPanel(accent = Rose) { Quiet(s.unassignedWarning(unknown)) }
     }
     items(state.cards, key = WalletCard::id) { card ->
-        CardTile(card, state, today, Modifier.fillMaxWidth()) { open(card.id) }
+        CardTile(card, state, today, s, Modifier.fillMaxWidth().metaphorEntrance("card-${card.id}")) { open(card.id) }
     }
 }
 
@@ -188,67 +187,41 @@ fun cardColor(card: WalletCard): Color =
     runCatching { Color(android.graphics.Color.parseColor(card.color)) }.getOrDefault(Jade)
 
 @Composable
-private fun CardTile(card: WalletCard, state: Snapshot, today: LocalDate, modifier: Modifier, open: (() -> Unit)? = null) {
+private fun CardTile(card: WalletCard, state: Snapshot, today: LocalDate, s: AppStrings, modifier: Modifier, open: (() -> Unit)? = null) {
     val color = cardColor(card)
     val value = displayBalance(card, state, today)
     val shape = Cut(18f)
-    val interactive = if (open == null) Modifier else Modifier.tactileClickable(role = Role.Button, pressedScale = 0.965f, onClick = open)
+    val interactive = if (open == null) Modifier else Modifier.tactileClickable(role = Role.Button, pressedScale = 0.96f, onClick = open)
     Box(
         modifier
             .then(interactive)
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(PanelRaised, color.copy(alpha = 0.25f), InkDeep.copy(alpha = 0.96f))
-                )
-            )
-            .border(1.2.dp, color.copy(alpha = 0.72f), shape)
+            .background(Brush.linearGradient(listOf(PanelRaised, color.copy(alpha = 0.28f), InkDeep.copy(alpha = 0.96f))))
+            .border(1.2.dp, color.copy(alpha = 0.78f), shape)
+            .foilShimmer(periodMs = 5600, shimmerColor = color, alpha = 0.16f)
             .hudFiligree(accent = color, bracketLength = 11.dp, inset = 4.dp, cornerCut = 18.dp),
     ) {
-        // Collectible Guild/Tarot Card astrolabe rings & diagonal foil sheen
         Canvas(Modifier.matchParentSize()) {
             val center = Offset(size.width * 0.89f, size.height * 0.44f)
             listOf(0.34f, 0.48f, 0.62f).forEachIndexed { i, factor ->
-                drawCircle(
-                    color.copy(alpha = if (i == 1) 0.34f else 0.2f),
-                    size.height * factor, center,
-                    style = Stroke(if (i == 1) 1.2.dp.toPx() else 0.8.dp.toPx()),
-                )
+                drawCircle(color.copy(alpha = if (i == 1) 0.36f else 0.20f), size.height * factor, center, style = Stroke(if (i == 1) 1.2.dp.toPx() else 0.8.dp.toPx()))
             }
-            drawLine(
-                color.copy(alpha = 0.36f),
-                Offset(size.width * 0.72f, 0f),
-                Offset(size.width * 0.9f, size.height),
-                1.dp.toPx(),
-            )
-            drawRect(
-                Brush.linearGradient(
-                    listOf(Color.Transparent, Paper.copy(alpha = 0.06f), Color.Transparent),
-                    start = Offset(size.width * 0.2f, 0f), end = Offset(size.width * 0.8f, size.height),
-                )
-            )
+            drawLine(color.copy(alpha = 0.38f), Offset(size.width * 0.72f, 0f), Offset(size.width * 0.9f, size.height), 1.dp.toPx())
         }
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 19.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
-                    Modifier.size(26.dp).background(color.copy(alpha = 0.16f), DiamondShape())
-                        .border(0.9.dp, color.copy(alpha = 0.7f), DiamondShape()),
+                    Modifier.size(26.dp).background(color.copy(alpha = 0.18f), DiamondShape()).border(0.9.dp, color.copy(alpha = 0.75f), DiamondShape()),
                     contentAlignment = Alignment.Center,
                 ) { Sigil("cards", color, Modifier.size(13.dp)) }
-                Caption(if (card.prepaid) "TRẢ TRƯỚC" else "TRẢ SAU", color)
+                Caption(if (card.prepaid) s.prepaidCaps else s.postpaidCaps, color)
             }
             Headline(card.name, size = 23)
-            Quiet(if (card.prepaid) "Số dư khả dụng" else "Chi ròng tháng này")
+            Quiet(if (card.prepaid) s.availableBalance else s.netThisMonth)
             Headline(moneyText(value, card.currency), size = 25)
             if (card.prepaid && card.initial > 0) {
                 val progress = (value.toDouble() / card.initial).coerceIn(0.0, 1.0).toFloat()
-                SegmentedEnergyBar(
-                    progress = progress,
-                    color = color,
-                    segments = 10,
-                    height = 8.dp,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                SegmentedEnergyBar(progress, color, Modifier.padding(top = 6.dp), segments = 10, height = 8.dp)
             }
         }
     }
@@ -256,62 +229,61 @@ private fun CardTile(card: WalletCard, state: Snapshot, today: LocalDate, modifi
 
 @OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.cardDetail(
-    state: Snapshot, card: WalletCard, today: LocalDate, edit: () -> Unit,
+    state: Snapshot, card: WalletCard, today: LocalDate, s: AppStrings, edit: () -> Unit,
     fund: (Boolean) -> Unit, open: (String) -> Unit,
 ) {
-    pageTitle(card.name, if (card.prepaid) "THẺ TRẢ TRƯỚC" else "THẺ TRẢ SAU")
-    item { CardTile(card, state, today, Modifier.fillMaxWidth()) }
+    pageTitle(card.name, if (card.prepaid) s.prepaidCaps else s.postpaidCaps)
+    item { CardTile(card, state, today, s, Modifier.fillMaxWidth()) }
     item {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (card.prepaid) {
-                Action("Nạp tiền", onClick = { fund(false) })
-                Action("Khớp số dư", primary = false, onClick = { fund(true) })
+                Action(s.topUp, onClick = { fund(false) })
+                Action(s.reconcile, primary = false, onClick = { fund(true) })
             }
-            Action("Sửa thẻ", primary = false, onClick = edit)
+            Action(s.editCard, primary = false, onClick = edit)
         }
     }
     val rows = state.entries.filter { !it.deleted && resolveCard(it, state.cards)?.id == card.id }
     val transactionIds = state.entries.mapTo(HashSet(), Entry::id)
     val topups = state.topups.filter { it.cardId == card.id && !it.voided && it.id !in transactionIds }
-    if (topups.isNotEmpty()) item { Column { Section("Nạp tiền & đối soát") } }
+    if (topups.isNotEmpty()) item { Column { Section(s.topupsSection) } }
     items(topups, key = { "topup-" + it.id }) {
         LedgerPanel(accent = Jade) {
-            Caption(if (it.adjustment) "ĐỐI SOÁT" else "NẠP TIỀN", JadeBright)
+            Caption(if (it.adjustment) s.reconciliationCaps else s.topupCaps, JadeBright)
             Headline(moneyText(it.amount, it.currency), size = 21)
             Quiet(displayDate(it.date) + if (it.note.isBlank()) "" else " · " + it.note)
         }
     }
-    item { Column { Section("Lịch sử thẻ") } }
-    if (rows.isEmpty()) item { Quiet("Thẻ này chưa có giao dịch.") }
-    items(rows, key = Entry::id) { TransactionRow(it, state.cards, showDate = true) { open(it.id) } }
+    item { Column { Section(s.cardHistorySection) } }
+    if (rows.isEmpty()) item { Quiet(s.cardNoHistory) }
+    items(rows, key = Entry::id) { TransactionRow(it, state.cards, s, showDate = true) { open(it.id) } }
 }
 
 @Composable
-fun TransactionRow(entry: Entry, cards: List<WalletCard>, showDate: Boolean = false, open: () -> Unit) {
+fun TransactionRow(
+    entry: Entry, cards: List<WalletCard>, s: AppStrings,
+    showDate: Boolean = false, modifier: Modifier = Modifier, open: () -> Unit,
+) {
     val card = resolveCard(entry, cards)
+    val isCash = entry.cardId == CASH || entry.cardName == "Tiền mặt"
     val color = when {
         card != null -> cardColor(card)
-        entry.cardId == CASH || entry.cardName == "Tiền mặt" -> Antique
+        isCash -> Antique
         else -> Rose
     }
-    val name = card?.name ?: if (entry.cardId == CASH || entry.cardName == "Tiền mặt") "Tiền mặt" else "Gán thẻ"
+    val name = card?.name ?: if (isCash) s.cashLabel else s.assignCardShort
     val icon = if (entry.effectiveKind == Kind.TOPUP) "cards" else categoryIcon(entry.category)
     val shape = Cut(10f)
-    // Quest Log / Ledger Entry plate with luminous left accent bar & diamond icon crest
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .tactileClickable(role = Role.Button, pressedScale = 0.975f, onClick = open)
+            .tactileClickable(role = Role.Button, pressedScale = 0.972f, onClick = open)
             .clip(shape)
-            .background(Brush.horizontalGradient(listOf(PanelRaised.copy(alpha = 0.9f), Panel)))
+            .background(Brush.horizontalGradient(listOf(PanelRaised.copy(alpha = 0.92f), Panel)))
             .border(0.9.dp, OutlineInk, shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.width(3.5.dp).height(62.dp).background(
-                Brush.verticalGradient(listOf(color, color.copy(alpha = 0.35f)))
-            )
-        )
+        Box(Modifier.width(3.5.dp).height(62.dp).background(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.35f)))))
         Row(
             Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -319,12 +291,10 @@ fun TransactionRow(entry: Entry, cards: List<WalletCard>, showDate: Boolean = fa
         ) {
             DiamondIconCrest(icon, color, Modifier.size(38.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(entry.merchant, color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    entry.merchant, color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    (if (showDate) displayDate(entry.date) + " · " else "") + entry.time + " · " + if (entry.effectiveKind == Kind.EXPENSE) entry.category else entry.effectiveKind.title,
+                    (if (showDate) displayDate(entry.date) + " · " else "") + entry.time + " · " +
+                        if (entry.effectiveKind == Kind.EXPENSE) s.categoryLabel(entry.category) else s.kindTitle(entry.effectiveKind),
                     color = Muted, fontSize = 12.5.sp,
                 )
             }
@@ -345,8 +315,8 @@ fun TransactionRow(entry: Entry, cards: List<WalletCard>, showDate: Boolean = fa
                 )
                 Badge(
                     when {
-                        entry.effectiveKind == Kind.VOID -> "Đã hủy"
-                        entry.split -> "$name · Đã chia"
+                        entry.effectiveKind == Kind.VOID -> s.voidedLabel
+                        entry.split -> "$name · ${s.splitSuffix}"
                         else -> name
                     },
                     color,
@@ -357,55 +327,89 @@ fun TransactionRow(entry: Entry, cards: List<WalletCard>, showDate: Boolean = fa
 }
 
 fun LazyListScope.settings(
-    state: Snapshot, sync: SyncState, connection: Connection?, configure: () -> Unit,
-    syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, cards: () -> Unit,
+    state: Snapshot, sync: SyncState, connection: Connection?, lang: AppLang, setLang: (AppLang) -> Unit, s: AppStrings,
+    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, cards: () -> Unit,
 ) {
-    pageTitle("Cài đặt", "TÙY CHỈNH SỔ")
-    item("reminder") { ReminderPanel() }
-    if (!state.demo) item {
-        LedgerPanel(accent = Jade) {
-            Headline("Google Sheets", size = 23)
-            Quiet(if (connection != null) "Tự gửi sau mỗi lần ghi và tải khoản mới khi mở app." else "Chưa kết nối. Giao dịch được lưu trên thiết bị.")
-            if (state.pending > 0) Badge("${state.pending} thay đổi chờ gửi", Antique)
-            if (sync.message.isNotBlank()) Quiet(sync.message)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Action(if (connection == null) "Kết nối" else "Sửa kết nối", onClick = configure)
-                if (connection != null && !sync.running) Link("Đồng bộ ngay", syncNow)
-                if (sync.running) Quiet("Đang đồng bộ…", Modifier.padding(8.dp))
+    pageTitle(s.settingsTitle, s.settingsSubtitle)
+    // Prominent 1-tap Language switcher at top of Settings
+    item("language") {
+        LedgerPanel(Modifier.metaphorEntrance("set-lang", delayMs = 20), accent = AntiqueBright) {
+            Headline(s.languageTitle, size = 22)
+            Quiet(s.languageHint)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppLang.entries.forEach { option ->
+                    val selected = option == lang
+                    val shape = SlantShape(8f)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .tactileClickable(role = Role.RadioButton, pressedScale = 0.95f) { setLang(option) }
+                            .clip(shape)
+                            .background(
+                                if (selected) Brush.horizontalGradient(listOf(CarmineBright, Carmine, CarmineDeep))
+                                else Brush.horizontalGradient(listOf(PanelRaised, InkDeep))
+                            )
+                            .border(1.dp, if (selected) AntiqueBright else OutlineInk, shape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (selected) {
+                                Canvas(Modifier.size(7.dp)) { drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright) }
+                            }
+                            Text(option.nativeName, color = if (selected) Paper else Muted, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        }
+                    }
+                }
             }
         }
     }
-    item {
-        LedgerPanel {
-            Headline("Phương thức thanh toán", size = 23)
-            Quiet("Thẻ trả trước, thẻ trả sau và bí danh Apple Pay.")
-            Link("Quản lý thẻ", cards)
+    item("reminder") { ReminderPanel(Modifier.metaphorEntrance("set-reminder", delayMs = 40)) }
+    if (!state.demo) item("sheets") {
+        LedgerPanel(Modifier.metaphorEntrance("set-sheets", delayMs = 60), accent = Jade) {
+            Headline(s.sheetsTitle, size = 22)
+            Quiet(if (connection != null) s.sheetsConnectedHint else s.sheetsDisconnectedHint)
+            if (state.pending > 0) Badge(s.pendingChanges(state.pending), Antique)
+            if (sync.message.isNotBlank()) Quiet(s.syncMessage(sync.message))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Action(if (connection == null) s.connect else s.editConnection, onClick = configure)
+                if (connection != null && !sync.running) Link(s.syncNow, syncNow)
+                if (sync.running) Quiet(s.syncingDots, Modifier.padding(8.dp))
+            }
         }
     }
-    item {
-        LedgerPanel(accent = Antique) {
-            Headline("Sổ mẫu", size = 23)
-            Quiet("Thử ghi giao dịch và chia hóa đơn trong một sổ riêng.")
-            Action(if (state.demo) "Thoát sổ mẫu" else "Mở sổ mẫu", onClick = if (state.demo) exitDemo else demo)
+    item("methods") {
+        LedgerPanel(Modifier.metaphorEntrance("set-cards", delayMs = 100)) {
+            Headline(s.paymentMethodsTitle, size = 22)
+            Quiet(s.paymentMethodsHint)
+            Link(s.manageCards, cards)
+        }
+    }
+    item("demo") {
+        LedgerPanel(Modifier.metaphorEntrance("set-demo", delayMs = 140), accent = Antique) {
+            Headline(s.demoTitle, size = 22)
+            Quiet(s.demoHint)
+            Action(if (state.demo) s.exitDemo else s.openDemo, onClick = if (state.demo) exitDemo else demo)
         }
     }
     if (!state.demo) {
-        item { Column { Section("Nhật ký đồng bộ") } }
-        if (state.logs.isEmpty()) item { Quiet("Chưa có lần đồng bộ nào.") }
+        item("log-hdr") { Column { Section(s.syncLogSection) } }
+        if (state.logs.isEmpty()) item("log-empty") { Quiet(s.syncLogEmpty) }
         items(state.logs, key = { "log-" + it.id }) { log ->
             LedgerPanel(accent = if (log.status == FAILED) Rose else Jade) {
                 val time = Instant.ofEpochMilli(log.timestamp).atZone(ZoneId.systemDefault())
                     .format(DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm"))
-                Caption(if (log.direction == "PUSH") "GỬI LÊN SHEETS" else "TẢI TỪ SHEETS", Antique)
-                Badge(if (log.status == SYNCED) "Thành công" else "Thất bại", if (log.status == FAILED) Rose else Jade)
-                Quiet(listOf(time, log.preview, log.message).filter(String::isNotBlank).joinToString(" · "))
+                Caption(if (log.direction == "PUSH") s.pushDirection else s.pullDirection, Antique)
+                Badge(if (log.status == SYNCED) s.successBadge else s.failedBadge, if (log.status == FAILED) Rose else Jade)
+                Quiet(listOf(time, log.preview, s.syncMessage(log.message)).filter(String::isNotBlank).joinToString(" · "))
             }
         }
     }
 }
 
 @Composable
-private fun ReminderPanel() {
+private fun ReminderPanel(modifier: Modifier) {
+    val s = LocalStrings.current
     val context = LocalContext.current
     var time by remember { mutableStateOf(Reminder.time(context)) }
     var refused by remember { mutableStateOf(false) }
@@ -418,18 +422,20 @@ private fun ReminderPanel() {
         refused = !granted
         if (granted) choose()
     }
-    LedgerPanel(accent = Antique) {
-        Headline("Nhắc chốt sổ", size = 23)
+    LedgerPanel(modifier, accent = Antique) {
+        Headline(s.pick("Nhắc chốt sổ", "Evening reminder"), size = 22)
         Quiet(when {
-            refused -> "Android đang chặn thông báo. Bật lại trong Cài đặt của máy → Ứng dụng → Sổ Ký Sự → Thông báo."
-            time == null -> "Một thông báo mỗi tối, bỏ qua nếu bạn đã chốt sổ. Không hiện số tiền trên màn hình khóa."
-            else -> "Nhắc khoảng $time mỗi ngày, bỏ qua nếu bạn đã chốt sổ."
+            refused -> s.pick("Android đang chặn thông báo. Bật lại trong Cài đặt của máy → Ứng dụng → Sổ Ký Sự → Thông báo.",
+                "Android is blocking notifications. Allow them in system Settings → Apps → Sổ Ký Sự → Notifications.")
+            time == null -> s.pick("Một thông báo mỗi tối, bỏ qua nếu bạn đã chốt sổ. Không hiện số tiền trên màn hình khóa.",
+                "One notification each evening, skipped once the day is closed. No amounts on the lock screen.")
+            else -> s.pick("Nhắc khoảng $time mỗi ngày, bỏ qua nếu bạn đã chốt sổ.", "Around $time every day, skipped once the day is closed.")
         })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Action(if (time == null) "Bật nhắc" else "Đổi giờ", primary = time == null) {
+            Action(if (time == null) s.pick("Bật nhắc", "Turn on") else s.pick("Đổi giờ", "Change time"), primary = time == null) {
                 if (Reminder.allowed(context)) choose() else ask.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            if (time != null) Link("Tắt nhắc", { save(null) }, color = Rose)
+            if (time != null) Link(s.pick("Tắt nhắc", "Turn off"), { save(null) }, color = Rose)
         }
     }
 }

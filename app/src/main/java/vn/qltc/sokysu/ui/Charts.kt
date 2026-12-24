@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -50,6 +51,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.DayOfWeek
+import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import vn.qltc.sokysu.data.CategoryTrend
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PaymentSpending
@@ -57,11 +63,6 @@ import vn.qltc.sokysu.data.SpendingPoint
 import vn.qltc.sokysu.data.compactMoney
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.niceStep
-import java.time.DayOfWeek
-import java.time.LocalDate
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 /** One hue from quiet to loud; the last two steps are light enough to need dark digits. */
 private val heat = listOf(Color(0xFF23453E), Color(0xFF2F6B5D), Color(0xFF45947F), Jade)
@@ -74,17 +75,23 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, modifier: Modifier
             .border(1.dp, OutlineInk, shape).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        options.forEach { (key, label) -> Pill(label, key == selected, Modifier.weight(1f)) { select(key) } }
+        options.forEach { (key, label) -> Pill(label, key == selected, Modifier.weight(1f), slanted = true) { select(key) } }
     }
 }
 
 @Composable
-fun Pill(label: String, selected: Boolean, modifier: Modifier = Modifier, outlined: Boolean = false, select: () -> Unit) {
-    val shape = Cut(7f)
+fun Pill(
+    label: String, selected: Boolean, modifier: Modifier = Modifier, outlined: Boolean = false, slanted: Boolean = false, select: () -> Unit,
+) {
+    val shape = if (slanted) SlantShape(8f) else Cut(7f)
+    val edge = when { selected -> AntiqueBright.copy(alpha = 0.78f); outlined -> OutlineInk; else -> Color.Transparent }
     Box(
         modifier.heightIn(min = 44.dp).clip(shape)
-            .background(if (selected) Jade.copy(alpha = 0.24f) else Color.Transparent)
-            .border(0.9.dp, if (selected) Jade.copy(alpha = 0.65f) else if (outlined) OutlineInk else Color.Transparent, shape)
+            .background(
+                if (selected) Brush.horizontalGradient(listOf(Carmine.copy(alpha = 0.88f), CarmineDeep))
+                else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+            )
+            .border(0.95.dp, edge, shape)
             .selectable(selected, role = Role.Tab, onClick = select)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
@@ -105,7 +112,7 @@ fun SpendingBars(
     Row(Modifier.fillMaxWidth().selectableGroup()) {
         points.forEach { point ->
             val active = point == selected
-            val fraction by animateFloatAsState((point.amount / scale).toFloat(), tween(320), label = "Cột chi")
+            val fraction by animateFloatAsState((point.amount / scale).toFloat(), tween(320), label = "SpendingBar")
             Column(
                 Modifier.weight(1f).clip(Cut(6f))
                     .background(if (active) Jade.copy(alpha = .12f) else Color.Transparent)
@@ -144,13 +151,15 @@ fun SpendingBars(
 fun PaceChart(
     now: List<Long>, before: List<Long>, limit: Long?, days: Int, picked: Int, currency: String, pick: (Int) -> Unit,
 ) {
+    val s = LocalStrings.current
     val measurer = rememberTextMeasurer()
     val small = TextStyle(color = Muted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
     val peak = listOfNotNull(now.maxOrNull(), before.maxOrNull(), limit).max().coerceAtLeast(1)
     val step = niceStep(peak, currency)
     val top = ceil(peak.toDouble() / step).toLong() * step
     val span = maxOf(days, before.size)
-    val summary = "Tổng dồn theo ngày. Ngày $picked: ${moneyText(now.getOrElse(picked - 1) { now.lastOrNull() ?: 0 }, currency)}"
+    val summary = moneyText(now.getOrElse(picked - 1) { now.lastOrNull() ?: 0 }, currency)
+        .let { s.pick("Tổng dồn theo ngày. Ngày $picked: $it", "Running total by day. Day $picked: $it") }
     Canvas(
         Modifier.fillMaxWidth().height(190.dp).semantics { contentDescription = summary }
             .pointerInput(now.size, span) {
@@ -183,7 +192,7 @@ fun PaceChart(
         if (limit != null) {
             drawLine(Paper.copy(alpha = .75f), Offset(gutter, y(limit)), Offset(size.width, y(limit)), 1.5.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
-            val text = measurer.measure("Hạn mức ${compactMoney(limit, currency)}", small.copy(color = Paper))
+            val text = measurer.measure(s.pick("Hạn mức", "Limit") + " " + compactMoney(limit, currency), small.copy(color = Paper))
             drawText(text, topLeft = Offset(gutter + 4.dp.toPx(), y(limit) + 3.dp.toPx()))
         }
         fun line(values: List<Long>, color: Color) {
@@ -215,13 +224,14 @@ fun LineKey(color: Color, text: String) {
 /** Shades are quartiles of the days with spending, so one rent payment does not wash out the month. */
 @Composable
 fun SpendingCalendar(points: List<SpendingPoint>, today: LocalDate, picked: LocalDate?, currency: String, pick: (LocalDate) -> Unit) {
+    val s = LocalStrings.current
     val sorted = points.map { it.amount }.filter { it > 0 }.sorted()
     fun level(amount: Long) = if (sorted.size < 4) heat.lastIndex else (1..3).count { amount > sorted[(sorted.size * it / 4).coerceAtMost(sorted.lastIndex)] }
     val lead = points.first().period.start.dayOfWeek.ordinal
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth()) {
             DayOfWeek.entries.forEach {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(shortWeekday(it), color = Muted, fontSize = 12.sp) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(s.shortWeekday(it), color = Muted, fontSize = 12.sp) }
             }
         }
         (List<SpendingPoint?>(lead) { null } + points).chunked(7).forEach { week ->
@@ -236,7 +246,7 @@ fun SpendingCalendar(points: List<SpendingPoint>, today: LocalDate, picked: Loca
                                 .background(if (shade >= 0) heat[shade] else InkDeep.copy(alpha = if (day > today) .2f else .6f))
                                 .border(if (day == picked) 2.dp else .7.dp,
                                     if (day == picked) Paper else if (day == today) Antique else Color.Transparent, Cut(5f))
-                                .semantics { contentDescription = "Ngày ${day.dayOfMonth}: ${moneyText(point.amount, currency)}" }
+                                .semantics { contentDescription = s.pick("Ngày", "Day") + " ${day.dayOfMonth}: ${moneyText(point.amount, currency)}" }
                                 .selectable(day == picked, enabled = day <= today, role = Role.Button) { pick(day) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -248,12 +258,12 @@ fun SpendingCalendar(points: List<SpendingPoint>, today: LocalDate, picked: Loca
             }
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("Không chi", color = Muted, fontSize = 12.sp)
+            Text(s.pick("Không chi", "None"), color = Muted, fontSize = 12.sp)
             Spacer(Modifier.size(15.dp).background(InkDeep, Cut(3f)))
             Spacer(Modifier.size(6.dp))
-            Text("Ít", color = Muted, fontSize = 12.sp)
+            Text(s.pick("Ít", "Low"), color = Muted, fontSize = 12.sp)
             heat.forEach { Spacer(Modifier.size(15.dp).background(it, Cut(3f))) }
-            Text("Nhiều", color = Muted, fontSize = 12.sp)
+            Text(s.pick("Nhiều", "High"), color = Muted, fontSize = 12.sp)
         }
     }
 }
@@ -261,6 +271,7 @@ fun SpendingCalendar(points: List<SpendingPoint>, today: LocalDate, picked: Loca
 /** Length carries the amount and the icon carries the name, so one hue is enough for any number of categories. */
 @Composable
 fun CategoryBar(row: CategoryTrend, largest: Long, total: Long, currency: String, open: () -> Unit) {
+    val s = LocalStrings.current
     val color = if (row.label == OTHER) Muted else Jade
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).tactileClickable(role = Role.Button, pressedScale = .98f, onClick = open),
@@ -269,7 +280,7 @@ fun CategoryBar(row: CategoryTrend, largest: Long, total: Long, currency: String
         Sigil(categoryIcon(row.label), Antique, Modifier.size(22.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row {
-                Text(row.label, Modifier.weight(1f), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                Text(s.categoryLabel(row.label), Modifier.weight(1f), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                 Text(moneyText(row.amount, currency), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
             }
             Canvas(Modifier.fillMaxWidth().height(8.dp)) {
@@ -278,12 +289,12 @@ fun CategoryBar(row: CategoryTrend, largest: Long, total: Long, currency: String
                 drawPath(Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, width, size.height), topRight = round, bottomRight = round)) }, color)
             }
             Row {
-                Text(shareText(row.amount, total), Modifier.weight(1f), color = Muted, fontSize = 12.5.sp)
+                Text(shareText(row.amount, total, s), Modifier.weight(1f), color = Muted, fontSize = 12.5.sp)
                 row.previous?.let { before ->
                     val change = row.amount - before
                     Text(when {
-                        before == 0L -> "Mới so với kỳ trước"
-                        change == 0L -> "Bằng kỳ trước"
+                        before == 0L -> s.pick("Mới so với kỳ trước", "New this period")
+                        change == 0L -> s.pick("Bằng kỳ trước", "Same as before")
                         else -> "${if (change > 0) "▲" else "▼"} ${moneyText(abs(change), currency)}"
                     }, color = Muted, fontSize = 12.5.sp)
                 }
@@ -292,13 +303,15 @@ fun CategoryBar(row: CategoryTrend, largest: Long, total: Long, currency: String
     }
 }
 
-fun shareText(amount: Long, total: Long): String = (amount.toDouble() / total * 100).let { if (it < 1) "dưới 1%" else "${it.roundToInt()}%" }
+fun shareText(amount: Long, total: Long, s: AppStrings): String =
+    (amount.toDouble() / total * 100).let { if (it < 1) s.pick("dưới 1%", "under 1%") else "${it.roundToInt()}%" }
 
 @Composable
 fun PaymentCard(payments: List<PaymentSpending>, total: Long, currency: String, openCard: (String) -> Unit) {
+    val s = LocalStrings.current
     var showAll by rememberSaveable { mutableStateOf(false) }
     LedgerPanel(accent = Antique) {
-        Headline("Trả bằng gì?", size = 22)
+        Headline(s.pick("Trả bằng gì?", "Paid with what?"), size = 22)
         SegmentedShareBar(shares = payments.map { (it.amount.toDouble() / total).toFloat() to paymentColor(it) })
         (if (showAll) payments else payments.take(4)).forEach { payment ->
             val color = paymentColor(payment)
@@ -311,14 +324,14 @@ fun PaymentCard(payments: List<PaymentSpending>, total: Long, currency: String, 
             ) {
                 DiamondIconCrest(if (payment.key == "cash") "diamond" else "cards", color, Modifier.size(34.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(payment.label, color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(shareText(payment.amount, total), color = Muted, fontSize = 12.5.sp)
+                    Text(s.paymentLabel(payment.key, payment.label), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shareText(payment.amount, total, s), color = Muted, fontSize = 12.5.sp)
                 }
                 Text(moneyText(payment.amount, currency), color = Paper, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 if (card != null) Sigil("arrow", Muted, Modifier.size(14.dp))
             }
         }
-        if (payments.size > 4) Link(if (showAll) "Thu gọn" else "Xem thêm ${payments.size - 4} phương thức", { showAll = !showAll }, color = AntiqueBright)
+        if (payments.size > 4) Link(if (showAll) s.showLess else s.showMoreMethods(payments.size - 4), { showAll = !showAll }, color = AntiqueBright)
     }
 }
 

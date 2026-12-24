@@ -5,6 +5,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import vn.qltc.sokysu.ui.enStrings
+import vn.qltc.sokysu.ui.viStrings
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -104,6 +106,25 @@ class AnalysisTest {
             val left = balance(revolut, sample.entries.filter { resolveCard(it, sample.cards) == revolut }, emptyList())
             assertTrue("Số dư mẫu $left ngày $day", left > 0)
             assertEquals(2, reviews(sample.entries, sample.cards, sample.checks.map(DayCheck::date), day).size)
+        }
+    }
+
+    @Test
+    fun englishInsightsCarryTheSameNumbersWithoutVietnamese() {
+        val day = LocalDate.of(2026, 12, 25)
+        val sample = sampleLedger(day)
+        val checks = sample.checks.map(DayCheck::date)
+        // Merchant names belong to the user and stay as written.
+        val entries = sample.entries.map { it.copy(merchant = if (it.merchant == "Phở Hà Nội") "Pho" else it.merchant) }
+        val vi = overviewOf(entries, sample.cards, sample.goals, checks, day, viStrings).insights
+        val en = overviewOf(entries, sample.cards, sample.goals, checks, day, enStrings).insights
+        assertTrue(en.size >= 5)
+        assertEquals(vi.map { it.tone to it.category }, en.map { it.tone to it.category })
+        en.zip(vi).forEach { (english, vietnamese) ->
+            val text = "${english.title} ${english.detail}"
+            assertTrue(text, text.none { it in 'À'..'ỹ' && it !in "é" })
+            fun amounts(insight: Insight) = Regex("[0-9.]+,[0-9]{2}").findAll(insight.title + insight.detail).map { it.value }.toSet()
+            assertEquals(amounts(vietnamese), amounts(english))
         }
     }
 

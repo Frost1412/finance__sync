@@ -58,6 +58,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
@@ -75,15 +77,13 @@ import vn.qltc.sokysu.data.reviews
 import vn.qltc.sokysu.data.spending
 import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.suggestCategory
-import java.time.LocalDate
-import kotlin.math.abs
 
 /** Full-screen task on top of the ledger; swallows touches so nothing underneath reacts. */
 @Composable
 fun Overlay(close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = close)
     Box(Modifier.fillMaxSize().background(Ink).pointerInput(Unit) {}, contentAlignment = Alignment.TopCenter) {
-        AstrolabeBackdrop(Modifier.fillMaxSize())
+        MetaphorBackdrop(Modifier.fillMaxSize())
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxSize().statusBarsPadding().displayCutoutPadding()
                 .navigationBarsPadding().imePadding().padding(horizontal = 16.dp),
@@ -106,6 +106,7 @@ fun CloseDay(
     var handled by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var done by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     // Answers can settle later questions too (one alias covers many charges), so the queue is always derived.
@@ -120,7 +121,7 @@ fun CloseDay(
         else -> Step.Confirm
     }
     val progress by animateFloatAsState(
-        if (done) 1f else (handled.size + .15f) / (handled.size + queue.size + 1f), tween(300), label = "Tiến độ",
+        if (done) 1f else (handled.size + .15f) / (handled.size + queue.size + 1f), tween(300), label = "CloseDayProgress",
     )
     fun answer(key: String, action: (suspend () -> Unit)? = null) {
         error = ""
@@ -130,14 +131,14 @@ fun CloseDay(
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (key !in handled) handled = handled + key
             } catch (failure: IllegalArgumentException) {
-                error = failure.message ?: "Chưa lưu được. Thử lại nhé."
+                error = s.saveError(failure)
             }
         }
     }
 
     Overlay(close) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconAction("close", "Đóng", close)
+            IconAction("close", s.close, close)
             Canvas(Modifier.weight(1f).height(12.dp)) {
                 val radius = CornerRadius(size.height / 2)
                 drawRoundRect(PanelRaised, cornerRadius = radius)
@@ -152,7 +153,7 @@ fun CloseDay(
                 (slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200))) togetherWith
                     (slideOutHorizontally(tween(200)) { -it / 3 } + fadeOut(tween(140)))
             },
-            contentKey = { if (it is Step.Ask) it.review.key else it.toString() }, label = "Bước chốt sổ",
+            contentKey = { if (it is Step.Ask) it.review.key else it.toString() }, label = "CloseDayStep",
         ) { page ->
             when (page) {
                 is Step.Ask -> if (page.review.question == Question.CATEGORY) {
@@ -171,7 +172,7 @@ fun CloseDay(
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             done = true
                         } catch (failure: IllegalArgumentException) {
-                            error = failure.message ?: "Chưa chốt được. Thử lại nhé."
+                            error = s.saveError(failure)
                         }
                     }
                 }
@@ -184,12 +185,13 @@ fun CloseDay(
 
 @Composable
 private fun Prompt(title: String, entry: Entry, today: LocalDate) {
+    val s = LocalStrings.current
     Headline(title, Modifier.padding(top = 10.dp), size = 27)
     LedgerPanel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(entry.merchant, color = Paper, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Quiet("${dateHeading(entry.date, today)} · ${entry.time}")
+                Quiet("${s.dateHeading(entry.date, today)} · ${entry.time}")
             }
             Figure(moneyText(entry.amount, entry.currency), size = 22)
         }
@@ -198,33 +200,38 @@ private fun Prompt(title: String, entry: Entry, today: LocalDate) {
 
 @Composable
 private fun AskCategory(entry: Entry, today: LocalDate, entries: List<Entry>, skip: () -> Unit, pick: (String) -> Unit) {
+    val s = LocalStrings.current
     val guess = remember(entry.id) { suggestCategory(entry.merchant, entries).takeIf { it != OTHER } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Prompt("Khoản này thuộc về đâu?", entry, today)
+        Prompt(s.pick("Khoản này thuộc về đâu?", "Where does this belong?"), entry, today)
         (listOfNotNull(guess) + categories.filter { it != guess }).chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { category ->
                     AnswerTile(
-                        if (category == OTHER) "Đúng là khoản khác" else category, categoryIcon(category),
-                        if (category == guess) "Gợi ý" else null, Modifier.weight(1f),
+                        if (category == OTHER) s.pick("Đúng là khoản khác", "Really is other") else s.categoryLabel(category), categoryIcon(category),
+                        if (category == guess) s.pick("Gợi ý", "Suggested") else null, Modifier.weight(1f),
                     ) { pick(category) }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        Link("Để sau", skip, color = Muted)
+        Link(s.pick("Để sau", "Later"), skip, color = Muted)
     }
 }
 
 @Composable
 private fun AskCard(entry: Entry, today: LocalDate, state: Snapshot, skip: () -> Unit, pick: (String) -> Unit) {
+    val s = LocalStrings.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Prompt("Bạn trả bằng thẻ nào?", entry, today)
-        if (entry.cardRaw.isNotBlank()) Quiet("Wallet gửi tên “${entry.cardRaw}”. Chọn một lần, sổ sẽ tự nhận ra ở những lần sau.")
+        Prompt(s.pick("Bạn trả bằng thẻ nào?", "Which card did you use?"), entry, today)
+        if (entry.cardRaw.isNotBlank()) Quiet(s.pick(
+            "Wallet gửi tên “${entry.cardRaw}”. Chọn một lần, sổ sẽ tự nhận ra ở những lần sau.",
+            "Wallet calls it “${entry.cardRaw}”. Pick once and the ledger will recognize it from now on.",
+        ))
         state.cards.filter { it.currency == entry.currency }.forEach { card ->
             AnswerTile(card.name, "cards", null, Modifier.fillMaxWidth(), cardColor(card)) { pick(card.id) }
         }
-        Link("Để sau", skip, color = Muted)
+        Link(s.pick("Để sau", "Later"), skip, color = Muted)
     }
 }
 
@@ -253,25 +260,33 @@ private fun AnswerTile(
 private fun ConfirmDay(state: Snapshot, day: LocalDate, today: LocalDate, add: () -> Unit, confirm: () -> Unit) {
     val rows = state.activeEntries.filter { it.date == day.toString() && it.effectiveKind != Kind.TOPUP }
     val shares = spendingValues(rows, own = true, allEntries = state.activeEntries).associate { it.entry.id to it.amount }
-    val name = if (day == today) "hôm nay" else "hôm qua"
+    val s = LocalStrings.current
+    val title = if (day == today) {
+        if (rows.isEmpty()) s.pick("Hôm nay không chi gì?", "Nothing spent today?") else s.pick("Sổ hôm nay đủ chưa?", "Is today complete?")
+    } else {
+        if (rows.isEmpty()) s.pick("Hôm qua không chi gì?", "Nothing spent yesterday?") else s.pick("Sổ hôm qua đủ chưa?", "Is yesterday complete?")
+    }
     Column(Modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Headline(if (rows.isEmpty()) "${name.replaceFirstChar(Char::titlecase)} không chi gì?" else "Sổ $name đủ chưa?", size = 27)
-            if (rows.isEmpty()) Quiet("Ngày không chi vẫn được tính vào chuỗi. Nếu còn khoản nào chưa ghi, thêm ngay bây giờ.")
+            Headline(title, size = 27)
+            if (rows.isEmpty()) Quiet(s.pick(
+                "Ngày không chi vẫn được tính vào chuỗi. Nếu còn khoản nào chưa ghi, thêm ngay bây giờ.",
+                "A day without spending still counts. If something is missing, add it now.",
+            ))
             else {
                 spending(rows, own = true, allEntries = state.activeEntries).toSortedMap().forEach { (currency, amount) ->
                     Figure(moneyText(amount, currency), size = 34)
                 }
-                Quiet("Phần mình chi, ${rows.size} giao dịch")
+                Quiet("${s.myShare} · ${s.txCount(rows.size)}")
                 rows.forEach { entry ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Sigil(categoryIcon(entry.category), Antique, Modifier.size(18.dp))
                         Column(Modifier.weight(1f)) {
                             Text(entry.merchant, color = Paper, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (entry.split) Text("Hóa đơn ${moneyText(entry.amount, entry.currency)}, đã chia", color = Muted, fontSize = 12.5.sp)
+                            if (entry.split) Text(moneyText(entry.amount, entry.currency).let { s.pick("Hóa đơn $it, đã chia", "Bill of $it, split") }, color = Muted, fontSize = 12.5.sp)
                         }
                         // Lines show the same share the total is made of, so they add up.
                         val share = shares[entry.id] ?: 0
@@ -280,14 +295,18 @@ private fun ConfirmDay(state: Snapshot, day: LocalDate, today: LocalDate, add: (
                     }
                 }
             }
-            Action("Thêm khoản còn thiếu", primary = false, onClick = add)
+            Action(s.pick("Thêm khoản còn thiếu", "Add a missing entry"), primary = false, onClick = add)
         }
-        BigAction(if (rows.isEmpty()) "Đúng, chốt sổ" else "Đủ rồi, chốt sổ", Modifier.padding(vertical = 12.dp), onClick = confirm)
+        BigAction(
+            if (rows.isEmpty()) s.pick("Đúng, chốt sổ", "Right, close it") else s.pick("Đủ rồi, chốt sổ", "Complete, close it"),
+            Modifier.padding(vertical = 12.dp), onClick = confirm,
+        )
     }
 }
 
 @Composable
 private fun Finished(view: Overview, close: () -> Unit) {
+    val s = LocalStrings.current
     val pop = remember { Animatable(.4f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = .45f, stiffness = Spring.StiffnessLow)) }
     val streak = view.streak
@@ -297,26 +316,31 @@ private fun Finished(view: Overview, close: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         ) {
             Flame(true, Modifier.padding(top = 24.dp).size(132.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value })
-            Headline("${streak.current} ngày liên tiếp", size = 34, color = AntiqueBright)
+            Headline(s.pick("${streak.current} ngày liên tiếp", "${s.days(streak.current)} in a row"), size = 34, color = AntiqueBright)
             Text(
-                if (streak.current == 1) "Khởi đầu tốt. Mai quay lại một phút nữa nhé."
-                else "Còn ${streak.milestone - streak.current} ngày nữa tới mốc ${streak.milestone}.",
+                if (streak.current == 1) s.pick("Khởi đầu tốt. Mai quay lại một phút nữa nhé.", "A good start. Come back for a minute tomorrow.")
+                else s.days(streak.milestone - streak.current).let { s.pick("Còn $it nữa tới mốc ${streak.milestone}.", "$it to go until ${streak.milestone}.") },
                 color = Paper, fontSize = 16.sp, textAlign = TextAlign.Center,
             )
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { WeekDots(streak.week) }
             view.budget?.let { Tomorrow(it) }
         }
-        BigAction("Xong", Modifier.padding(vertical = 12.dp), onClick = close)
+        BigAction(s.pick("Xong", "Done"), Modifier.padding(vertical = 12.dp), onClick = close)
     }
 }
 
 @Composable
 private fun Tomorrow(budget: BudgetStatus) {
     if (budget.daysLeft <= 1) return
+    val s = LocalStrings.current
     LedgerPanel(accent = if (budget.over) Rose else Jade) {
-        if (budget.over) Quiet("Tháng này đã vượt hạn mức ${moneyText(-budget.remaining, budget.goal.currency)}. Còn ${budget.daysLeft - 1} ngày.")
+        if (budget.over) {
+            val excess = moneyText(-budget.remaining, budget.goal.currency)
+            val left = s.days(budget.daysLeft - 1)
+            Quiet(s.pick("Tháng này đã vượt hạn mức $excess. Còn $left.", "This month is $excess over the limit, with $left left."))
+        }
         else {
-            Caption("TỪ MAI, MỖI NGÀY CÒN", JadeBright)
+            Caption(s.pick("TỪ MAI, MỖI NGÀY CÒN", "FROM TOMORROW, PER DAY"), JadeBright)
             Figure(moneyText(budget.remaining / (budget.daysLeft - 1), budget.goal.currency), size = 26)
         }
     }

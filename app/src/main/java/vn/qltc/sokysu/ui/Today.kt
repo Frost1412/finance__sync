@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import vn.qltc.sokysu.R
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.BudgetStatus
@@ -42,10 +43,6 @@ import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Streak
 import vn.qltc.sokysu.data.Tone
 import vn.qltc.sokysu.data.moneyText
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class TodayActions(
     val goals: () -> Unit, val closeDay: (LocalDate) -> Unit, val add: () -> Unit, val repeat: (Entry) -> Unit,
@@ -54,52 +51,52 @@ class TodayActions(
 )
 
 /** One screen, one question: how is today going, and what is the next small step? */
-fun LazyListScope.todayPage(state: Snapshot, view: Overview, today: LocalDate, act: TodayActions) {
-    item("hero") { Hero(view, today, canPlan = state.activeEntries.isNotEmpty(), act.goals) }
+fun LazyListScope.todayPage(state: Snapshot, view: Overview, today: LocalDate, s: AppStrings, act: TodayActions) {
+    item("hero") { Hero(view, today, canPlan = state.activeEntries.isNotEmpty(), s, act.goals) }
     if (state.activeEntries.isEmpty()) {
         item("start") {
-            LedgerPanel {
-                Headline("Bắt đầu bằng một khoản", size = 22)
-                Quiet("Ghi khoản chi gần nhất của bạn, mất chừng năm giây. Hoặc xem thử sổ mẫu đã có sẵn bốn tháng dữ liệu.")
-                BigAction("Ghi khoản đầu tiên", onClick = act.add)
-                if (!state.demo) Link("Xem sổ mẫu", act.demo)
+            LedgerPanel(Modifier.metaphorEntrance("today-start", delayMs = 70), accent = CarmineBright) {
+                Headline(s.pick("Bắt đầu bằng một khoản", "Start with one entry"), size = 22)
+                Quiet(s.pick("Ghi khoản chi gần nhất của bạn, mất chừng năm giây. Hoặc xem thử sổ mẫu đã có sẵn bốn tháng dữ liệu.",
+                    "Log your latest expense, it takes about five seconds. Or look around the sample ledger with four months of data."))
+                BigAction(s.pick("Ghi khoản đầu tiên", "Log the first one"), onClick = act.add)
+                if (!state.demo) Link(s.viewDemo, act.demo)
             }
         }
         return
     }
-    item("streak") { StreakPanel(view.streak, act.closeDay) }
+    item("streak") { StreakPanel(view.streak, s, act.closeDay) }
     if (view.frequent.isNotEmpty()) item("repeat") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Caption("GHI LẠI KHOẢN QUEN", Antique)
+            Caption(s.pick("GHI LẠI KHOẢN QUEN", "LOG A REGULAR AGAIN"), Antique)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(view.frequent, key = Entry::id) { FrequentChip(it) { act.repeat(it) } }
             }
         }
     }
     if (view.insights.isNotEmpty()) item("insights") {
-        LedgerPanel {
+        LedgerPanel(Modifier.metaphorEntrance("today-insights", delayMs = 130)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Headline("Đáng chú ý", Modifier.weight(1f), size = 22)
-                Link("Phân tích ›", act.analysis)
+                Headline(s.pick("Đáng chú ý", "Worth a look"), Modifier.weight(1f), size = 22)
+                Link(s.pick("Phân tích ›", "Analysis ›"), act.analysis)
             }
             view.insights.take(2).forEach { InsightRow(it) { act.insight(it) } }
         }
     }
-    item("recent") { Column { Section("Gần đây", "Nhật ký", act.journal) } }
-    items(state.activeEntries.take(4), key = { "recent-" + it.id }) { TransactionRow(it, state.cards) { act.entry(it.id) } }
+    item("recent") { Column { Section(s.recentEntries, s.tabJournal, act.journal) } }
+    items(state.activeEntries.take(4), key = { "recent-" + it.id }) { TransactionRow(it, state.cards, s) { act.entry(it.id) } }
 }
 
 @Composable
-private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, goals: () -> Unit) {
+private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, s: AppStrings, goals: () -> Unit) {
     val shape = Cut(20f)
     val budget = view.budget
-    val date = today.format(DateTimeFormatter.ofPattern("EEEE, dd.MM", Locale.forLanguageTag("vi-VN")))
-        .replaceFirstChar(Char::titlecase)
     Box(
-        Modifier.fillMaxWidth()
+        Modifier.metaphorEntrance("today-hero", offsetYDp = 16f).fillMaxWidth()
             .tactileClickable(role = Role.Button, pressedScale = 0.98f, onClick = goals)
             .clip(shape).background(Panel)
-            .border(1.2.dp, Antique.copy(alpha = 0.62f), shape)
+            .border(1.3.dp, Antique.copy(alpha = 0.72f), shape)
+            .foilShimmer(periodMs = 4800, shimmerColor = AntiqueBright, alpha = 0.22f)
             .hudFiligree(accent = AntiqueBright, bracketLength = 15.dp, inset = 5.dp, cornerCut = 20.dp),
     ) {
         Image(
@@ -113,24 +110,26 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, goals: () -
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(date, color = Paper.copy(alpha = .85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(s.formatCoverDate(today), color = Paper.copy(alpha = .85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             if (budget == null) {
-                Caption("HÔM NAY ĐÃ CHI", AntiqueBright)
+                Caption(s.pick("HÔM NAY ĐÃ CHI", "SPENT TODAY"), AntiqueBright)
                 Figure(moneyText(view.spentToday, view.currency))
-                Quiet("Tháng này ${moneyText(view.spentMonth, view.currency)} (phần mình chi)")
+                val month = moneyText(view.spentMonth, view.currency)
+                Quiet(s.pick("Tháng này $month (phần mình chi)", "This month $month (my share)"))
                 // On an empty ledger the first entry is the only step worth offering.
-                if (canPlan) Action("Đặt hạn mức tháng", Modifier.padding(top = 4.dp), onClick = goals)
+                if (canPlan) Action(s.pick("Đặt hạn mức tháng", "Set a monthly limit"), Modifier.padding(top = 4.dp), onClick = goals)
             } else {
                 val (label, amount) = when {
-                    budget.over -> "ĐÃ VƯỢT HẠN MỨC THÁNG" to -budget.remaining
-                    budget.leftToday < 0 -> "HÔM NAY CHI QUÁ NHỊP" to -budget.leftToday
-                    else -> "HÔM NAY CÒN CHI ĐƯỢC" to budget.leftToday
+                    budget.over -> s.pick("ĐÃ VƯỢT HẠN MỨC THÁNG", "OVER THE MONTHLY LIMIT") to -budget.remaining
+                    budget.leftToday < 0 -> s.pick("HÔM NAY CHI QUÁ NHỊP", "OVER TODAY'S PACE") to -budget.leftToday
+                    else -> s.pick("HÔM NAY CÒN CHI ĐƯỢC", "LEFT TO SPEND TODAY") to budget.leftToday
                 }
                 Caption(label, if (budget.over || budget.leftToday < 0) Rose else JadeBright)
                 Figure(moneyText(amount, view.currency))
                 BudgetBar(budget, Modifier.padding(top = 4.dp))
                 Text(
-                    "${moneyText(budget.spent, view.currency)} / ${moneyText(budget.goal.amount, view.currency)} · còn ${budget.daysLeft} ngày",
+                    "${moneyText(budget.spent, view.currency)} / ${moneyText(budget.goal.amount, view.currency)} · " +
+                        s.pick("còn ${s.days(budget.daysLeft)}", "${s.days(budget.daysLeft)} left"),
                     color = Paper.copy(alpha = .9f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 )
             }
@@ -141,16 +140,19 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, goals: () -
 /** Fill = money used, tick = where the calendar stands. Fill left of the tick means there is room. */
 @Composable
 fun BudgetBar(budget: BudgetStatus, modifier: Modifier = Modifier) {
+    val s = LocalStrings.current
     val color = when { budget.over -> Rose; budget.tight -> Antique; else -> Jade }
+    val used = (budget.used * 100).toInt()
+    val elapsed = (budget.elapsed * 100).toInt()
     Canvas(modifier.fillMaxWidth().height(14.dp).semantics {
-        contentDescription = "Đã dùng ${(budget.used * 100).toInt()}% hạn mức, đã qua ${(budget.elapsed * 100).toInt()}% tháng"
+        contentDescription = s.pick("Đã dùng $used% hạn mức, đã qua $elapsed% tháng", "$used% of the limit used, $elapsed% of the month gone")
     }) {
         val top = 3.dp.toPx()
         val bar = androidx.compose.ui.geometry.Size(size.width, 8.dp.toPx())
         val radius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
         drawRoundRect(color.copy(alpha = .22f), Offset(0f, top), bar, radius)
-        val used = budget.used.coerceIn(0f, 1f)
-        if (used > 0) drawRoundRect(color, Offset(0f, top), bar.copy(width = maxOf(size.width * used, 8.dp.toPx())), radius)
+        val fill = budget.used.coerceIn(0f, 1f)
+        if (fill > 0) drawRoundRect(color, Offset(0f, top), bar.copy(width = maxOf(size.width * fill, 8.dp.toPx())), radius)
         val x = (size.width * budget.elapsed).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
         drawLine(InkDeep, Offset(x, 0f), Offset(x, size.height), 5.dp.toPx())
         drawLine(Paper, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
@@ -158,35 +160,41 @@ fun BudgetBar(budget: BudgetStatus, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StreakPanel(streak: Streak, closeDay: (LocalDate) -> Unit) {
+private fun StreakPanel(streak: Streak, s: AppStrings, closeDay: (LocalDate) -> Unit) {
     val today = streak.week.last().first
-    LedgerPanel(accent = if (streak.closedToday) Jade else Antique) {
+    LedgerPanel(Modifier.metaphorEntrance("today-streak", delayMs = 70), accent = if (streak.closedToday) Jade else Antique) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Flame(streak.closedToday, Modifier.size(38.dp))
             Column(Modifier.weight(1f)) {
-                Headline(if (streak.current == 0) "Bắt đầu chuỗi chốt sổ" else "Chuỗi ${streak.current} ngày", size = 22)
+                Headline(
+                    if (streak.current == 0) s.pick("Bắt đầu chuỗi chốt sổ", "Start a daily streak")
+                    else s.pick("Chuỗi ${streak.current} ngày", "${streak.current}-day streak"),
+                    size = 22,
+                )
                 Quiet(when {
-                    streak.closedToday && streak.current >= streak.best -> "Hôm nay đã chốt. Đây là chuỗi dài nhất của bạn."
-                    streak.closedToday -> "Hôm nay đã chốt. Kỷ lục: ${streak.best} ngày."
-                    streak.current == 0 -> "Mỗi tối một phút: xem lại, bổ sung, chốt. Ngày không chi cũng tính."
-                    else -> "Chốt sổ hôm nay để giữ chuỗi."
+                    streak.closedToday && streak.current >= streak.best -> s.pick("Hôm nay đã chốt. Đây là chuỗi dài nhất của bạn.", "Today is closed. This is your longest streak.")
+                    streak.closedToday -> s.pick("Hôm nay đã chốt. Kỷ lục: ${s.days(streak.best)}.", "Today is closed. Best so far: ${s.days(streak.best)}.")
+                    streak.current == 0 -> s.pick("Mỗi tối một phút: xem lại, bổ sung, chốt. Ngày không chi cũng tính.",
+                        "One minute each evening: review, complete, close. Days without spending count too.")
+                    else -> s.pick("Chốt sổ hôm nay để giữ chuỗi.", "Close today to keep it going.")
                 })
             }
         }
         WeekDots(streak.week)
-        if (!streak.closedToday) BigAction("Chốt sổ hôm nay") { closeDay(today) }
-        else Link("Xem lại hôm nay", { closeDay(today) })
-        if (streak.canRepairYesterday) Link("Chốt bù hôm qua để nối chuỗi", { closeDay(today.minusDays(1)) }, color = AntiqueBright)
+        if (!streak.closedToday) BigAction(s.pick("Chốt sổ hôm nay", "Close today")) { closeDay(today) }
+        else Link(s.pick("Xem lại hôm nay", "Review today"), { closeDay(today) })
+        if (streak.canRepairYesterday) Link(s.pick("Chốt bù hôm qua để nối chuỗi", "Close yesterday to rejoin the streak"), { closeDay(today.minusDays(1)) }, color = AntiqueBright)
     }
 }
 
 @Composable
 fun WeekDots(week: List<Pair<LocalDate, Boolean>>) {
+    val s = LocalStrings.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         week.forEachIndexed { index, (day, closed) ->
-            val name = shortWeekday(day.dayOfWeek)
+            val name = s.shortWeekday(day.dayOfWeek)
             Column(
-                Modifier.semantics(mergeDescendants = true) { contentDescription = "$name: ${if (closed) "đã chốt" else "chưa chốt"}" },
+                Modifier.semantics(mergeDescendants = true) { contentDescription = "$name: " + if (closed) s.pick("đã chốt", "closed") else s.pick("chưa chốt", "open") },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(name, color = if (index == week.lastIndex) AntiqueBright else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -200,8 +208,6 @@ fun WeekDots(week: List<Pair<LocalDate, Boolean>>) {
         }
     }
 }
-
-fun shortWeekday(day: DayOfWeek): String = if (day == DayOfWeek.SUNDAY) "CN" else "T${day.value + 1}"
 
 @Composable
 private fun FrequentChip(entry: Entry, click: () -> Unit) {

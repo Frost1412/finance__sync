@@ -15,6 +15,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import vn.qltc.sokysu.data.DayCheck
 import vn.qltc.sokysu.data.LedgerDatabase
+import vn.qltc.sokysu.ui.AppLang
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -42,10 +43,14 @@ class ReminderTest {
         val shown = shadowOf(app.getSystemService(NotificationManager::class.java))
         val today = LocalDate.of(2026, 12, 24)
         val dao = LedgerDatabase.open(app).ledger()
+        app.getSharedPreferences(AppLang.PREFS, 0).edit().putString(AppLang.KEY, AppLang.VI.code).commit()
         dao.upsert(DayCheck("2026-12-23"))
         Reminder.notifyIfOpen(app, today)
         val text = shown.allNotifications.single().extras.getString(Notification.EXTRA_TEXT)
         assertEquals("Một phút để giữ chuỗi 1 ngày.", text)
+        app.getSharedPreferences(AppLang.PREFS, 0).edit().putString(AppLang.KEY, AppLang.EN.code).commit()
+        Reminder.notifyIfOpen(app, today)
+        assertEquals("One minute to keep your 1-day streak.", shown.allNotifications.single().extras.getString(Notification.EXTRA_TEXT))
         Reminder.clear(app)
         dao.upsert(DayCheck("2026-12-24"))
         Reminder.notifyIfOpen(app, today)

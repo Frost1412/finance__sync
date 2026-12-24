@@ -3,9 +3,7 @@ package vn.qltc.sokysu.data
 import java.time.LocalDate
 import java.time.YearMonth
 
-enum class DashboardRange(val label: String) {
-    WEEK("7 ngày"), MONTH("Tháng"), YEAR("Năm")
-}
+enum class DashboardRange { WEEK, MONTH, YEAR }
 
 data class SpendingPeriod(val start: LocalDate, val end: LocalDate) {
     private val firstDate = start.toString()

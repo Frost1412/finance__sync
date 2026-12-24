@@ -1,8 +1,9 @@
 package vn.qltc.sokysu.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,8 +11,11 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +51,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -81,9 +86,15 @@ import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.newId
 
-private enum class Tab(val title: String, val icon: String) {
-    TODAY("Hôm nay", "dashboard"), JOURNAL("Nhật ký", "journal"),
-    ANALYSIS("Phân tích", "chart"), CARDS("Thẻ", "cards")
+private enum class Tab(val icon: String) {
+    TODAY("dashboard"), JOURNAL("journal"), ANALYSIS("chart"), CARDS("cards");
+
+    fun label(s: AppStrings) = when (this) {
+        TODAY -> s.tabDashboard
+        JOURNAL -> s.tabJournal
+        ANALYSIS -> s.pick("Phân tích", "Analysis")
+        CARDS -> s.tabCards
+    }
 }
 
 private sealed interface Sheet {
@@ -106,6 +117,13 @@ private const val SETTINGS = "settings"
 
 @Composable
 fun LedgerApp(model: LedgerModel) = LedgerTheme {
+    val lang by model.language.collectAsStateWithLifecycle()
+    val s = remember(lang) { stringsFor(lang) }
+    CompositionLocalProvider(LocalStrings provides s) { LedgerContent(model, lang, s) }
+}
+
+@Composable
+private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     val state by model.snapshot.collectAsStateWithLifecycle()
     val overview by model.overview.collectAsStateWithLifecycle()
     val today by model.today.collectAsStateWithLifecycle()
@@ -146,7 +164,10 @@ fun LedgerApp(model: LedgerModel) = LedgerTheme {
         if (closing != null) return
         scope.launch {
             snack.currentSnackbarData?.dismiss()
-            val answer = snack.showSnackbar("Đã lưu ${moneyText(entry.amount, entry.currency)} · ${entry.category}", "Hoàn tác", duration = SnackbarDuration.Short)
+            val answer = snack.showSnackbar(
+                s.pick("Đã lưu", "Saved") + " ${moneyText(entry.amount, entry.currency)} · ${s.categoryLabel(entry.category)}",
+                s.pick("Hoàn tác", "Undo"), duration = SnackbarDuration.Short,
+            )
             if (answer == SnackbarResult.ActionPerformed) model.edit { void(entry.id, deleted = true) }
         }
     }
@@ -164,38 +185,36 @@ fun LedgerApp(model: LedgerModel) = LedgerTheme {
         },
         bottomBar = {
             Box(Modifier.fillMaxWidth().background(InkDeep).navigationBarsPadding(), contentAlignment = Alignment.Center) {
-                Navigation(tab, onTab = { if (it == Tab.JOURNAL && tab != it) filter = JournalFilter(); go(it) }, add = { add() })
+                Navigation(tab, s, onTab = { if (it == Tab.JOURNAL && tab != it) filter = JournalFilter(); go(it) }, add = { add() })
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            AstrolabeBackdrop(Modifier.fillMaxSize())
+            if (!covered) MetaphorBackdrop(Modifier.fillMaxSize())
             Column(Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().displayCutoutPadding()) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(listOf(InkDeep.copy(alpha = 0.92f), Ink.copy(alpha = 0.72f)))
-                        )
+                        .background(Brush.verticalGradient(listOf(InkDeep.copy(alpha = 0.95f), Ink.copy(alpha = 0.72f))))
                         .padding(start = 16.dp, end = 8.dp)
-                        .height(56.dp),
+                        .height(58.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (stack.isNotEmpty()) {
-                        IconAction("back", "Quay lại") { back() }
+                        IconAction("back", s.back) { back() }
                     } else {
-                        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                             BrassCompassTicks(Antique, radiusFactor = 0.48f, tickCount = 12, modifier = Modifier.matchParentSize())
                             Sigil("dashboard", AntiqueBright, Modifier.size(16.dp))
                         }
                         Spacer(Modifier.size(9.dp))
                     }
-                    Caption(if (state.demo) "SỔ MẪU" else "SỔ KÝ SỰ", AntiqueBright, Modifier.weight(1f))
+                    Caption(if (state.demo) s.demoBadge else s.appTitleUpper, AntiqueBright, Modifier.weight(1f))
                     val label = when {
-                        state.demo -> "Thoát sổ mẫu"
-                        sync.running && sync.connected -> "Đang đồng bộ"
-                        sync.connected -> "Đồng bộ"
-                        else -> "Sổ cục bộ"
+                        state.demo -> s.exitDemo
+                        sync.running && sync.connected -> s.syncing
+                        sync.connected -> s.syncedStatus
+                        else -> s.localLedger
                     }
                     LedgerStatus(label, state.demo || sync.connected, syncing = sync.running && sync.connected) {
                         when {
@@ -204,13 +223,26 @@ fun LedgerApp(model: LedgerModel) = LedgerTheme {
                             else -> modal = Sheet.Connection
                         }
                     }
-                    IconAction("settings", "Cài đặt") { push(SETTINGS) }
+                    IconAction("settings", s.tabSettings) { push(SETTINGS) }
                 }
-                HeaderRule()
                 val view = overview
-                val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString()).joinToString("/")
+                val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString(), lang.code).joinToString("/")
+                Box(Modifier.fillMaxWidth().height(5.dp)) {
+                    HeaderRule()
+                    RouteSlashEffect(route, Modifier.matchParentSize())
+                }
                 val pageState = rememberSaveableStateHolder()
-                if (state.loaded && view != null) Crossfade(route, animationSpec = tween(180), label = "Trang sổ") { page ->
+                if (state.loaded && view != null) AnimatedContent(
+                    targetState = route,
+                    transitionSpec = {
+                        val forward = targetState >= initialState
+                        (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { if (forward) it / 8 else -it / 8 } +
+                            fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { if (forward) -it / 10 else it / 10 } +
+                                fadeOut(tween(150)))
+                    },
+                    label = "MetaphorPageTransition",
+                ) { page ->
                     pageState.SaveableStateProvider(page) {
                         val (tabName, top) = page.split("/")
                         val card = state.cards.find { CARD + it.id == top }
@@ -221,13 +253,13 @@ fun LedgerApp(model: LedgerModel) = LedgerTheme {
                             )
                             card != null -> PageList {
                                 cardDetail(
-                                    state, card, today, edit = { modal = Sheet.Card(card) },
+                                    state, card, today, s, edit = { modal = Sheet.Card(card) },
                                     fund = { modal = Sheet.Fund(card.id, it) }, open = { modal = Sheet.Detail(it) },
                                 )
                             }
-                            top == GOALS -> PageList { goalsPage(view) { modal = Sheet.Limit(it) } }
+                            top == GOALS -> PageList { goalsPage(view, s) { modal = Sheet.Limit(it) } }
                             top == SETTINGS -> PageList {
-                                settings(state, sync, connection, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo) { go(Tab.CARDS) }
+                                settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo) { go(Tab.CARDS) }
                             }
                             tabName == Tab.JOURNAL.name -> JournalPage(
                                 state, today, null, own, filter, { filter = it }, ::openDay, { modal = Sheet.Detail(it) },
@@ -237,9 +269,9 @@ fun LedgerApp(model: LedgerModel) = LedgerTheme {
                                 state, view, today, own, { own = it },
                                 AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal),
                             )
-                            tabName == Tab.CARDS.name -> PageList { cardsScreen(state, today, { modal = Sheet.Card() }, { push(CARD + it) }) }
+                            tabName == Tab.CARDS.name -> PageList { cardsScreen(state, today, s, { modal = Sheet.Card() }, { push(CARD + it) }) }
                             else -> PageList {
-                                todayPage(state, view, today, TodayActions(
+                                todayPage(state, view, today, s, TodayActions(
                                     goals = { if (view.budget == null) modal = Sheet.Limit(Goal(view.currency, amount = 0)) else push(GOALS) },
                                     closeDay = { closing = it }, add = { add() }, repeat = { add(template = it) }, insight = ::follow,
                                     analysis = { go(Tab.ANALYSIS) }, journal = { openJournal(JournalFilter()) },
@@ -306,64 +338,52 @@ private fun HeaderRule() {
     Canvas(Modifier.fillMaxWidth().height(5.dp)) {
         val y = size.height / 2f
         drawLine(
-            brush = Brush.horizontalGradient(
-                listOf(Color.Transparent, Antique.copy(alpha = 0.55f), AntiqueBright.copy(alpha = 0.85f), Antique.copy(alpha = 0.55f), Color.Transparent),
-            ),
-            start = Offset(0f, y),
-            end = Offset(size.width, y),
-            strokeWidth = 1.dp.toPx(),
+            Brush.horizontalGradient(listOf(Color.Transparent, Carmine.copy(alpha = 0.7f), AntiqueBright.copy(alpha = 0.92f), Carmine.copy(alpha = 0.7f), Color.Transparent)),
+            Offset(0f, y), Offset(size.width, y), 1.1.dp.toPx(),
         )
-        drawDiamond(Offset(size.width / 2f, y), 2.5.dp.toPx(), AntiqueBright)
+        drawDiamond(Offset(size.width / 2f, y), 2.7.dp.toPx(), AntiqueBright)
     }
 }
 
 @Composable
 private fun LedgerStatus(label: String, active: Boolean, syncing: Boolean, click: () -> Unit) {
     val tint = if (active) JadeBright else Muted
-    // Moves only while something is happening; an endless pulse would redraw the header all day.
-    val pulse = if (syncing) rememberInfiniteTransition(label = "StatusPulse").animateFloat(
-        initialValue = 0.45f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "GlowAlpha",
+    // Read only while drawing, so the glow redraws one dot instead of recomposing the header every frame.
+    val pulse = if (active) rememberInfiniteTransition(label = "StatusPulse").animateFloat(
+        initialValue = 0.4f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(if (syncing) 600 else 1600), RepeatMode.Reverse), label = "GlowAlpha",
     ) else null
-    val shape = Cut(8f)
+    val shape = SlantShape(7f)
     Box(
-        Modifier.height(48.dp).tactileClickable(role = Role.Button, pressedScale = 0.95f, onClick = click),
+        Modifier.height(48.dp).tactileClickable(role = Role.Button, pressedScale = 0.94f, onClick = click),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier
-                .background(
-                    Brush.horizontalGradient(listOf(PanelRaised, tint.copy(alpha = if (active) 0.14f else 0.06f))),
-                    shape,
-                )
-                .border(1.dp, tint.copy(alpha = if (active) 0.5f else 0.3f), shape)
-                .padding(horizontal = 11.dp, vertical = 6.dp),
+                .background(Brush.horizontalGradient(listOf(PanelRaised, tint.copy(alpha = if (active) 0.16f else 0.06f))), shape)
+                .border(1.dp, tint.copy(alpha = if (active) 0.55f else 0.30f), shape)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Canvas(Modifier.size(8.dp)) {
                 val glow = pulse?.value ?: 0.7f
-                if (active) drawCircle(tint.copy(alpha = 0.32f * glow))
+                if (active) drawCircle(tint.copy(alpha = 0.36f * glow))
                 drawCircle(tint.copy(alpha = if (active) 0.75f + 0.25f * glow else 0.8f), size.minDimension * .28f)
             }
-            Text(label, color = tint, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
+            Text(label, color = tint, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.25.sp)
         }
     }
 }
 
 @Composable
-private fun Navigation(selected: Tab, onTab: (Tab) -> Unit, add: () -> Unit) {
+private fun Navigation(selected: Tab, s: AppStrings, onTab: (Tab) -> Unit, add: () -> Unit) {
     Box(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Panel.copy(alpha = 0.94f), InkDeep)))) {
-            // Dock top brass bevel line with center notch accent
+        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Panel.copy(alpha = 0.96f), InkDeep)))) {
             Canvas(Modifier.fillMaxWidth().height(3.dp)) {
                 drawLine(
-                    brush = Brush.horizontalGradient(
-                        listOf(OutlineInk.copy(alpha = 0.5f), Antique.copy(alpha = 0.7f), AntiqueBright, Antique.copy(alpha = 0.7f), OutlineInk.copy(alpha = 0.5f))
-                    ),
-                    start = Offset(0f, 1.dp.toPx()),
-                    end = Offset(size.width, 1.dp.toPx()),
-                    strokeWidth = 1.2.dp.toPx(),
+                    Brush.horizontalGradient(listOf(OutlineInk.copy(alpha = 0.45f), Carmine.copy(alpha = 0.8f), AntiqueBright, Carmine.copy(alpha = 0.8f), OutlineInk.copy(alpha = 0.45f))),
+                    Offset(0f, 1.dp.toPx()), Offset(size.width, 1.dp.toPx()), 1.3.dp.toPx(),
                 )
             }
             Row(
@@ -371,41 +391,31 @@ private fun Navigation(selected: Tab, onTab: (Tab) -> Unit, add: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TabItem(Tab.TODAY, selected, Modifier.weight(1f), onTab)
-                TabItem(Tab.JOURNAL, selected, Modifier.weight(1f), onTab)
-                Spacer(Modifier.width(68.dp))
-                TabItem(Tab.ANALYSIS, selected, Modifier.weight(1f), onTab)
-                TabItem(Tab.CARDS, selected, Modifier.weight(1f), onTab)
+                TabItem(Tab.TODAY, selected, s, Modifier.weight(1f), onTab)
+                TabItem(Tab.JOURNAL, selected, s, Modifier.weight(1f), onTab)
+                Spacer(Modifier.width(72.dp))
+                TabItem(Tab.ANALYSIS, selected, s, Modifier.weight(1f), onTab)
+                TabItem(Tab.CARDS, selected, s, Modifier.weight(1f), onTab)
             }
         }
-        // Floating Royal Seal Diamond "+" Crest
+        // Floating Royal Seal Diamond "+" Crest with rotating halo
         Box(
             Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = (-14).dp)
-                .size(60.dp)
-                .semantics { contentDescription = "Ghi khoản chi" }
-                .tactileClickable(role = Role.Button, pressedScale = 0.90f, onClick = add),
+                .offset(y = (-17).dp)
+                .size(68.dp)
+                .semantics { contentDescription = s.addTransactionCd }
+                .tactileClickable(role = Role.Button, pressedScale = 0.88f, onClick = add),
             contentAlignment = Alignment.Center,
         ) {
-            // Outer brass aura & diamond frame
-            Canvas(Modifier.matchParentSize()) {
-                val c = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Antique.copy(alpha = 0.34f), Color.Transparent), c, size.minDimension * 0.52f),
-                    radius = size.minDimension * 0.52f,
-                    center = c,
-                )
-                drawDiamond(c, size.minDimension * 0.48f, InkDeep)
-                drawDiamond(c, size.minDimension * 0.47f, Antique.copy(alpha = 0.92f), strokeOnly = true, strokeWidth = 1.6.dp.toPx())
-            }
+            RotatingSealHalo(Modifier.matchParentSize())
             Box(
                 Modifier
-                    .size(46.dp)
-                    .shadow(8.dp, DiamondShape(), ambientColor = Carmine, spotColor = Antique)
+                    .size(48.dp)
+                    .shadow(10.dp, DiamondShape(), ambientColor = CarmineBright, spotColor = AntiqueBright)
                     .clip(DiamondShape())
-                    .background(Brush.linearGradient(listOf(Rose.copy(alpha = 0.85f), Carmine, CarmineDeep)))
-                    .border(1.2.dp, AntiqueBright, DiamondShape()),
+                    .background(Brush.linearGradient(listOf(Rose, CarmineBright, CarmineDeep)))
+                    .border(1.4.dp, AntiqueBright, DiamondShape()),
                 contentAlignment = Alignment.Center,
             ) {
                 Sigil("add", Paper, Modifier.size(23.dp))
@@ -415,40 +425,36 @@ private fun Navigation(selected: Tab, onTab: (Tab) -> Unit, add: () -> Unit) {
 }
 
 @Composable
-private fun TabItem(tab: Tab, selected: Tab, modifier: Modifier, onClick: (Tab) -> Unit) {
+private fun TabItem(tab: Tab, selected: Tab, s: AppStrings, modifier: Modifier, onClick: (Tab) -> Unit) {
     val current = tab == selected
-    val color = if (current) JadeBright else Muted
+    val color = if (current) AntiqueBright else Muted
     Box(
         modifier
             .clip(Cut(8f))
             .background(
-                if (current) Brush.verticalGradient(listOf(Jade.copy(alpha = 0.18f), Color.Transparent))
+                if (current) Brush.verticalGradient(listOf(Carmine.copy(alpha = 0.24f), Jade.copy(alpha = 0.08f), Color.Transparent))
                 else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
             )
             .selectable(current, role = Role.Tab, onClick = { onClick(tab) })
             .padding(top = 6.dp, bottom = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Box(Modifier.height(6.dp), contentAlignment = Alignment.Center) {
                 if (current) {
-                    Canvas(Modifier.size(width = 24.dp, height = 6.dp)) {
+                    Canvas(Modifier.size(width = 28.dp, height = 6.dp)) {
                         val y = size.height / 2f
-                        drawLine(Jade.copy(alpha = 0.65f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                        drawDiamond(Offset(size.width / 2f, y), 2.8.dp.toPx(), AntiqueBright)
+                        drawLine(CarmineBright.copy(alpha = 0.85f), Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx())
+                        drawDiamond(Offset(size.width / 2f, y), 3.dp.toPx(), AntiqueBright)
                     }
                 }
             }
             Sigil(tab.icon, color, Modifier.size(20.dp))
             Text(
-                tab.title, color = if (current) Paper else Muted,
+                tab.label(s), color = if (current) Paper else Muted,
                 // Four fixed slots cannot grow with the text size; the icon and the page title still do their part.
                 fontSize = with(LocalDensity.current) { 12.dp.toSp() }, maxLines = 1, softWrap = false,
                 fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
-                letterSpacing = 0.15.sp,
             )
         }
     }
@@ -459,31 +465,29 @@ fun IconAction(icon: String, label: String, onClick: () -> Unit) {
     Box(
         Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .semantics { contentDescription = label }
-            .tactileClickable(role = Role.Button, pressedScale = 0.90f, onClick = onClick),
+            .tactileClickable(role = Role.Button, pressedScale = 0.88f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(34.dp).background(PanelRaised, DiamondShape()).border(0.9.dp, Antique.copy(alpha = 0.45f), DiamondShape()),
+            Modifier.size(34.dp).background(PanelRaised, DiamondShape()).border(1.dp, Antique.copy(alpha = 0.55f), DiamondShape()),
             contentAlignment = Alignment.Center,
-        ) {
-            Sigil(icon, AntiqueBright, Modifier.size(16.dp))
-        }
+        ) { Sigil(icon, AntiqueBright, Modifier.size(16.dp)) }
     }
 }
 
 fun LazyListScope.pageTitle(title: String, subtitle: String) {
     item {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.metaphorEntrance("title-$title", offsetYDp = 12f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Canvas(Modifier.size(8.dp)) { drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright) }
+                Canvas(Modifier.size(8.dp)) { drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, CarmineBright) }
                 Caption(subtitle, Antique)
             }
             Headline(title, Modifier.padding(top = 2.dp, bottom = 6.dp), 35)
             Canvas(Modifier.fillMaxWidth().height(3.dp)) {
                 val y = size.height / 2f
                 drawLine(
-                    Brush.horizontalGradient(listOf(AntiqueBright.copy(alpha = 0.8f), Carmine.copy(alpha = 0.65f), Color.Transparent)),
-                    Offset(0f, y), Offset(size.width * 0.72f, y), 1.4.dp.toPx(),
+                    Brush.horizontalGradient(listOf(CarmineBright, AntiqueBright, Color.Transparent)),
+                    Offset(0f, y), Offset(size.width * 0.78f, y), 1.6.dp.toPx(),
                 )
             }
         }
