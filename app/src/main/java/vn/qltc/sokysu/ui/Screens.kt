@@ -354,7 +354,7 @@ fun TransactionRow(
 
 fun LazyListScope.settings(
     state: Snapshot, sync: SyncState, connection: Connection?, lang: AppLang, setLang: (AppLang) -> Unit, s: AppStrings,
-    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, cards: () -> Unit,
+    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, cards: () -> Unit,
 ) {
     pageTitle(s.settingsTitle, s.settingsSubtitle)
     // Prominent 1-tap Language switcher at top of Settings
@@ -419,6 +419,7 @@ fun LazyListScope.settings(
         }
     }
     if (!state.demo) {
+        item("guide") { GuidePanel(guide) }
         item("log-hdr") { Column { Section(s.syncLogSection) } }
         if (state.logs.isEmpty()) item("log-empty") { Quiet(s.syncLogEmpty) }
         items(state.logs, key = { "log-" + it.id }) { log ->

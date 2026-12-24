@@ -55,6 +55,9 @@ class ConnectionStore(context: Context) {
         check(editor.commit()) { "Không thể lưu kết nối" }
     }
 
+    /** Answers without decrypting anything, so it is known before the first frame. */
+    val linked get() = prefs.contains("url")
+
     fun cursor(): String = prefs.getString(CURSOR, "").orEmpty()
     fun saveCursor(cursor: String) {
         check(prefs.edit().putString(CURSOR, cursor).commit()) { "Không thể lưu mốc đồng bộ" }

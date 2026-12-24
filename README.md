@@ -26,6 +26,7 @@ Mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, khôn
 
 ## Giao diện & tính năng hiện có
 
+- **Hướng dẫn lần đầu:** Khoảng một phút, mỗi màn một câu hỏi: ngôn ngữ, điều bạn cần, loại tiền, hạn mức tháng, cách trả, giờ nhắc, rồi ghi thử khoản đầu tiên. Màn nào cũng quay lại hoặc bỏ qua được, tắt app giữa chừng thì mở lại đúng bước đó, và hạn mức chỉ được lưu khi kết thúc. Người đã có sổ không gặp màn này; muốn xem lại thì vào **Cài đặt → Xem lại hướng dẫn**.
 - **Hôm nay:** Một con số chính là số tiền hôm nay còn chi được, tính từ hạn mức tháng chia đều cho những ngày còn lại. Bên dưới là chuỗi chốt sổ, các khoản quen để ghi lại bằng một chạm và hai điều đáng chú ý nhất.
 - **Ghi nhanh:** Bàn phím số lớn, chạm danh mục, lưu. Thời gian mặc định là **Bây giờ**, đổi sang hôm qua hoặc giờ khác ngay dưới số tiền; nút cạnh số tiền đổi loại tiền tệ. Cách trả nằm sát nút Lưu: thẻ của bạn, tiền mặt, chuyển khoản, ví điện tử hoặc thẻ ngân hàng. App đoán sẵn cách trả và danh mục từ những lần trước, có nút hoàn tác ngay sau khi lưu. Tiền Việt có phím `000`.
 - **Tiền ra và tiền vào:** Chọn ngay đầu màn ghi nhanh. Thu nhập có danh mục riêng (lương, thưởng, kinh doanh, được tặng), được tính riêng với chi tiêu và không làm tăng hạn mức. Hoàn tiền và nạp thẻ không phải thu nhập. Phân tích cho biết vào bao nhiêu, ra bao nhiêu và còn lại bao nhiêu trong kỳ.
@@ -182,6 +183,7 @@ app/                Ứng dụng Android (Kotlin, Jetpack Compose, Material 3, R
     data/           Room database, repository, đồng bộ Sheets
       Analysis.kt   So sánh kỳ, dự báo, khoản định kỳ, bất thường, nhận xét
       Habit.kt      Chuỗi chốt sổ, hạn mức, gợi ý từ thói quen
+      Onboarding.kt Luồng hướng dẫn lần đầu: màn nào hiện, thứ tự, khôi phục bước
     ui/             Hệ thống thiết kế Fantasy HUD (Design.kt), màn hình, biểu đồ, form
     Reminder.kt     Thông báo nhắc chốt sổ
   src/test/         Unit test cho tính toán, thói quen, nâng cấp database và nhắc nhở
