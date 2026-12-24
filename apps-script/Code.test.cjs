@@ -1,0 +1,116 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const test = require('node:test');
+const vm = require('node:vm');
+
+function harness() {
+  const token = 'sample-token-for-tests';
+  const properties = new Map([
+    ['SPREADSHEET_ID', 'test-ledger'], ['API_TOKEN', token], ['DEFAULT_CURRENCY', 'EUR'],
+  ]);
+  const sheets = new Map();
+  function makeSheet() {
+    const data = [];
+    return {
+      getLastRow: () => data.length,
+      setFrozenRows() {},
+      getRange(row, column, height, width) {
+        return {
+          setNumberFormats() {},
+          setValues(values) {
+            values.forEach((value, i) => {
+              assert.equal(column, 1);
+              data[row - 1 + i] = value.map((cell) =>
+                typeof cell === 'string' && cell.startsWith("'") ? cell.slice(1) : cell
+              );
+            });
+          },
+          getValues: () => data.slice(row - 1, row - 1 + height).map((value) => value.slice(0, width)),
+        };
+      },
+    };
+  }
+  const source = fs.readFileSync(require.resolve('./Code.gs'), 'utf-8');
+  const context = vm.createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (key) => properties.get(key),
+        setProperty: (key, value) => properties.set(key, value),
+      }),
+    },
+    LockService: {
+      getScriptLock: () => {
+        let held = false;
+        return {waitLock() { held = true; }, hasLock: () => held, releaseLock() { held = false; }};
+      },
+    },
+    SpreadsheetApp: {
+      openById: () => ({
+        getSheetByName: (name) => sheets.get(name),
+        insertSheet: (name) => {
+          const sheet = makeSheet();
+          sheets.set(name, sheet);
+          return sheet;
+        },
+      }),
+      flush() {},
+    },
+    Utilities: {getUuid: () => 'shortcut-generated-id', formatDate: (_, zone, format) => format === 'HH:mm' ? '08:15' : '2026-12-24'},
+    ContentService: {createTextOutput: (text) => ({setMimeType: () => text}), MimeType: {JSON: 'JSON'}},
+  });
+  vm.runInContext(source, context);
+  return {
+    sheets,
+    post: (payload, auth = token) => JSON.parse(context.doPost({postData: {contents: JSON.stringify({token: auth, ...payload})}})),
+    get: (since = '', auth = token) => JSON.parse(context.doGet({parameter: {token: auth, since}})),
+  };
+}
+
+test('rejects unauthorized reads and writes before opening storage', () => {
+  const api = harness();
+  assert.equal(api.get('', 'wrong').code, 401);
+  assert.equal(api.post({amount: 100}, 'wrong').code, 401);
+  assert.equal(api.sheets.size, 0);
+});
+
+test('normalizes Apple Pay and retries update the same ID with an incremental cursor', () => {
+  const api = harness();
+  const amount = '€1.234,56';
+  const first = api.post({amount, merchant: '=SUM(A1:A5)', card_raw: ' Revolut '});
+  assert.equal(first.status, 'ok');
+  const full = api.get();
+  assert.equal(full.transactions[0].amount, 1234.56);
+  assert.equal(full.transactions[0].merchant, '=SUM(A1:A5)');
+  assert.equal(full.transactions[0].category, 'Khác');
+  assert.equal(full.transactions[0].card_raw, 'Revolut');
+  assert.equal(full.transactions[0]._sheet_row, undefined);
+  assert.equal(api.get(full.server_time).transactions.length, 0);
+  assert.equal(api.post({id: first.id, is_split: true, my_share: 0}).status, 'ok');
+  const delta = api.get(full.server_time);
+  assert.equal(delta.transactions.length, 1);
+  assert.equal(delta.transactions[0].is_split, true);
+  assert.equal(delta.transactions[0].my_share, 0);
+  assert.equal(api.get().transactions.length, 1);
+});
+
+test('mirrors topups idempotently and carries deletion through the pull response', () => {
+  const api = harness();
+  const record = {id: 'topup-1', card_id: 'card-1', tx_type: 'TOPUP', currency: 'EUR', amount: 25};
+  assert.equal(api.post(record).status, 'ok');
+  assert.equal(api.post(record).status, 'ok');
+  const before = api.get();
+  assert.equal(before.topups.length, 1);
+  assert.equal(api.post({id: 'topup-1', tx_type: 'VOID', deleted: true}).status, 'ok');
+  const after = api.get(before.server_time);
+  assert.equal(after.topups[0].voided, true);
+  assert.equal(after.transactions[0].deleted, true);
+});
+
+test('validates malformed amounts, dates and shares without writing rows', () => {
+  const api = harness();
+  assert.equal(api.post({amount: '12,2.50'}).code, 400);
+  assert.equal(api.post({amount: 12, date: '2026-02-31'}).code, 400);
+  assert.equal(api.post({amount: 12, currency: 'ABC'}).code, 400);
+  assert.equal(api.post({amount: 12, my_share: 13}).code, 400);
+  assert.equal(api.get().transactions.length, 0);
+});
