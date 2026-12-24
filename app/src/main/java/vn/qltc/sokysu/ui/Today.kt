@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -39,12 +41,14 @@ import java.time.LocalDate
 import vn.qltc.sokysu.R
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
+import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Insight
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Streak
 import vn.qltc.sokysu.data.Tone
+import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.moneyText
 
 class TodayActions(
@@ -135,6 +139,7 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, s: AppStrin
                 Figure(moneyText(view.spentToday, view.currency))
                 val month = moneyText(view.spentMonth, view.currency)
                 Quiet(s.pick("Tháng này $month (phần mình chi)", "This month $month (my share)"))
+                otherSpending(view, s)?.let { Quiet(it) }
                 // On an empty ledger the first entry is the only step worth offering.
                 if (canPlan) Action(s.pick("Đặt hạn mức tháng", "Set a monthly limit"), Modifier.padding(top = 4.dp), onClick = goals)
             } else {
@@ -144,16 +149,30 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, s: AppStrin
                     else -> s.pick("HÔM NAY CÒN CHI ĐƯỢC", "LEFT TO SPEND TODAY") to budget.leftToday
                 }
                 Caption(label, if (budget.over || budget.leftToday < 0) Rose else JadeBright)
-                Figure(moneyText(amount, view.currency))
+                Figure(budget.text(amount))
                 BudgetBar(budget, Modifier.padding(top = 4.dp))
                 Text(
-                    "${moneyText(budget.spent, view.currency)} / ${moneyText(budget.goal.amount, view.currency)} · " +
+                    "${budget.text(budget.spent)} / ${moneyText(budget.goal.amount, view.currency)} · " +
                         s.pick("còn ${s.days(budget.daysLeft)}", "${s.days(budget.daysLeft)} left"),
                     color = Paper.copy(alpha = .9f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 )
+                listOfNotNull(budgetNote(budget, s), otherSpending(view, s)).forEach { Quiet(it) }
             }
         }
     }
+}
+
+/** Spending in other currencies that the figure above does not contain; what the limit explains itself is left to it. */
+private fun otherSpending(view: Overview, s: AppStrings): String? {
+    val explained = view.budget?.foreign?.keys.orEmpty()
+    val month = view.others.month - explained
+    val today = view.others.today - explained
+    if (month.isEmpty() && today.isEmpty()) return null
+    val total = view.others.converted?.takeIf { explained.isEmpty() }?.let { " (" + APPROX + moneyText(it, view.currency) + ")" }.orEmpty()
+    return s.pick("Loại tiền khác: ", "Other currencies: ") + listOfNotNull(
+        amountsText(today).ifEmpty { null }?.let { s.pick("hôm nay $it", "$it today") },
+        amountsText(month).ifEmpty { null }?.let { s.pick("tháng này $it", "$it this month") + total },
+    ).joinToString(", ")
 }
 
 /** Fill = money used, tick = where the calendar stands. Fill left of the tick means there is room. */
@@ -271,8 +290,11 @@ fun InsightRow(insight: Insight, click: (() -> Unit)? = null) {
     }
 }
 
-/** The one large number of a screen, in the plain UI face so digits stay easy to scan. */
+/** The one large number of a screen, in the plain UI face so digits stay easy to scan. Shrinks rather than losing a digit. */
 @Composable
-fun Figure(text: String, modifier: Modifier = Modifier, color: Color = Paper, size: Int = 38) {
-    Text(text, modifier, color = color, fontSize = size.sp, lineHeight = (size * 1.15f).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+fun Figure(text: String, modifier: Modifier = Modifier, color: Color = Paper, size: Int = 38) = BoxWithConstraints(modifier) {
+    // A bold digit is a little under 0.6 of the text size wide; separators are narrower.
+    val width = text.sumOf { if (it.isDigit() || it == '≈') 0.6 else 0.45 } * LocalDensity.current.fontScale
+    val fit = (maxWidth.value / width).coerceIn(12.0, size.toDouble())
+    Text(text, color = color, fontSize = fit.sp, lineHeight = (fit * 1.15).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
 }

@@ -70,6 +70,56 @@ class AnalysisTest {
         assertTrue(month(0).recurring.isEmpty() && month(0).merchants.single().name == "Chợ")
     }
 
+    private val rates = Exchange(listOf(Rate("EUR", "1", "VND", "27500", "2026-12-20")), "VND")
+
+    @Test
+    fun convertedAnalysisCountsEveryCurrencyThatHasARateAndNamesTheRest() {
+        val card = WalletCard(id = "visa", name = "Visa", currency = "EUR")
+        val rows = listOf(
+            entry("2026-11-02", 100_000, "Chợ").copy(currency = "VND"), entry("2026-11-10", 700, "Kiosk").copy(currency = "USD"),
+            entry("2026-11-05", 10_000, "Studio").copy(kind = "INCOME"),
+            entry("2026-12-02", 200_000, "Chợ", "Ăn uống").copy(currency = "VND"),
+            entry("2026-12-03", 1000, "Bar", "Ăn uống").copy(cardId = "", cardName = "visa"),
+            entry("2026-12-04", 300, "Bar", "Ăn uống").copy(kind = "REFUND"),
+            entry("2026-12-05", 20_000, "Studio").copy(kind = "INCOME"),
+            entry("2026-12-06", 5_000, "Nạp tiền").copy(kind = "TOPUP"),
+            entry("2026-12-07", 900, "Kiosk").copy(currency = "USD"), entry("2026-12-08", 400, "Kiosk").copy(currency = "USD", kind = "INCOME"),
+        )
+        fun month(unit: String, exchange: Exchange?) = analyze(rows, listOf(card), windowOf(DashboardRange.MONTH, today), unit, own = true, exchange)
+        val all = month("VND", rates)
+        assertTrue(all.converted)
+        assertEquals(200_000L + 275_000 - 82_500, all.net)
+        assertEquals(82_500L, all.refunds)
+        assertEquals("Kỳ trước cũng quy đổi", 100_000L to 2_750_000L, all.previousNet to all.previousIncome)
+        assertEquals(5_500_000L, all.income)
+        assertEquals("Kỳ này và kỳ trước tính phần còn lại cùng một chiều", 5_107_500L to 2_650_000L, all.left to all.previousLeft)
+        assertEquals("Nạp thẻ không quy đổi và không nằm trong tổng nào", mapOf("EUR" to 5_000L), all.topups)
+        assertEquals(listOf(LeftOut("USD", spent = 900, income = 400, spentBefore = 700, incomeBefore = 0)), all.leftOut)
+        assertEquals("Thẻ EUR vẫn được nhận ra sau khi quy đổi", 275_000L, all.charts.payments.single { it.card == card }.amount)
+        assertEquals(475_000L, all.categories.single().amount)
+        assertEquals("Biểu đồ cộng lại đúng tổng", all.net, all.charts.timeline.sumOf { it.amount })
+
+        val euros = month("EUR", null)
+        assertEquals(700L to 20_000L, euros.net to euros.income)
+        assertTrue(!euros.converted && euros.leftOut.isEmpty())
+        val none = month("VND", Exchange(report = "VND"))
+        assertEquals("Chưa có tỷ giá thì chỉ còn đúng loại tiền báo cáo", 200_000L, none.net)
+        assertEquals(listOf("EUR", "USD"), none.leftOut.map(LeftOut::currency))
+        assertTrue(!none.converted)
+        val notes = insights(all).map { it.title + it.detail }
+        assertTrue(notes.any { '₫' in it })
+        assertEquals("Mọi số tiền trong nhận xét đều mang dấu ≈", notes.map { note -> note.count { it == '₫' } }, notes.map { note -> note.count { it == '≈' } })
+    }
+
+    @Test
+    fun previousIncomeIsKnownEvenBeforeTheFirstExpense() {
+        val rows = listOf(entry("2026-11-01", 80_000, "Studio").copy(kind = "INCOME"), entry("2026-12-02", 4000, "Chợ"))
+        val data = analyze(rows, emptyList(), windowOf(DashboardRange.MONTH, today), "EUR", own = true)
+        assertNull(data.previousNet)
+        assertEquals(80_000L, data.previousIncome)
+        assertNull(analyze(rows.drop(1), emptyList(), windowOf(DashboardRange.MONTH, today), "EUR", own = true).previousIncome)
+    }
+
     @Test
     fun forecastAddsDueBillsAndIsNotStretchedByOneBigPurchase() {
         val daily = (1L..28L).map { entry(today.minusDays(it).toString(), 1000, "Quán $it") }

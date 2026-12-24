@@ -54,6 +54,7 @@ import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.Entry
+import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.OTHER
@@ -62,7 +63,6 @@ import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.balance
 import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.displayDate
-import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.needsCard
 import vn.qltc.sokysu.data.payMethod
@@ -103,7 +103,7 @@ private fun isOpen(entry: Entry, cards: List<WalletCard>) =
 @Composable
 fun JournalPage(
     state: Snapshot, today: LocalDate, date: String?, own: Boolean, filter: JournalFilter, setFilter: (JournalFilter) -> Unit,
-    openDay: (String) -> Unit, openEntry: (String) -> Unit, split: (List<String>) -> Unit, add: () -> Unit,
+    openDay: (String) -> Unit, openEntry: (String) -> Unit, split: (List<String>) -> Unit, exchange: Exchange, add: () -> Unit,
 ) {
     val s = LocalStrings.current
     val all = remember(state.entries, date) { state.entries.filter { !it.deleted && (date == null || it.date == date) } }
@@ -117,17 +117,7 @@ fun JournalPage(
         if (date == null && all.isNotEmpty()) item("filter") { JournalFilters(all, state.cards, filter, setFilter) }
         if (entries.isNotEmpty() && (date != null || filter.active)) item("total") {
             LedgerPanel {
-                val spent = spending(entries, own, state.activeEntries)
-                val received = income(entries)
-                if (received.isNotEmpty()) {
-                    Caption(s.kindTitle(Kind.INCOME).uppercase(), JadeBright)
-                    received.toSortedMap().forEach { (currency, amount) -> Figure("+" + moneyText(amount, currency), size = 28) }
-                }
-                if (spent.isNotEmpty() || received.isEmpty()) {
-                    Caption((if (own) s.myShare else s.totalBill).uppercase(), Antique)
-                    if (spent.isEmpty()) Figure("0", size = 28)
-                    spent.toSortedMap().forEach { (currency, amount) -> Figure(moneyText(amount, currency), size = 28) }
-                }
+                MoneySummary(entries, state.activeEntries, own, exchange)
                 Quiet(s.txCount(entries.size))
             }
         }
@@ -270,6 +260,7 @@ fun LazyListScope.cardDetail(
         }
     }
     val rows = state.entries.filter { !it.deleted && resolveCard(it, state.cards)?.id == card.id }
+    cardMonth(card, rows, today, s)
     val transactionIds = state.entries.mapTo(HashSet(), Entry::id)
     val topups = state.topups.filter { it.cardId == card.id && !it.voided && it.id !in transactionIds }
     if (topups.isNotEmpty()) item { Column { Section(s.topupsSection) } }
@@ -320,20 +311,26 @@ fun TransactionRow(
                 Text(entry.merchant, color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     (if (showDate) displayDate(entry.date) + " · " else "") + entry.time + " · " +
-                        if (entry.effectiveKind == Kind.EXPENSE || entry.effectiveKind == Kind.INCOME) s.categoryLabel(entry.category) else s.kindTitle(entry.effectiveKind),
+                        when (entry.effectiveKind) {
+                            Kind.EXPENSE -> s.categoryLabel(entry.category)
+                            Kind.INCOME -> s.kindTitle(Kind.INCOME) + " · " + s.categoryLabel(entry.category)
+                            else -> s.kindTitle(entry.effectiveKind)
+                        },
                     color = Muted, fontSize = 12.5.sp,
                 )
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val prefix = when (entry.effectiveKind) {
                     Kind.EXPENSE -> "−"
-                    Kind.REFUND, Kind.TOPUP, Kind.INCOME -> "+"
-                    Kind.VOID -> ""
+                    Kind.REFUND, Kind.INCOME -> "+"
+                    // Moved between the user's own pockets: no gain, so no plus and no income color.
+                    Kind.TOPUP, Kind.VOID -> ""
                 }
                 Text(
                     prefix + moneyText(entry.amount, entry.currency),
                     color = when (entry.effectiveKind) {
-                        Kind.REFUND, Kind.TOPUP, Kind.INCOME -> JadeBright
+                        Kind.REFUND, Kind.INCOME -> JadeBright
+                        Kind.TOPUP -> Antique
                         Kind.VOID -> Muted
                         else -> Paper
                     },
@@ -354,7 +351,7 @@ fun TransactionRow(
 
 fun LazyListScope.settings(
     state: Snapshot, sync: SyncState, connection: Connection?, lang: AppLang, setLang: (AppLang) -> Unit, s: AppStrings,
-    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, cards: () -> Unit,
+    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, currencies: LazyListScope.() -> Unit, cards: () -> Unit,
 ) {
     pageTitle(s.settingsTitle, s.settingsSubtitle)
     // Prominent 1-tap Language switcher at top of Settings
@@ -390,6 +387,7 @@ fun LazyListScope.settings(
             }
         }
     }
+    currencies()
     item("reminder") { ReminderPanel(Modifier.metaphorEntrance("set-reminder", delayMs = 40)) }
     if (!state.demo) item("sheets") {
         LedgerPanel(Modifier.metaphorEntrance("set-sheets", delayMs = 60), accent = Jade) {

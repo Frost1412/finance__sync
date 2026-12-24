@@ -310,11 +310,10 @@ private fun CategoryTile(label: String, selected: Boolean, modifier: Modifier, c
 }
 
 @Composable
-fun Keypad(currency: String, press: (String) -> Unit) {
+fun Keypad(currency: String, corner: String = if (fractionDigits(currency) == 0) "000" else ",", press: (String) -> Unit) {
     val keyHeight = if (LocalConfiguration.current.screenHeightDp < 680) 42.dp else 48.dp
     val view = LocalView.current
     val erase = LocalStrings.current.pick("Xóa một số", "Delete a digit")
-    val corner = if (fractionDigits(currency) == 0) "000" else ","
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", corner, "0", BACKSPACE).chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

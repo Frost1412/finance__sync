@@ -148,8 +148,11 @@ val categories = listOf(
 val incomeCategories = listOf("Lương", "Thưởng", "Kinh doanh", "Được tặng", OTHER)
 
 /** Money earned or given. Refunds undo a purchase and top-ups only move money, so neither counts. */
-fun income(entries: List<Entry>): Map<String, Long> =
-    entries.filter { it.active && it.effectiveKind == Kind.INCOME }.groupingBy(Entry::currency).fold(0L) { total, entry -> total + entry.amount }
+fun income(entries: List<Entry>): Map<String, Long> = totals(received(entries, Kind.INCOME))
+
+/** Entries of one incoming [kind] in full: a split only concerns spending. */
+fun received(entries: List<Entry>, kind: Kind): List<SpendingValue> =
+    entries.filter { it.active && it.effectiveKind == kind }.map { SpendingValue(it, it.amount) }
 
 fun searchText(text: String): String =
     Normalizer.normalize(text.lowercase(Locale.ROOT).replace('đ', 'd'), Normalizer.Form.NFD)
@@ -197,7 +200,8 @@ fun balance(card: WalletCard, entries: List<Entry>, topups: List<Topup>): Long {
     return card.initial + changes + additions
 }
 
-data class SpendingValue(val entry: Entry, val amount: Long) {
+/** [currency] is what [amount] is written in; it differs from the entry once a rate has been applied. */
+data class SpendingValue(val entry: Entry, val amount: Long, val currency: String = entry.currency) {
     val isExpense get() = entry.effectiveKind == Kind.EXPENSE && amount > 0
 }
 
@@ -214,9 +218,7 @@ fun spendingValues(entries: List<Entry>, own: Boolean, allEntries: List<Entry> =
 }
 
 fun spending(entries: List<Entry>, own: Boolean, allEntries: List<Entry> = entries): Map<String, Long> =
-    spendingValues(entries, own, allEntries)
-        .groupingBy { it.entry.currency }
-        .fold(0L) { total, value -> total + value.amount }
+    totals(spendingValues(entries, own, allEntries))
 
 private fun refundShares(entries: List<Entry>, byId: Map<String, Entry>): Map<String, Long> =
     entries.filter { it.active && it.effectiveKind == Kind.REFUND && byId[it.refundOf]?.myShare != null }

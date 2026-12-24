@@ -33,11 +33,14 @@ import java.time.LocalDate
 import kotlin.math.abs
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.BACKSPACE
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
+import vn.qltc.sokysu.data.allOrOwn
+import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.challenges
 import vn.qltc.sokysu.data.currencyChoices
@@ -47,8 +50,9 @@ import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.data.usualMonth
+import vn.qltc.sokysu.data.watches
 
-fun LazyListScope.goalsPage(view: Overview, s: AppStrings, edit: (Goal) -> Unit) {
+fun LazyListScope.goalsPage(view: Overview, s: AppStrings, rate: (String) -> Unit, edit: (Goal) -> Unit) {
     pageTitle(s.pick("Mục tiêu tháng", "Monthly goals"), s.pick("HẠN MỨC CHI TIÊU", "SPENDING LIMITS"))
     item("overall") {
         val budget = view.budget
@@ -60,9 +64,16 @@ fun LazyListScope.goalsPage(view: Overview, s: AppStrings, edit: (Goal) -> Unit)
                 BigAction(s.pick("Đặt hạn mức tháng", "Set a monthly limit")) { edit(Goal(view.currency, amount = 0)) }
             } else {
                 BudgetSummary(budget)
-                Quiet(moneyText(budget.allowance, view.currency).let { s.pick("Để giữ nhịp, chi khoảng $it mỗi ngày từ hôm nay.", "To stay on pace, spend about $it a day from today.") })
+                Quiet(budget.text(budget.allowance).let { s.pick("Để giữ nhịp, chi khoảng $it mỗi ngày từ hôm nay.", "To stay on pace, spend about $it a day from today.") })
                 Action(s.pick("Đổi hạn mức", "Change limit"), primary = false) { edit(budget.goal) }
             }
+        }
+    }
+    val unpriced = (listOfNotNull(view.budget) + view.otherBudgets + view.categoryBudgets).flatMap(BudgetStatus::unpriced).distinct()
+    if (unpriced.isNotEmpty()) item("rates") {
+        LedgerPanel(accent = Rose) {
+            Quiet(s.pick("Có tỷ giá thì hạn mức tính được cả phần chi bằng loại tiền khác.", "With a rate, limits can count what you spend in other currencies too."))
+            unpriced.forEach { Action(s.pick("Nhập tỷ giá $it", "Enter the $it rate"), primary = false) { rate(it) } }
         }
     }
     items(view.otherBudgets, key = { "overall-" + it.goal.currency }) { budget ->
@@ -85,32 +96,42 @@ fun LazyListScope.goalsPage(view: Overview, s: AppStrings, edit: (Goal) -> Unit)
     }
     item("note") { 
         Quiet(s.pick("Hạn mức tính theo phần mình chi, đã trừ hoàn tiền, và chỉ lưu trên máy này.",
-            "Limits count your own share after refunds and are stored on this device only."))
+            "Limits count your own share after refunds and are stored on this device only.") +
+            if (view.otherBudgets.isEmpty()) "" else s.pick(" Loại tiền có hạn mức riêng chỉ tính ở hạn mức đó.", " A currency with its own limit counts there only."))
     }
 }
 
 private fun firstFree(view: Overview): String =
     categories.first { it == OTHER || view.categoryBudgets.none { budget -> budget.goal.category == it && budget.goal.currency == view.currency } }
 
+/** What the limit adds from other currencies, or what it cannot add yet and why. */
+fun budgetNote(budget: BudgetStatus, s: AppStrings): String? {
+    if (budget.foreign.isEmpty()) return null
+    val parts = amountsText(budget.foreign)
+    val missing = budget.unpriced.joinToString()
+    return if (budget.approx) budget.text(budget.converted).let { s.pick("Gồm $it quy đổi từ $parts", "Includes $it converted from $parts") }
+    else s.pick("Chưa tính $parts: thiếu tỷ giá $missing", "Not counting $parts: no rate for $missing yet")
+}
+
 @Composable
 private fun BudgetSummary(budget: BudgetStatus) {
     val s = LocalStrings.current
-    val unit = budget.goal.currency
-    val left = moneyText(abs(budget.remaining), unit)
+    val left = budget.text(abs(budget.remaining))
     BudgetBar(budget)
     Row(Modifier.fillMaxWidth()) {
-        Text("${moneyText(budget.spent, unit)} / ${moneyText(budget.goal.amount, unit)}", Modifier.weight(1f), color = Paper, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("${budget.text(budget.spent)} / ${moneyText(budget.goal.amount, budget.goal.currency)}", Modifier.weight(1f), color = Paper, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(when {
             budget.over -> s.pick("Vượt $left", "$left over")
             budget.tight -> s.pick("Hơi nhanh · còn $left", "A bit fast · $left left")
             else -> s.pick("Còn $left", "$left left")
         }, color = if (budget.over) Rose else Muted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
     }
+    budgetNote(budget, s)?.let { Quiet(it) }
 }
 
 /** Same keypad as a new expense. Three levels come from the user's own past months, one tap each. */
 @Composable
-fun GoalForm(model: LedgerModel, state: Snapshot, goal: Goal, currencies: List<String>, today: LocalDate, close: () -> Unit) {
+fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, today: LocalDate, close: () -> Unit) {
     val s = LocalStrings.current
     val work = formWork()
     val existing = goal.amount > 0
@@ -120,7 +141,12 @@ fun GoalForm(model: LedgerModel, state: Snapshot, goal: Goal, currencies: List<S
     /** A ready-made figure is replaced by the next digit instead of growing by it. */
     var replace by rememberSaveable { mutableStateOf(existing) }
     val values = remember(state.activeEntries) { spendingValues(state.activeEntries, own = true) }
-    val usual = remember(values, currency, category) { usualMonth(values, currency, category, today) }
+    // Judged on the same money the finished limit will watch.
+    val counted = remember(values, state.goals, view.exchange, currency, category) {
+        view.exchange.allOrOwn(values.filter { watches(Goal(currency, category, 0), state.goals, view.currency, it.currency) }, currency)
+    }
+    val usual = remember(counted, category) { usualMonth(counted, currency, category, today) }
+    val approx = if (counted.any { it.entry.currency != currency }) APPROX else ""
     Overlay({ if (!work.busy) close() }) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction("close", s.close) { if (!work.busy) close() }
@@ -133,7 +159,7 @@ fun GoalForm(model: LedgerModel, state: Snapshot, goal: Goal, currencies: List<S
         }
         AmountLine(amount, currency) {
             // A limit is stored per currency, so an existing one keeps its own.
-            if (!existing) CurrencyMenu(currency, currencyChoices(currencies)) { currency = it; amount = ""; replace = false }
+            if (!existing) CurrencyMenu(currency, currencyChoices(view.currencies)) { currency = it; amount = ""; replace = false }
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
@@ -143,7 +169,7 @@ fun GoalForm(model: LedgerModel, state: Snapshot, goal: Goal, currencies: List<S
                 if (existing) Quiet(s.categoryLabel(category)) else CategoryGrid(category) { category = it }
             }
             if (usual != null) {
-                Quiet(moneyText(usual, currency).let {
+                Quiet((approx + moneyText(usual, currency)).let {
                     s.pick("Một tháng gần đây của bạn thường khoảng $it. Chọn mức muốn thử:", "A recent month usually comes to about $it. Pick a level to try:")
                 })
                 val levels = listOf(s.pick("Nhẹ nhàng", "Gentle"), s.pick("Vừa sức", "Steady"), s.pick("Thử thách", "Bold"))

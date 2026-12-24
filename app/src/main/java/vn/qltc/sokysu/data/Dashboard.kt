@@ -43,7 +43,7 @@ fun dashboardCharts(
     currency: String,
 ): DashboardCharts {
     val span = SpendingPeriod(periods.first().start, periods.last().end)
-    val rows = values.filter { it.entry.currency == currency && it.entry.date in span }
+    val rows = values.filter { it.currency == currency && it.entry.date in span }
     val timeline = periods.map { period ->
         val activity = rows.filter { it.entry.date in period }
         SpendingPoint(period, activity.sumOf(SpendingValue::amount), activity.size)

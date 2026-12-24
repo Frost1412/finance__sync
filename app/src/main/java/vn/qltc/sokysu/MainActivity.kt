@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.ConnectionStore
 import vn.qltc.sokysu.data.Entry
+import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.LedgerDatabase
 import vn.qltc.sokysu.data.Overview
@@ -39,6 +40,7 @@ import vn.qltc.sokysu.data.SYNCED
 import vn.qltc.sokysu.data.SyncLog
 import vn.qltc.sokysu.data.Topup
 import vn.qltc.sokysu.data.WalletCard
+import vn.qltc.sokysu.data.exchange
 import vn.qltc.sokysu.data.overviewOf
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.GuideStore
@@ -71,6 +73,7 @@ data class Snapshot(
     val logs: List<SyncLog> = emptyList(),
     val goals: List<Goal> = emptyList(),
     val checks: List<String> = emptyList(),
+    val exchange: Exchange = Exchange(),
     val loaded: Boolean = false,
 ) {
     val activeEntries = entries.filter(Entry::active)
@@ -98,6 +101,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
             Snapshot(demo, entries, cards, topups, logs, loaded = true)
         }.combine(dao.goals()) { state, goals -> state.copy(goals = goals) }
             .combine(dao.dayChecks()) { state, checks -> state.copy(checks = checks) }
+            .combine(dao.exchange()) { state, exchange -> state.copy(exchange = exchange) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, Snapshot())
     private val prefs = application.getSharedPreferences(AppLang.PREFS, Context.MODE_PRIVATE)
     private val _language = MutableStateFlow(AppLang.saved(application))
@@ -111,7 +115,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     private val _today = MutableStateFlow(LocalDate.now())
     val today = _today.asStateFlow()
     val overview: StateFlow<Overview?> = combine(snapshot.filter { it.loaded }, _today, _language, ::Triple).mapLatest { (state, day, lang) ->
-        overviewOf(state.entries, state.cards, state.goals, state.checks, day, stringsFor(lang))
+        overviewOf(state.entries, state.cards, state.goals, state.checks, day, stringsFor(lang), state.exchange)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val _sync = MutableStateFlow(SyncState())
     val sync = _sync.asStateFlow()
