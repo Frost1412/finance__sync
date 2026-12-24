@@ -85,10 +85,10 @@ Thử bằng một phím tắt chạy tay để kiểm tra token và quyền Web
    | --- | --- |
    | `token` | Nhập token thật dưới dạng **Text** |
    | `tx_type` | Nhập `EXPENSE` dưới dạng **Text** |
-   | `amount` | Dùng **Shortcut Input → Amount**. API nhận số hoặc chuỗi tiền hợp lệ như `€12,50` |
+   | `amount` | Dùng **Shortcut Input → Amount** (hoặc **Type: Currency Amount → Currency Amount** trên các bản iOS mới). API nhận số hoặc chuỗi tiền hợp lệ như `€12,50` |
    | `merchant` | Dùng **Shortcut Input → Merchant**. Có thể chọn **Name** nếu iOS chỉ hiện tên giao dịch. Khi bỏ trống, tên hiển thị là **Apple Pay** |
-   | `card_raw` | Dùng **Shortcut Input → Card or Pass**. Nếu thuộc tính này không có hoặc không trả về tên đọc được, nhập tên thẻ trực tiếp và dùng một automation riêng cho thẻ đó |
-   | `currency` | Dùng mã tiền tệ giao dịch, chẳng hạn `EUR`, `VND` hoặc `USD`. Nếu automation chỉ phục vụ thẻ và giao dịch cùng một loại tiền, có thể nhập mã cố định. Với ngoại tệ, dùng mã thực của giao dịch nếu biết |
+   | `card_raw` | Dùng **Shortcut Input → Card or Pass** (hoặc **Type: Payment Method → Name** nếu không thấy *Card or Pass*). Nếu vẫn không trả tên đọc được, nhập tên thẻ trực tiếp và dùng một automation riêng cho thẻ đó |
+   | `currency` | Trên các bản iOS mới, dùng **Shortcut Input → Type: Currency Amount → Currency Code** để tự gửi đúng `EUR`, `VND`, `USD`… ngay cả khi chọn *Any Card*. Nếu automation chỉ dùng một loại tiền, có thể nhập mã cố định; hoặc bỏ trống để Apps Script tự đoán từ ký hiệu tiền tệ trong `amount` |
 
    Nếu chọn **Amount**, **Merchant** hoặc **Card or Pass** mà bong bóng vẫn ghi **Shortcut Input**, hãy chạm lại và xác nhận đúng thuộc tính đang được đánh dấu. Nếu kiểu **Number** của trường `amount` không cho chèn giá trị Wallet trên máy của bạn, chọn **Text** và vẫn chèn thuộc tính **Amount**. [Ví dụ cộng đồng về ba trường Wallet](https://cuentamo.com/en/manual/apple-pay/)
 
