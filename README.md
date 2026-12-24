@@ -2,6 +2,29 @@
 
 Ứng dụng Android quản lý chi tiêu cá nhân bằng Kotlin, Jetpack Compose, Material 3 và Room. Giao dịch, thẻ, lịch sử nạp tiền và nhật ký đồng bộ được lưu trên thiết bị. Có thể bắt đầu nhập giao dịch khi chưa cấu hình Google Sheets.
 
+## Tải và cài trên Android
+
+**[Tải APK Sổ Ký Sự 1.0](https://github.com/Frost1412/finance__sync/releases/download/v1.0/so-ky-su-1.0.apk)** · Bản debug dành cho Android 8.0 trở lên. [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/tag/v1.0)
+
+### Cài trực tiếp trên điện thoại
+
+1. Mở link tải trên điện thoại. Khi tải xong, mở `so-ky-su-1.0.apk` từ thông báo tải xuống hoặc thư mục **Tải xuống** trong ứng dụng **Tệp**. Nếu đã tải từ máy tính, bạn có thể chép APK sang thư mục này rồi mở.
+2. Nếu Android hiện yêu cầu cấp quyền, vào **Cài đặt**, bật **Cho phép từ nguồn này** cho ứng dụng đang mở APK, rồi quay lại màn hình cài đặt. Tên menu có thể khác theo hãng điện thoại. [Hướng dẫn cài APK của Google](https://support.google.com/pixelphone/answer/7391672)
+3. Chọn **Cài đặt**, rồi mở **Sổ Ký Sự**. Chọn **Xem sổ mẫu** để thử app. Bạn có thể tắt lại quyền **Cho phép từ nguồn này** sau khi cài.
+
+### Cài qua USB bằng ADB trên Windows
+
+1. Cài Android SDK Platform-Tools. Trên điện thoại, bật **Gỡ lỗi USB** trong **Tùy chọn nhà phát triển**. [Hướng dẫn ADB của Android](https://developer.android.com/tools/adb)
+2. Kết nối bằng cáp USB có truyền dữ liệu. Mở khóa điện thoại và chấp nhận yêu cầu cho phép gỡ lỗi USB.
+3. Mở PowerShell trong thư mục chứa APK. Nếu `adb` có trong `PATH`, chạy các lệnh sau. Khi `adb devices` hiện trạng thái `device`, lệnh cài sẽ trả về `Success` nếu hoàn tất.
+
+```powershell
+adb devices
+adb install -r ".\so-ky-su-1.0.apk"
+```
+
+Nếu bạn tự build app, thay đường dẫn APK trong lệnh cài bằng `app/build/outputs/apk/debug/app-debug.apk` khi chạy từ thư mục gốc dự án.
+
 ## Chạy trên máy phát triển
 
 Cần JDK 21, Android SDK 35 và Android Build Tools 35.0.0. Mở thư mục gốc bằng Android Studio hoặc chạy lệnh sau trong PowerShell. Nếu SDK nằm ở vị trí khác, đặt `ANDROID_HOME` trỏ đến SDK tương ứng.
