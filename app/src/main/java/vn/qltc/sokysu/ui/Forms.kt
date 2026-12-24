@@ -5,6 +5,7 @@ import android.app.TimePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,14 +20,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,9 +41,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -113,26 +120,44 @@ private fun formWork(): FormWork {
 @Composable
 private fun Form(title: String, work: FormWork, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val maxHeight = (LocalConfiguration.current.screenHeightDp * .89f).dp
+    val shape = Cut(20f)
     Dialog(
         onDismissRequest = { if (!work.busy) close() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 15.dp).imePadding(), contentAlignment = Alignment.Center) {
             Column(
-                Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = maxHeight)
-                    .background(Panel, Cut(20f)).border(1.dp, Antique.copy(alpha = .65f), Cut(20f)),
+                Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .background(Brush.verticalGradient(listOf(PanelRaised, Panel, InkDeep)), shape)
+                    .border(1.2.dp, Antique.copy(alpha = 0.72f), shape)
+                    .hudFiligree(accent = AntiqueBright, bracketLength = 14.dp, inset = 5.dp, cornerCut = 20.dp),
             ) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 7.dp, top = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Headline(title, Modifier.weight(1f), 25)
-                    Link("Đóng", { if (!work.busy) close() })
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Canvas(Modifier.size(12.dp)) {
+                        drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright)
+                    }
+                    Headline(title, Modifier.weight(1f), 24)
+                    Link("Đóng", { if (!work.busy) close() }, color = Antique)
                 }
-                Rule()
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+                Rule(Antique.copy(alpha = 0.45f))
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
+                )
                 if (work.busy || work.error.isNotBlank()) {
-                    Text(if (work.busy) "Đang lưu…" else work.error,
-                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = if (work.busy) Jade else Rose)
+                    Text(
+                        if (work.busy) "Đang lưu…" else work.error,
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        color = if (work.busy) JadeBright else Rose,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
@@ -140,11 +165,25 @@ private fun Form(title: String, work: FormWork, close: () -> Unit, content: @Com
 }
 
 @Composable
-private fun Field(label: String, value: String, update: (String) -> Unit, modifier: Modifier = Modifier,
-    keyboard: KeyboardType = KeyboardType.Text, multiline: Boolean = false, hidden: Boolean = false) {
+private fun Field(
+    label: String, value: String, update: (String) -> Unit, modifier: Modifier = Modifier,
+    keyboard: KeyboardType = KeyboardType.Text, multiline: Boolean = false, hidden: Boolean = false,
+) {
     OutlinedTextField(
         value, update, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = !multiline,
         minLines = if (multiline) 2 else 1, maxLines = if (multiline) 4 else 1,
+        shape = Cut(8f),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Antique,
+            unfocusedBorderColor = OutlineInk,
+            focusedLabelColor = AntiqueBright,
+            unfocusedLabelColor = Muted,
+            cursorColor = JadeBright,
+            focusedContainerColor = InkDeep.copy(alpha = 0.65f),
+            unfocusedContainerColor = InkDeep.copy(alpha = 0.42f),
+            focusedTextColor = Paper,
+            unfocusedTextColor = Paper,
+        ),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
     )
@@ -153,15 +192,29 @@ private fun Field(label: String, value: String, update: (String) -> Unit, modifi
 @Composable
 private fun Choice(label: String, value: String, options: List<Pair<String, String>>, select: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val shape = Cut(8f)
     Box {
-        Column(Modifier.fillMaxWidth().border(1.dp, OutlineInk, Cut(7f))
-            .clickable(role = Role.Button) { expanded = true }.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Caption(label, Antique)
-            Text((options.firstOrNull { it.first == value }?.second ?: value) + "  ▾", color = Paper)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(InkDeep.copy(alpha = 0.48f), shape)
+                .border(1.dp, OutlineInk, shape)
+                .clickable(role = Role.Button) { expanded = true }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Caption(label, Antique)
+                Text(options.firstOrNull { it.first == value }?.second ?: value, color = Paper, fontWeight = FontWeight.Medium)
+            }
+            Sigil("chevron", Antique, Modifier.size(13.dp))
         }
-        DropdownMenu(expanded, { expanded = false }) {
+        DropdownMenu(expanded, { expanded = false }, modifier = Modifier.background(PanelRaised)) {
             options.forEach { (key, text) ->
-                DropdownMenuItem(text = { Text(text) }, onClick = { expanded = false; select(key) })
+                DropdownMenuItem(
+                    text = { Text(text, color = if (key == value) JadeBright else Paper) },
+                    onClick = { expanded = false; select(key) },
+                )
             }
         }
     }
@@ -192,10 +245,15 @@ private fun TransactionDateTime(date: String, time: String, setDate: (String) ->
 
 @Composable
 private fun ChoiceButton(label: String, value: String, click: () -> Unit) {
-    Column(Modifier.fillMaxWidth().border(1.dp, OutlineInk, Cut(7f)).clickable(role = Role.Button, onClick = click)
-        .padding(10.dp)) {
+    val shape = Cut(8f)
+    Column(
+        Modifier.fillMaxWidth().background(InkDeep.copy(alpha = 0.48f), shape)
+            .border(1.dp, OutlineInk, shape).clickable(role = Role.Button, onClick = click)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Caption(label, Antique)
-        Text(value, color = Paper)
+        Text(value, color = Paper, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -373,9 +431,12 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
                     Modifier.fillMaxWidth().clickable(role = Role.Checkbox, onClick = ::toggle).heightIn(min = 45.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(included, onCheckedChange = { toggle() })
+                    Checkbox(
+                        included, onCheckedChange = { toggle() },
+                        colors = CheckboxDefaults.colors(checkedColor = Jade, checkmarkColor = InkDeep, uncheckedColor = OutlineInk),
+                    )
                     Quiet(entry.merchant, Modifier.weight(1f))
-                    Text(moneyText(entry.amount, currency), color = Paper)
+                    Text(moneyText(entry.amount, currency), color = Paper, fontWeight = FontWeight.SemiBold)
                 }
             }
             Rule()

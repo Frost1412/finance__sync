@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -61,12 +60,15 @@ import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.spendingValues
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val chartPalette = listOf(Jade, Rose, Antique, Color(0xFFB3AEEA), Color(0xFF96BCD7), Color(0xFFE0A6BE), Muted)
 private val chartDate = DateTimeFormatter.ofPattern("dd/MM")
-private val ChartInk = Color(0xFF192628)
-private val ChartLight = Color(0xFF273C3B)
+private val ChartLight = Color(0xFF233837)
+private val ChartInk = Color(0xFF142123)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -87,7 +89,7 @@ internal fun DashboardAnalytics(
     val currency = selectedCurrency.takeIf { it in currencies } ?: currencies.first()
     val data = remember(values, cards, periods, currency) { dashboardCharts(values, cards, periods, currency) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Timeline(data.timeline, data.net, currency, range, { range = it }, openDay, openMonth) {
             if (currencies.size > 1) {
                 FlowRow(
@@ -108,10 +110,15 @@ internal fun DashboardAnalytics(
 
 @Composable
 internal fun DashboardMetricSwitch(own: Boolean, setOwn: (Boolean) -> Unit) {
+    val shape = Cut(10f)
     Row(
-        Modifier.fillMaxWidth().selectableGroup().background(Ink.copy(alpha = .7f), Cut(8f))
-            .border(1.dp, OutlineInk, Cut(8f)).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .background(InkDeep.copy(alpha = 0.88f), shape)
+            .border(1.dp, OutlineInk, shape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         listOf(false to "Tổng hóa đơn", true to "Phần mình chi").forEach { (key, caption) ->
             ChartChoice(caption, key == own, Modifier.weight(1f)) { setOwn(key) }
@@ -121,12 +128,33 @@ internal fun DashboardMetricSwitch(own: Boolean, setOwn: (Boolean) -> Unit) {
 
 @Composable
 private fun ChartChoice(label: String, selected: Boolean, modifier: Modifier = Modifier, select: () -> Unit) {
-    Box(
-        modifier.heightIn(min = 45.dp).clip(Cut(6f)).background(if (selected) Jade.copy(alpha = .16f) else Color.Transparent)
-            .selectable(selected, role = Role.Tab, onClick = select).padding(horizontal = 6.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
+    val shape = Cut(7f)
+    Row(
+        modifier
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(
+                if (selected) Brush.horizontalGradient(listOf(Jade.copy(alpha = 0.24f), PanelRaised))
+                else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+            )
+            .then(if (selected) Modifier.border(0.9.dp, Jade.copy(alpha = 0.65f), shape) else Modifier)
+            .selectable(selected, role = Role.Tab, onClick = select)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = if (selected) Jade else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        if (selected) {
+            Canvas(Modifier.size(7.dp)) {
+                drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright)
+            }
+        }
+        Text(
+            label,
+            color = if (selected) Paper else Muted,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            letterSpacing = 0.2.sp,
+        )
     }
 }
 
@@ -137,40 +165,53 @@ private fun Timeline(
     currencyPicker: @Composable () -> Unit,
 ) {
     var picked by rememberSaveable(range) { mutableStateOf<String?>(null) }
-    val point = points.firstOrNull { it.period.start.toString() == picked } ?:
-        points.lastOrNull { it.count > 0 } ?: points.last()
-    val shape = Cut(16f)
+    val point = points.firstOrNull { it.period.start.toString() == picked }
+        ?: points.lastOrNull { it.count > 0 } ?: points.last()
+    val shape = Cut(17f)
     Column(
-        Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(ChartLight, ChartInk, Ink)), shape)
-            .border(1.dp, Jade.copy(alpha = .44f), shape).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.linearGradient(listOf(ChartLight, ChartInk, InkDeep)), shape)
+            .border(1.1.dp, Jade.copy(alpha = 0.56f), shape)
+            .hudFiligree(accent = Antique, bracketLength = 13.dp, inset = 5.dp, cornerCut = 17.dp)
+            .padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Headline("Nhịp chi tiêu", Modifier.weight(1f), size = 21)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Canvas(Modifier.size(11.dp)) {
+                drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, JadeBright)
+            }
+            Headline("Nhịp chi tiêu", Modifier.weight(1f), size = 22)
             PeriodMenu(range, selectRange)
         }
         currencyPicker()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Sigil("trend", Jade, Modifier.size(17.dp))
+        Row(
+            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Sigil("trend", JadeBright, Modifier.size(17.dp))
             Caption("CHI RÒNG", Jade, Modifier.weight(1f))
             Headline(moneyText(total, currency), size = 26)
         }
         if (points.any { it.count > 0 }) {
             TimelineBars(points, point, currency) { picked = it.period.start.toString() }
+            val stripShape = Cut(9f)
             Row(
-                Modifier.fillMaxWidth().background(Ink.copy(alpha = .6f), Cut(9f))
-                    .padding(start = 11.dp, end = 3.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .background(InkDeep.copy(alpha = 0.78f), stripShape)
+                    .border(0.9.dp, Jade.copy(alpha = 0.35f), stripShape)
+                    .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                     Caption(periodLabel(point.period) + " · ${point.count} giao dịch", Muted)
                     Text(moneyText(point.amount, currency), color = Paper, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 if (point.period.start == point.period.end) {
-                    Link("Mở ngày ›", { openDay(point.period.start.toString()) })
+                    Link("Mở ngày ›", { openDay(point.period.start.toString()) }, color = JadeBright)
                 } else {
-                    Link("Xem tháng ›", openMonth)
+                    Link("Xem tháng ›", openMonth, color = JadeBright)
                 }
             }
         } else {
@@ -182,20 +223,26 @@ private fun Timeline(
 @Composable
 private fun PeriodMenu(range: DashboardRange, select: (DashboardRange) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val shape = Cut(8f)
     Box {
         Row(
-            Modifier.heightIn(min = 45.dp).clip(Cut(7f)).background(Ink.copy(alpha = .7f))
-                .border(1.dp, Jade.copy(alpha = .36f), Cut(7f))
-                .clickable(role = Role.Button) { expanded = true }.padding(horizontal = 10.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier
+                .heightIn(min = 44.dp)
+                .clip(shape)
+                .background(InkDeep.copy(alpha = 0.75f))
+                .border(1.dp, Antique.copy(alpha = 0.48f), shape)
+                .clickable(role = Role.Button) { expanded = true }
+                .padding(horizontal = 11.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(range.label, color = Jade, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Sigil("chevron", Jade, Modifier.size(11.dp))
+            Text(range.label, color = AntiqueBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Sigil("chevron", Antique, Modifier.size(11.dp))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.background(PanelRaised)) {
             DashboardRange.entries.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(option.label, color = if (option == range) Jade else Paper) },
+                    text = { Text(option.label, color = if (option == range) JadeBright else Paper) },
                     onClick = { select(option); expanded = false },
                 )
             }
@@ -215,52 +262,82 @@ private fun TimelineBars(
         tween(320), label = "Mốc 0",
     )
     Box {
-        Canvas(Modifier.fillMaxWidth().height(98.dp)) {
-            val baseline = 6.dp.toPx() + (size.height - 12.dp.toPx()) * zero
-            listOf(.28f, .52f, .76f).forEach {
+        Canvas(Modifier.fillMaxWidth().height(108.dp)) {
+            val topPad = 10.dp.toPx()
+            val usable = size.height - 16.dp.toPx()
+            val baseline = topPad + usable * zero
+            listOf(0.24f, 0.50f, 0.76f).forEach {
                 val y = size.height * it
-                drawLine(OutlineInk, Offset(0f, y), Offset(size.width, y),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
+                drawLine(
+                    OutlineInk.copy(alpha = 0.85f), Offset(0f, y), Offset(size.width, y),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())),
+                )
             }
-            drawLine(Jade.copy(alpha = .42f), Offset(0f, baseline), Offset(size.width, baseline))
+            drawLine(Jade.copy(alpha = 0.55f), Offset(0f, baseline), Offset(size.width, baseline), 1.2.dp.toPx())
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             points.forEach { point ->
                 val active = point == selected
-                val fraction by animateFloatAsState((point.amount / scale).toFloat(), tween(340), label = "Chi ròng")
+                val fraction by animateFloatAsState((point.amount / scale).toFloat(), tween(360), label = "Chi ròng")
                 val color = if (point.amount < 0) Rose else Jade
+                val colShape = Cut(7f)
                 Column(
-                    Modifier.weight(1f).clip(Cut(7f)).background(if (active) color.copy(alpha = .12f) else Color.Transparent)
+                    Modifier
+                        .weight(1f)
+                        .clip(colShape)
+                        .background(
+                            if (active) Brush.verticalGradient(listOf(color.copy(alpha = 0.16f), color.copy(alpha = 0.05f)))
+                            else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                        )
+                        .then(if (active) Modifier.border(0.8.dp, color.copy(alpha = 0.45f), colShape) else Modifier)
                         .semantics { contentDescription = periodLabel(point.period) + ", " + moneyText(point.amount, currency) }
                         .selectable(active, role = Role.Tab) { onPick(point) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Canvas(Modifier.fillMaxWidth().height(98.dp)) {
-                        val height = size.height - 12.dp.toPx()
-                        val y = 6.dp.toPx() + height * zero
-                        val tip = (y - height * fraction).coerceIn(6.dp.toPx(), size.height - 6.dp.toPx())
-                        val width = (size.width * .48f).coerceAtMost(24.dp.toPx())
+                    Canvas(Modifier.fillMaxWidth().height(108.dp)) {
+                        val topPad = 10.dp.toPx()
+                        val usable = size.height - 16.dp.toPx()
+                        val y = topPad + usable * zero
+                        val tip = (y - usable * fraction).coerceIn(topPad, size.height - 6.dp.toPx())
+                        val width = (size.width * 0.50f).coerceAtMost(24.dp.toPx())
                         val left = (size.width - width) / 2
-                        val alpha = if (active) 1f else .62f
+                        val alpha = if (active) 1f else 0.58f
                         if (tip != y) {
+                            val topY = minOf(y, tip)
+                            val botY = maxOf(y, tip)
+                            val barH = abs(y - tip)
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
-                                    listOf(color.copy(alpha = alpha), color.copy(alpha = alpha * .38f)),
-                                    startY = minOf(y, tip), endY = maxOf(y, tip),
+                                    listOf(
+                                        if (active) AntiqueBright else color.copy(alpha = alpha),
+                                        color.copy(alpha = alpha * 0.9f),
+                                        color.copy(alpha = alpha * 0.28f),
+                                    ),
+                                    startY = topY, endY = botY,
                                 ),
-                                topLeft = Offset(left, minOf(y, tip)), size = Size(width, kotlin.math.abs(y - tip)),
-                                cornerRadius = CornerRadius(3.dp.toPx()),
+                                topLeft = Offset(left, topY), size = Size(width, barH),
+                                cornerRadius = CornerRadius(2.5.dp.toPx()),
+                            )
+                            // Energy bar crisp glowing top edge
+                            drawLine(
+                                if (active) AntiqueBright else color.copy(alpha = 0.85f),
+                                Offset(left, tip), Offset(left + width, tip),
+                                strokeWidth = if (active) 2.dp.toPx() else 1.2.dp.toPx(),
                             )
                         } else {
-                            drawCircle(color.copy(alpha = alpha), 1.6.dp.toPx(), Offset(size.width / 2, y))
+                            drawDiamond(Offset(size.width / 2, y), 2.dp.toPx(), color.copy(alpha = alpha))
                         }
-                        if (active) drawCircle(Paper, 2.4.dp.toPx(), Offset(size.width / 2, tip))
+                        if (active) {
+                            // Floating diamond peak crest
+                            drawDiamond(Offset(size.width / 2, (tip - 5.dp.toPx()).coerceAtLeast(4.dp.toPx())), 3.6.dp.toPx(), AntiqueBright)
+                        }
                     }
                     Text(
                         if (point.period.start == point.period.end) point.period.start.dayOfMonth.toString()
                         else "${point.period.start.dayOfMonth}–${point.period.end.dayOfMonth}",
                         Modifier.padding(vertical = 4.dp),
-                        color = if (active) Paper else Muted, fontSize = 11.sp,
+                        color = if (active) AntiqueBright else Muted,
+                        fontSize = 11.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     )
                 }
@@ -280,31 +357,52 @@ private fun CategoryCard(slices: List<CategorySpending>, total: Long, currency: 
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val slice = slices.firstOrNull { it.label == picked } ?: slices.first()
     val highlighted = slices.indexOf(slice)
-    LedgerPanel {
-        Headline("Chi theo danh mục", size = 22)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(112.dp), contentAlignment = Alignment.Center) {
+    LedgerPanel(accent = chartPalette[highlighted % chartPalette.size]) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Canvas(Modifier.size(10.dp)) {
+                drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright)
+            }
+            Headline("Chi theo danh mục", size = 22)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(124.dp), contentAlignment = Alignment.Center) {
+                BrassCompassTicks(Antique, radiusFactor = 0.49f, tickCount = 24, modifier = Modifier.fillMaxSize())
                 val emphasis = slices.mapIndexed { index, _ ->
                     animateFloatAsState(if (index == highlighted) 1f else 0f, tween(250), label = "Danh mục được chọn").value
                 }
-                Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-                    val strokeWidth = 9.dp.toPx()
+                Canvas(Modifier.fillMaxSize().padding(11.dp)) {
+                    val strokeWidth = 9.5.dp.toPx()
                     val bounds = Offset(strokeWidth, strokeWidth)
                     val arcSize = Size(size.width - 2 * strokeWidth, size.height - 2 * strokeWidth)
+                    // Recessed track ring
+                    drawArc(InkDeep, 0f, 360f, false, bounds, arcSize, style = Stroke(strokeWidth + 2.dp.toPx()))
                     var start = -90f
                     slices.forEachIndexed { index, group ->
                         val sweep = (group.amount.toDouble() * 360 / total).toFloat()
-                        val gap = if (slices.size == 1) 0f else minOf(3.5f, sweep / 3)
+                        val gap = if (slices.size == 1) 0f else minOf(4f, sweep / 3)
                         val color = chartPalette[index % chartPalette.size]
+                        val act = emphasis[index]
                         drawArc(
-                            color.copy(alpha = .62f + .38f * emphasis[index]),
+                            color.copy(alpha = 0.56f + 0.44f * act),
                             start, sweep - gap, false, bounds, arcSize,
-                            style = Stroke(strokeWidth * (1f + .35f * emphasis[index]), cap = StrokeCap.Butt),
+                            style = Stroke(strokeWidth * (1f + 0.34f * act), cap = StrokeCap.Butt),
                         )
+                        if (index == highlighted && sweep > 4f) {
+                            val midRad = Math.toRadians((start + (sweep - gap) / 2f).toDouble())
+                            val r = arcSize.width / 2f
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            drawDiamond(
+                                Offset(cx + cos(midRad).toFloat() * r, cy + sin(midRad).toFloat() * r),
+                                3.dp.toPx(), Paper,
+                            )
+                        }
                         start += sweep
                     }
                 }
-                Headline(percentage(slice.amount, total), size = 22, color = chartPalette[highlighted % chartPalette.size])
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Headline(percentage(slice.amount, total), size = 21, color = chartPalette[highlighted % chartPalette.size])
+                }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Caption(slice.label, chartPalette[highlighted % chartPalette.size])
@@ -314,21 +412,27 @@ private fun CategoryCard(slices: List<CategorySpending>, total: Long, currency: 
         }
         FlowRow(
             Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             slices.forEachIndexed { index, group ->
                 val color = chartPalette[index % chartPalette.size]
                 val active = index == highlighted
+                val chipShape = Cut(7f)
                 Row(
-                    Modifier.heightIn(min = 44.dp).clip(Cut(6f))
-                        .background(color.copy(alpha = if (active) .18f else .07f))
+                    Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(chipShape)
+                        .background(color.copy(alpha = if (active) 0.22f else 0.08f))
+                        .border(0.9.dp, color.copy(alpha = if (active) 0.72f else 0.26f), chipShape)
                         .selectable(active, role = Role.Tab) { picked = group.label }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(7.dp).background(color, CircleShape))
-                    Text(group.label, color = if (active) Paper else Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Canvas(Modifier.size(7.dp)) {
+                        drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.48f, if (active) AntiqueBright else color)
+                    }
+                    Text(group.label, color = if (active) Paper else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -338,39 +442,46 @@ private fun CategoryCard(slices: List<CategorySpending>, total: Long, currency: 
 @Composable
 private fun PaymentCard(payments: List<PaymentSpending>, total: Long, currency: String, openCard: (String) -> Unit) {
     var showAll by rememberSaveable { mutableStateOf(false) }
-    LedgerPanel {
-        Headline("Chi qua thẻ & tiền mặt", size = 22)
-        Quiet("Các khoản chi trước hoàn tiền")
-        Canvas(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape)) {
-            var x = 0f
-            payments.forEach { payment ->
-                val width = size.width * (payment.amount.toDouble() / total).toFloat()
-                drawRect(paymentColor(payment), Offset(x, 0f), Size(width, size.height))
-                x += width
+    LedgerPanel(accent = Antique) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Canvas(Modifier.size(10.dp)) {
+                drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright)
             }
+            Headline("Chi qua thẻ & tiền mặt", size = 22)
         }
+        Quiet("Các khoản chi trước hoàn tiền")
+        SegmentedShareBar(
+            shares = payments.map { (it.amount.toDouble() / total).toFloat() to paymentColor(it) },
+        )
         val visible = if (showAll) payments else payments.take(4)
         visible.forEach { payment ->
             val color = paymentColor(payment)
             val card = payment.card
-            val click = if (card == null) Modifier else Modifier.clickable(role = Role.Button) { openCard(card.id) }
+            val rowShape = Cut(8f)
+            val click = if (card == null) Modifier else Modifier.tactileClickable(role = Role.Button, pressedScale = 0.975f) { openCard(card.id) }
             Row(
-                Modifier.fillMaxWidth().then(click).heightIn(min = 46.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .then(click)
+                    .clip(rowShape)
+                    .background(InkDeep.copy(alpha = 0.45f))
+                    .border(0.7.dp, OutlineInk.copy(alpha = 0.7f), rowShape)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                Box(Modifier.size(31.dp).background(color.copy(alpha = .12f), Cut(6f)), contentAlignment = Alignment.Center) {
-                    Sigil(if (payment.key == "cash") "diamond" else "cards", color, Modifier.size(16.dp))
-                }
+                DiamondIconCrest(if (payment.key == "cash") "diamond" else "cards", color, Modifier.size(34.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(payment.label, color = Paper, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(percentage(payment.amount, total), color = color, fontSize = 12.sp)
+                    Text(payment.label, color = Paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(percentage(payment.amount, total), color = color, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
-                Text(moneyText(payment.amount, currency), color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(moneyText(payment.amount, currency), color = Paper, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                 if (card != null) Sigil("arrow", color, Modifier.size(14.dp))
             }
         }
         if (payments.size > 4) {
-            Link(if (showAll) "Thu gọn" else "Xem thêm ${payments.size - 4} phương thức", { showAll = !showAll })
+            Link(if (showAll) "Thu gọn" else "Xem thêm ${payments.size - 4} phương thức", { showAll = !showAll }, color = AntiqueBright)
         }
     }
 }
