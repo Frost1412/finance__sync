@@ -1,8 +1,10 @@
 # Sổ Ký Sự
 
+**© 2026 Frost1412 · Bảo lưu mọi quyền.** [Thông báo bản quyền](LICENSE)
+
 Sổ chi tiêu cá nhân trên Android, viết bằng Kotlin, Jetpack Compose, Material 3 và Room. Bạn có thể nhập giao dịch ngoại tuyến, quản lý nhiều thẻ, chia hóa đơn và xem chi tiêu theo ngày hoặc tháng. Nếu thanh toán bằng Apple Pay trên iPhone, bạn có thể dùng Phím tắt để gửi giao dịch vào sổ.
 
-**[Tải APK chính thức](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Ảnh màn Tổng quan với dữ liệu mẫu](docs/tong-quan.webp)
+**[Tải APK chính thức](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Ảnh màn Tổng quan với dữ liệu mẫu](docs/tong-quan.webp) · [Ảnh biểu đồ chi tiết](docs/bieu-do.webp)
 
 ## Cài ứng dụng Android
 
@@ -32,6 +34,8 @@ adb install -r ".\so-ky-su.apk"
 **iPhone và Apple Wallet → Phím tắt → Google Apps Script → Google Sheets → Sổ Ký Sự trên Android**
 
 Cần một thẻ thanh toán đã thêm vào Apple Wallet trên iPhone, một Google Sheet bạn có quyền chỉnh sửa và ứng dụng Android. Phím tắt này xử lý các lần chạm thanh toán mới được Wallet phát hiện trên thẻ đã chọn. Giao dịch nhập tay vẫn lưu trên Android khi ngoại tuyến. [Tài liệu trigger Transaction của Apple](https://support.apple.com/en-mide/guide/shortcuts/apd65c67538a/ios)
+
+Kho mã cũng có [mẫu nguồn phím tắt](ios/So-Ky-Su-Apple-Pay.cherri) để tự biên dịch và ký. Mẫu hỏi URL và token khi nhập trên thiết bị. [Tài liệu ký phím tắt của Apple](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac)
 
 ### 1. Tạo Google Sheet và địa chỉ nhận giao dịch
 
@@ -113,10 +117,16 @@ Thử bằng một phím tắt chạy tay để kiểm tra token và quyền Web
 
 ## Những gì app đang hỗ trợ
 
-- **Tổng quan** cho xem chi ròng theo ngày, tháng và danh mục, đồng thời chuyển giữa tổng hóa đơn và phần mình thực chi.
+- **Tổng quan** hiển thị chi ròng hôm nay và trong tháng. Biểu đồ **Nhịp chi tiêu** cho chọn từng ngày hoặc từng khoảng 7 ngày trong tháng để xem số tiền và mở nhật ký. Biểu đồ danh mục và phương thức thanh toán cho thấy tỷ trọng các khoản chi trước hoàn tiền. Bộ lọc hỗ trợ 7 ngày hoặc tháng hiện tại, từng loại tiền và chế độ tổng hóa đơn hoặc phần mình chi.
 - **Nhật ký** hỗ trợ nhập tay, sửa, hoàn tiền, hủy và xóa giao dịch. Bạn có thể chia đều hoặc nhập phần tùy chỉnh cho một hóa đơn hay nhiều hóa đơn cùng ngày và cùng tiền tệ.
 - **Ví & thẻ** quản lý thẻ trả trước và trả sau. Với thẻ trả trước, bạn có thể nạp tiền và đối soát số dư. Với thẻ trả sau, app hiển thị chi ròng tháng hiện tại.
 - **Đồng bộ** tự gửi các thay đổi đang chờ và tải dữ liệu mới về Android. Số tiền được tổng hợp riêng theo từng tiền tệ.
+
+## Cấu hình riêng và bản quyền
+
+Mỗi người dùng cấu hình URL Apps Script và token trong ứng dụng, cùng quyền truy cập của Google Sheet mình sở hữu. Token, khóa ký Android, cấu hình cá nhân và dữ liệu giao dịch được lưu ngoài kho mã công khai.
+
+Các thành phần bên thứ ba tiếp tục tuân theo giấy phép riêng. Kho công khai cho phép xem và fork theo điều khoản GitHub. Việc tái sử dụng phần sở hữu của dự án tuân theo thông báo bản quyền. [Thông báo bản quyền](LICENSE) · [Tài liệu GitHub về giấy phép kho mã](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
 
 ## Build và ký APK
 

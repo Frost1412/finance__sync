@@ -12,28 +12,21 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -67,37 +60,47 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val chartColors = listOf(Jade, Rose, Antique, Color(0xFFA8A8DD), Color(0xFF8DAABD), Color(0xFFDD9CB6), Muted)
-
+@OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.dashboard(
     state: Snapshot, today: LocalDate, own: Boolean, setOwn: (Boolean) -> Unit,
-    openToday: () -> Unit, openMonth: () -> Unit, openCard: (String) -> Unit,
+    openDay: (String) -> Unit, openMonth: () -> Unit, openCard: (String) -> Unit,
     openEntry: (String) -> Unit, add: () -> Unit, demo: () -> Unit,
     allCards: () -> Unit, journal: () -> Unit,
 ) {
     val active = state.activeEntries
-    val monthly = active.filter { it.date.startsWith(YearMonth.from(today).toString()) }
-    val daily = active.filter { it.date == today.toString() }
+    val hasSpending = active.any { it.effectiveKind == Kind.EXPENSE || it.effectiveKind == Kind.REFUND }
     item("cover") { Cover(today) }
     item("totals") {
+        val monthly = remember(active, today, own) {
+            val prefix = YearMonth.from(today).toString()
+            spending(active.filter { it.date.startsWith(prefix) }, own, active)
+        }
+        val daily = remember(active, today, own) {
+            spending(active.filter { it.date == today.toString() }, own, active)
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TotalTile("HÔM NAY", spending(daily, own, active), Modifier.weight(1f), openToday)
-                TotalTile("THÁNG NÀY", spending(monthly, own, active), Modifier.weight(1f), openMonth)
+                TotalTile("HÔM NAY", "dashboard", daily, Jade, Modifier.weight(1f)) { openDay(today.toString()) }
+                TotalTile("THÁNG NÀY", "journal", monthly, Antique, Modifier.weight(1f), openMonth)
             }
-            MetricSwitch(own, setOwn)
+            DashboardMetricSwitch(own, setOwn)
         }
     }
-    if (state.loaded && state.entries.isEmpty() && state.cards.isEmpty()) {
+    if (state.loaded && !hasSpending) {
         item("empty") {
             LedgerPanel {
-                Headline("Ghi dòng đầu tiên", size = 22)
-                Quiet("Thêm một giao dịch để bắt đầu theo dõi chi tiêu.")
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Headline("Nhịp chi tiêu", size = 22)
+                Quiet("Thêm khoản chi đầu tiên hoặc mở sổ mẫu để xem biểu đồ.")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Action("Thêm giao dịch", onClick = add)
                     Link("Xem sổ mẫu", demo)
                 }
             }
+        }
+    }
+    if (hasSpending) {
+        item("analytics") {
+            DashboardAnalytics(active, state.cards, today, own, openDay, openMonth, openCard)
         }
     }
     if (state.cards.isNotEmpty()) {
@@ -112,8 +115,6 @@ fun LazyListScope.dashboard(
             }
         }
     }
-    val chartEntries = monthly.filter { it.effectiveKind == Kind.EXPENSE }
-    if (chartEntries.isNotEmpty()) item("chart") { CategoryChart(chartEntries, state.activeEntries, own) }
     item("recent") { Column { Section("Ghi chép gần đây", "Nhật ký", journal) } }
     if (active.isEmpty()) item("no-entries") { Quiet("Giao dịch mới sẽ xuất hiện ở đây.") }
     items(active.take(5), key = { "recent-" + it.id }) { TransactionRow(it, state.cards) { openEntry(it.id) } }
@@ -121,39 +122,45 @@ fun LazyListScope.dashboard(
 
 @Composable
 private fun Cover(today: LocalDate) {
-    val shape = Cut(24f)
+    val shape = Cut(20f)
     Box(
-        Modifier.fillMaxWidth().height(222.dp).clip(shape).background(Panel).border(1.dp, OutlineInk, shape)
+        Modifier.fillMaxWidth().clip(shape).background(Panel).border(1.dp, Antique.copy(alpha = .37f), shape)
     ) {
-        Image(painterResource(R.drawable.astral_ledger), null, Modifier.fillMaxSize(),
+        Image(painterResource(R.drawable.astral_ledger), null, Modifier.matchParentSize(),
             contentScale = ContentScale.Crop, alignment = Alignment.Center)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(
-            Ink.copy(alpha = .94f), Ink.copy(alpha = .72f), Ink.copy(alpha = .2f), Color.Transparent,
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(
+            Ink.copy(alpha = .96f), Ink.copy(alpha = .77f), Ink.copy(alpha = .14f), Color.Transparent,
         ))))
-        Box(Modifier.fillMaxSize().padding(8.dp).border(.6.dp, Antique.copy(alpha = .42f), Cut(19f)))
-        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 22.dp)) {
-            Caption("NHẬT KÝ TÀI CHÍNH", Antique)
-            Headline("Sổ Ký Sự", Modifier.padding(top = 5.dp, bottom = 10.dp), 43)
-            Spacer(Modifier.size(36.dp, 2.dp).background(Rose))
+        Box(Modifier.matchParentSize().padding(7.dp).border(.6.dp, Antique.copy(alpha = .35f), Cut(15f)))
+        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 19.dp, vertical = 16.dp)) {
+            Headline("Sổ Ký Sự", Modifier.padding(bottom = 6.dp), 37)
+            Spacer(Modifier.size(31.dp, 2.dp).background(Rose))
             val date = today.format(DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy", Locale.forLanguageTag("vi-VN")))
-            Text(date.replaceFirstChar(Char::titlecase), Modifier.padding(top = 11.dp),
+            Text(date.replaceFirstChar(Char::titlecase), Modifier.padding(top = 6.dp),
                 color = Paper, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
 
 @Composable
-private fun TotalTile(title: String, amounts: Map<String, Long>, modifier: Modifier, onClick: () -> Unit) {
+private fun TotalTile(
+    title: String, icon: String, amounts: Map<String, Long>, tint: Color,
+    modifier: Modifier, onClick: () -> Unit,
+) {
+    val shape = Cut(11f)
     Column(
-        modifier.clip(Cut(13f)).background(Panel).border(1.dp, OutlineInk, Cut(13f))
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier.clip(shape).background(Brush.linearGradient(listOf(Panel, tint.copy(alpha = .13f), Panel)))
+            .border(1.dp, tint.copy(alpha = .36f), shape)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Caption(title, Antique, Modifier.weight(1f))
-            Sigil("arrow", Jade, Modifier.size(15.dp))
+            Sigil(icon, tint, Modifier.size(15.dp))
+            Caption(title, tint, Modifier.padding(start = 5.dp).weight(1f))
+            Sigil("arrow", tint, Modifier.size(13.dp))
         }
-        Amounts(amounts)
+        val longest = amounts.maxOfOrNull { (currency, amount) -> moneyText(amount, currency).length } ?: 0
+        Amounts(amounts, if (longest > 12) 19 else 23)
     }
 }
 
@@ -162,77 +169,6 @@ private fun Amounts(values: Map<String, Long>, size: Int = 25) {
     if (values.isEmpty()) Headline("0", size = size)
     values.toSortedMap().forEach { (currency, amount) ->
         Headline(moneyText(amount, currency), size = size, color = if (amount < 0) Jade else Paper)
-    }
-}
-
-@Composable
-private fun MetricSwitch(own: Boolean, setOwn: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Ink).border(1.dp, OutlineInk, Cut(8f)).padding(4.dp)) {
-        listOf(false to "Tổng hóa đơn", true to "Phần mình chi").forEach { (choice, label) ->
-            val selected = choice == own
-            Box(Modifier.weight(1f).clip(Cut(6f)).background(if (selected) Panel else Ink)
-                .heightIn(min = 45.dp).clickable(role = Role.Tab) { setOwn(choice) },
-                contentAlignment = Alignment.Center) {
-                Text(label, color = if (selected) Paper else Muted, fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CategoryChart(entries: List<Entry>, all: List<Entry>, own: Boolean) {
-    val currencies = entries.map(Entry::currency).distinct().sorted()
-    var selected by rememberSaveable { mutableStateOf(currencies.first()) }
-    val unit = selected.takeIf { it in currencies } ?: currencies.first()
-    val rows = entries.filter { it.currency == unit }
-    val refunds = all.filter { it.active && it.effectiveKind == Kind.REFUND && it.currency == unit &&
-        it.date.startsWith(rows.first().date.take(7)) }
-    val slices = rows.groupBy(Entry::category).mapValues { (category, group) ->
-        val ids = group.mapTo(HashSet(), Entry::id)
-        val matchingRefunds = refunds.filter { it.refundOf in ids || (it.refundOf.isBlank() && it.category == category) }
-        (spending(group + matchingRefunds, own, all)[unit] ?: 0L).coerceAtLeast(0)
-    }.filterValues { it > 0 }.toList().sortedByDescending { it.second }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column { Section("Chi theo danh mục") }
-        LedgerPanel {
-            if (currencies.size > 1) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    currencies.forEach { Action(it, primary = unit == it) { selected = it } }
-                }
-            }
-            if (slices.isEmpty()) Quiet("Không có chi ròng dương trong kỳ.")
-            if (slices.isNotEmpty()) {
-                val sum = slices.sumOf { it.second }
-                Row(horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(93.dp), contentAlignment = Alignment.Center) {
-                        Canvas(Modifier.fillMaxSize().padding(6.dp)) {
-                            val width = 8.dp.toPx()
-                            var start = -90f
-                            slices.forEachIndexed { index, (_, amount) ->
-                                val angle = 360f * (amount.toDouble() / sum).toFloat()
-                                val gap = if (slices.size == 1) 0f else minOf(3f, angle / 3)
-                                drawArc(chartColors[index % chartColors.size], start, angle - gap, false,
-                                    Offset(width / 2, width / 2), Size(size.width - width, size.height - width),
-                                    style = Stroke(width))
-                                start += angle
-                            }
-                        }
-                        Sigil("dashboard", Antique, Modifier.size(27.dp))
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        slices.forEachIndexed { index, (category, amount) ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(7.dp).background(chartColors[index % chartColors.size], CircleShape))
-                                Text(category, Modifier.weight(1f).padding(horizontal = 6.dp), color = Paper, fontSize = 12.sp)
-                                Text(moneyText(amount, unit), color = Antique, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

@@ -134,21 +134,24 @@ fun balance(card: WalletCard, entries: List<Entry>, topups: List<Topup>): Long {
     return card.initial + changes + additions
 }
 
-fun spending(entries: List<Entry>, own: Boolean, allEntries: List<Entry> = entries): Map<String, Long> {
-    val active = entries.filter(Entry::active)
+data class SpendingValue(val entry: Entry, val amount: Long)
+
+fun spendingValues(entries: List<Entry>, own: Boolean, allEntries: List<Entry> = entries): List<SpendingValue> {
     val byId = if (own) allEntries.associateBy(Entry::id) else emptyMap()
     val shares = if (own) refundShares(allEntries, byId) else emptyMap()
-    return active.filter { it.effectiveKind == Kind.EXPENSE || it.effectiveKind == Kind.REFUND }
-        .groupBy(Entry::currency).mapValues { (_, rows) ->
-            rows.sumOf {
-                when (it.effectiveKind) {
-                    Kind.REFUND -> -(shares[it.id] ?: it.amount)
-                    Kind.EXPENSE -> if (own) it.myShare ?: it.amount else it.amount
-                    else -> 0
-                }
-            }
+    return entries.filter(Entry::active).mapNotNull { entry ->
+        when (entry.effectiveKind) {
+            Kind.EXPENSE -> SpendingValue(entry, if (own) entry.myShare ?: entry.amount else entry.amount)
+            Kind.REFUND -> SpendingValue(entry, -(shares[entry.id] ?: entry.amount))
+            Kind.TOPUP, Kind.VOID -> null
         }
+    }
 }
+
+fun spending(entries: List<Entry>, own: Boolean, allEntries: List<Entry> = entries): Map<String, Long> =
+    spendingValues(entries, own, allEntries)
+        .groupingBy { it.entry.currency }
+        .fold(0L) { total, value -> total + value.amount }
 
 private fun refundShares(entries: List<Entry>, byId: Map<String, Entry>): Map<String, Long> =
     entries.filter { it.active && it.effectiveKind == Kind.REFUND && byId[it.refundOf]?.myShare != null }

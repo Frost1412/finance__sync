@@ -5,5 +5,11 @@
 local.properties
 *.iml
 *.jks
+*.keystore
+*.p12
+*.dpapi
+.env
+.env.*
+.private/
 HANDOFF.md
 /project_spec_personal_finance_system.md

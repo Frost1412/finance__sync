@@ -203,6 +203,9 @@ fun Sigil(name: String, color: Color, modifier: Modifier = Modifier.size(23.dp))
             "add" -> { wire(12 to 5, 12 to 19); wire(5 to 12, 19 to 12) }
             "arrow" -> { wire(4 to 12, 19 to 12); wire(13 to 6, 19 to 12, 13 to 18) }
             "back" -> { wire(20 to 12, 5 to 12); wire(11 to 6, 5 to 12, 11 to 18) }
+            "chevron" -> wire(5 to 9, 12 to 16, 19 to 9)
+            "trend" -> { wire(3 to 20, 3 to 5); wire(3 to 20, 21 to 20)
+                wire(6 to 16, 11 to 10, 15 to 13, 21 to 5); wire(16 to 5, 21 to 5, 21 to 10) }
             "refresh" -> {
                 drawArc(color, 35f, 285f, false, point(4f, 4f), Size(unit * 16 / 24, unit * 16 / 24),
                     style = Stroke(stroke, cap = StrokeCap.Round))

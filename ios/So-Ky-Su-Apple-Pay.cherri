@@ -1,0 +1,33 @@
+#define name Sổ Ký Sự - Apple Pay
+#define color teal
+#define glyph apple
+#define inputs dictionary
+#define noinput stopwith "Phím tắt nhận một Từ điển giao dịch từ Tự động hóa Wallet."
+
+#include 'actions/web'
+
+#question endpoint "Dán URL Google Apps Script kết thúc bằng /exec" ""
+#question apiToken "Nhập API_TOKEN riêng của sổ" ""
+
+const webhook = text(endpoint)
+const token = text(apiToken)
+const transaction = getDictionary(ShortcutInput)
+@amount = getValue(transaction, "amount")
+const merchant = getValue(transaction, "merchant")
+const card = getValue(transaction, "card_raw")
+const currency = getValue(transaction, "currency")
+
+if !@amount {
+    alert("Chọn thuộc tính Amount của dữ liệu Wallet rồi truyền vào khóa amount.")
+    stop()
+}
+
+const result = jsonRequest(webhook, "POST", {
+    "token": "{token}",
+    "amount": "{@amount}",
+    "merchant": "{merchant}",
+    "card_raw": "{card}",
+    "currency": "{currency}",
+    "tx_type": "EXPENSE"
+})
+output("{result}")
