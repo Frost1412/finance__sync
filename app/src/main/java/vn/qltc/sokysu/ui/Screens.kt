@@ -69,6 +69,7 @@ import vn.qltc.sokysu.data.payMethod
 import vn.qltc.sokysu.data.resolveCard
 import vn.qltc.sokysu.data.searchText
 import vn.qltc.sokysu.data.spending
+import vn.qltc.sokysu.widget.WidgetPanel
 
 /** Narrows the journal; the analysis page opens it with the slice behind a number. */
 data class JournalFilter(
@@ -391,6 +392,7 @@ fun LazyListScope.settings(
         }
     }
     item("reminder") { ReminderPanel(Modifier.metaphorEntrance("set-reminder", delayMs = 40)) }
+    item("widget") { WidgetPanel(Modifier.metaphorEntrance("set-widget", delayMs = 50)) }
     if (!state.demo) item("sheets") {
         LedgerPanel(Modifier.metaphorEntrance("set-sheets", delayMs = 60), accent = Jade) {
             Headline(s.sheetsTitle, size = 22)

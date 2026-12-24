@@ -52,6 +52,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,7 @@ import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.newId
+import vn.qltc.sokysu.widget.WidgetAction
 
 private enum class Tab(val icon: String) {
     TODAY("dashboard"), JOURNAL("journal"), ANALYSIS("chart"), CARDS("cards");
@@ -108,7 +110,7 @@ private sealed interface Sheet {
     data object Connection : Sheet
 }
 
-private data class QuickRequest(val date: String, val template: Entry? = null, val serial: String = newId())
+private data class QuickRequest(val date: String, val template: Entry? = null, val kind: Kind = Kind.EXPENSE, val serial: String = newId())
 
 private const val DAY = "day:"
 private const val CARD = "card:"
@@ -129,6 +131,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     val today by model.today.collectAsStateWithLifecycle()
     val sync by model.sync.collectAsStateWithLifecycle()
     val connection by model.connection.collectAsStateWithLifecycle()
+    val asked by model.request.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
@@ -173,6 +176,23 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         }
     }
 
+    LaunchedEffect(asked, state.loaded, state.demo, overview == null) {
+        val action = asked ?: return@LaunchedEffect
+        // Quick entry guesses from earlier entries, so it has to wait for them.
+        if (!state.loaded || overview == null) return@LaunchedEffect
+        // The widget shows the real ledger, so that is where its buttons write.
+        if (state.demo) return@LaunchedEffect exitDemo()
+        model.answered()
+        val day = model.today.value
+        modal = null
+        limit = null
+        closing = day.takeIf { action == WidgetAction.CLOSE_DAY }
+        quick = when (action) {
+            WidgetAction.ADD_EXPENSE -> QuickRequest(day.toString())
+            WidgetAction.ADD_INCOME -> QuickRequest(day.toString(), kind = Kind.INCOME)
+            WidgetAction.CLOSE_DAY -> null
+        }
+    }
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
     val covered = quick != null || closing != null || limit != null
     Scaffold(
@@ -294,7 +314,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
     Rising(quick) { request ->
         key(request.serial) {
-            QuickAdd(model, state, request.date, today, request.template, { modal = Sheet.Card() }, { quick = null }, { quick = null; modal = Sheet.Edit(it) }, ::saved)
+            QuickAdd(model, state, request.date, today, request.template, { modal = Sheet.Card() }, { quick = null }, { quick = null; modal = Sheet.Edit(it) }, ::saved, request.kind)
         }
     }
 

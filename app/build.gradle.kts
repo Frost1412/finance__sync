@@ -21,6 +21,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Widget tests inflate the real layouts.
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 kotlin {

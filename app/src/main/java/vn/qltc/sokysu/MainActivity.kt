@@ -2,6 +2,7 @@ package vn.qltc.sokysu
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -43,6 +44,8 @@ import vn.qltc.sokysu.data.overviewOf
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.LedgerApp
 import vn.qltc.sokysu.ui.stringsFor
+import vn.qltc.sokysu.widget.LedgerWidget
+import vn.qltc.sokysu.widget.WidgetAction
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
@@ -52,7 +55,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         Reminder.schedule(this)
+        LedgerWidget.watch(this)
+        // A restored activity still carries the intent it was first opened with.
+        if (savedInstanceState == null) model.request(intent)
         setContent { LedgerApp(model) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        model.request(intent)
     }
 
     override fun onResume() {
@@ -111,6 +122,13 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     val overview: StateFlow<Overview?> = combine(snapshot.filter { it.loaded }, _today, _language, ::Triple).mapLatest { (state, day, lang) ->
         overviewOf(state.entries, state.cards, state.goals, state.checks, day, stringsFor(lang))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Waits here until the ledger is loaded; the screen that acts on it calls [answered]. */
+    private val _request = MutableStateFlow<WidgetAction?>(null)
+    val request = _request.asStateFlow()
+
+    fun request(intent: Intent?) { WidgetAction.of(intent)?.let { _request.value = it } }
+    fun answered() { _request.value = null }
+
     private val _sync = MutableStateFlow(SyncState())
     val sync = _sync.asStateFlow()
     private val _connection = MutableStateFlow<Connection?>(null)

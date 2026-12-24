@@ -85,7 +85,7 @@ import vn.qltc.sokysu.data.typedText
 @Composable
 fun QuickAdd(
     model: LedgerModel, state: Snapshot, date: String, today: LocalDate, template: Entry?,
-    addCard: () -> Unit, close: () -> Unit, details: (Entry) -> Unit, saved: (Entry) -> Unit,
+    addCard: () -> Unit, close: () -> Unit, details: (Entry) -> Unit, saved: (Entry) -> Unit, startKind: Kind = Kind.EXPENSE,
 ) {
     val s = LocalStrings.current
     val currencies = remember(state.cards, state.activeEntries) {
@@ -93,8 +93,8 @@ fun QuickAdd(
     }
     fun latest(kind: Kind) = state.activeEntries.firstOrNull { it.effectiveKind == kind }
     fun methodOf(entry: Entry) = resolveCard(entry, state.cards)?.id ?: payMethod(entry)?.id
-    val last = remember { template ?: latest(Kind.EXPENSE) }
-    var kind by rememberSaveable { mutableStateOf(Kind.EXPENSE) }
+    val last = remember { template ?: latest(startKind) ?: latest(Kind.EXPENSE) }
+    var kind by rememberSaveable { mutableStateOf(startKind) }
     val incoming = kind == Kind.INCOME
     var method by rememberSaveable { mutableStateOf(last?.let(::methodOf) ?: CASH) }
     var currency by rememberSaveable { mutableStateOf(last?.currency ?: currencies.first()) }

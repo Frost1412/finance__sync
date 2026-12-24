@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Hôm nay còn chi được</string>
+    <string name="widget_description">Số còn chi được hôm nay, chuỗi chốt sổ và nút ghi nhanh.</string>
+    <string name="widget_sample_title">HÔM NAY CÒN CHI ĐƯỢC</string>
+    <string name="widget_sample_detail">612,40\u00a0€ / 800,00\u00a0€ · còn 7 ngày</string>
+    <string name="widget_sample_close">Chốt sổ</string>
+    <string name="widget_sample_out">−\u00a0Tiền ra</string>
+    <string name="widget_sample_in">+\u00a0Tiền vào</string>
+</resources>
