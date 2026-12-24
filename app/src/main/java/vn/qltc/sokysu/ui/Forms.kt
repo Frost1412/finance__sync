@@ -83,7 +83,7 @@ import java.util.Locale
 
 private const val KEEP = "keep"
 
-private class FormWork(private val scope: CoroutineScope) {
+private class FormWork(private val scope: CoroutineScope, private val s: AppStrings) {
     var error by mutableStateOf("")
         private set
     var busy by mutableStateOf(false)
@@ -98,12 +98,13 @@ private class FormWork(private val scope: CoroutineScope) {
                 action()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: java.time.DateTimeException) {
-                error = "Kiểm tra lại ngày hoặc giờ giao dịch."
-            } catch (e: ArithmeticException) {
-                error = "Số tiền hoặc số chữ số thập phân không hợp lệ."
+            } catch (_: java.time.DateTimeException) {
+                error = s.dateError
+            } catch (_: ArithmeticException) {
+                error = s.amountError
             } catch (e: Exception) {
-                error = e.message?.takeIf { it.any { char -> char in 'À'..'ỹ' } } ?: "Không thể lưu. Kiểm tra dữ liệu đã nhập."
+                error = e.message?.takeIf { it.isNotBlank() && s.lang == AppLang.VI && it.any { c -> c in 'À'..'ỹ' } }
+                    ?: s.genericSaveError
             } finally {
                 busy = false
             }
@@ -114,46 +115,44 @@ private class FormWork(private val scope: CoroutineScope) {
 @Composable
 private fun formWork(): FormWork {
     val scope = rememberCoroutineScope()
-    return remember(scope) { FormWork(scope) }
+    val s = LocalStrings.current
+    return remember(scope, s) { FormWork(scope, s) }
 }
 
 @Composable
 private fun Form(title: String, work: FormWork, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val s = LocalStrings.current
     val maxHeight = (LocalConfiguration.current.screenHeightDp * .89f).dp
     val shape = Cut(20f)
-    Dialog(
-        onDismissRequest = { if (!work.busy) close() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    Dialog(onDismissRequest = { if (!work.busy) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 15.dp).imePadding(), contentAlignment = Alignment.Center) {
             Column(
                 Modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
+                    .metaphorEntrance("modal-$title", offsetYDp = 18f)
                     .background(Brush.verticalGradient(listOf(PanelRaised, Panel, InkDeep)), shape)
-                    .border(1.2.dp, Antique.copy(alpha = 0.72f), shape)
-                    .hudFiligree(accent = AntiqueBright, bracketLength = 14.dp, inset = 5.dp, cornerCut = 20.dp),
+                    .border(1.3.dp, Antique.copy(alpha = 0.78f), shape)
+                    .hudFiligree(accent = CarmineBright, bracketLength = 14.dp, inset = 5.dp, cornerCut = 20.dp),
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Canvas(Modifier.size(12.dp)) {
-                        drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright)
-                    }
+                    Canvas(Modifier.size(12.dp)) { drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, CarmineBright) }
                     Headline(title, Modifier.weight(1f), 24)
-                    Link("Đóng", { if (!work.busy) close() }, color = Antique)
+                    Link(s.close, { if (!work.busy) close() }, color = AntiqueBright)
                 }
-                Rule(Antique.copy(alpha = 0.45f))
+                Rule(Antique.copy(alpha = 0.5f))
                 Column(
                     Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
                 )
                 if (work.busy || work.error.isNotBlank()) {
                     Text(
-                        if (work.busy) "Đang lưu…" else work.error,
+                        if (work.busy) s.saving else work.error,
                         Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         color = if (work.busy) JadeBright else Rose,
                         fontWeight = FontWeight.SemiBold,
@@ -174,13 +173,13 @@ private fun Field(
         minLines = if (multiline) 2 else 1, maxLines = if (multiline) 4 else 1,
         shape = Cut(8f),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Antique,
+            focusedBorderColor = AntiqueBright,
             unfocusedBorderColor = OutlineInk,
             focusedLabelColor = AntiqueBright,
             unfocusedLabelColor = Muted,
-            cursorColor = JadeBright,
-            focusedContainerColor = InkDeep.copy(alpha = 0.65f),
-            unfocusedContainerColor = InkDeep.copy(alpha = 0.42f),
+            cursorColor = CarmineBright,
+            focusedContainerColor = InkDeep.copy(alpha = 0.72f),
+            unfocusedContainerColor = InkDeep.copy(alpha = 0.46f),
             focusedTextColor = Paper,
             unfocusedTextColor = Paper,
         ),
@@ -197,7 +196,7 @@ private fun Choice(label: String, value: String, options: List<Pair<String, Stri
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(InkDeep.copy(alpha = 0.48f), shape)
+                .background(InkDeep.copy(alpha = 0.50f), shape)
                 .border(1.dp, OutlineInk, shape)
                 .clickable(role = Role.Button) { expanded = true }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -211,10 +210,7 @@ private fun Choice(label: String, value: String, options: List<Pair<String, Stri
         }
         DropdownMenu(expanded, { expanded = false }, modifier = Modifier.background(PanelRaised)) {
             options.forEach { (key, text) ->
-                DropdownMenuItem(
-                    text = { Text(text, color = if (key == value) JadeBright else Paper) },
-                    onClick = { expanded = false; select(key) },
-                )
+                DropdownMenuItem(text = { Text(text, color = if (key == value) AntiqueBright else Paper) }, onClick = { expanded = false; select(key) })
             }
         }
     }
@@ -222,10 +218,11 @@ private fun Choice(label: String, value: String, options: List<Pair<String, Stri
 
 @Composable
 private fun TransactionDateTime(date: String, time: String, setDate: (String) -> Unit, setTime: (String) -> Unit) {
+    val s = LocalStrings.current
     val context = LocalContext.current
     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         Box(Modifier.weight(1f)) {
-            ChoiceButton("Ngày", displayDate(date)) {
+            ChoiceButton(s.dateField, displayDate(date)) {
                 val value = LocalDate.parse(date)
                 DatePickerDialog(context, { _, year, month, day ->
                     setDate(LocalDate.of(year, month + 1, day).toString())
@@ -233,7 +230,7 @@ private fun TransactionDateTime(date: String, time: String, setDate: (String) ->
             }
         }
         Box(Modifier.weight(1f)) {
-            ChoiceButton("Giờ", time) {
+            ChoiceButton(s.timeField, time) {
                 val value = LocalTime.parse(time)
                 TimePickerDialog(context, { _, hour, minute ->
                     setTime(String.format(Locale.ROOT, "%02d:%02d", hour, minute))
@@ -247,9 +244,8 @@ private fun TransactionDateTime(date: String, time: String, setDate: (String) ->
 private fun ChoiceButton(label: String, value: String, click: () -> Unit) {
     val shape = Cut(8f)
     Column(
-        Modifier.fillMaxWidth().background(InkDeep.copy(alpha = 0.48f), shape)
-            .border(1.dp, OutlineInk, shape).clickable(role = Role.Button, onClick = click)
-            .padding(10.dp),
+        Modifier.fillMaxWidth().background(InkDeep.copy(alpha = 0.50f), shape)
+            .border(1.dp, OutlineInk, shape).clickable(role = Role.Button, onClick = click).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Caption(label, Antique)
@@ -259,6 +255,7 @@ private fun ChoiceButton(label: String, value: String, click: () -> Unit) {
 
 @Composable
 fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> Unit) {
+    val s = LocalStrings.current
     val editing = entry != null && entry.amount > 0
     val fallbackUnit = if (state.demo) "EUR" else defaultCurrency
     val originalCard = entry?.let { resolveCard(it, state.cards) }
@@ -278,33 +275,30 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
     var note by rememberSaveable { mutableStateOf(entry?.note.orEmpty()) }
     val lockedKind = editing && (entry!!.effectiveKind == Kind.TOPUP || entry.refundOf.isNotEmpty())
     val work = formWork()
-    Form(if (editing) "Sửa giao dịch" else "Ghi giao dịch", work, close) {
-        Field("Số tiền", amount, { amount = it }, keyboard = KeyboardType.Decimal)
-        Field("Nơi giao dịch", merchant, { merchant = it })
-        if (!lockedKind) Choice("Loại giao dịch", kind,
-            listOf(Kind.EXPENSE, Kind.REFUND).map { it.name to it.title }) { kind = it }
-        Choice("Phương thức", method, buildList {
-            if (kind != Kind.TOPUP.name) add(CASH to "Tiền mặt")
-            if (originalChoice == KEEP) add(KEEP to (entry?.cardRaw?.ifBlank { "Thẻ chưa xác định" } ?: "Thẻ chưa xác định"))
+    Form(if (editing) s.editEntryTitle else s.newEntryTitle, work, close) {
+        Field(s.amountField, amount, { amount = it }, keyboard = KeyboardType.Decimal)
+        Field(s.merchantField, merchant, { merchant = it })
+        if (!lockedKind) Choice(s.typeField, kind, listOf(Kind.EXPENSE, Kind.REFUND).map { it.name to s.kindTitle(it) }) { kind = it }
+        Choice(s.methodField, method, buildList {
+            if (kind != Kind.TOPUP.name) add(CASH to s.cashLabel)
+            if (originalChoice == KEEP) add(KEEP to (entry?.cardRaw?.ifBlank { s.unknownCardLabel } ?: s.unknownCardLabel))
             addAll(state.cards.filter { kind != Kind.TOPUP.name || it.prepaid }.map { it.id to "${it.name} · ${it.currency}" })
         }) {
             method = it
             state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
         }
-        if (method == CASH || method == KEEP) Field("Mã tiền tệ", currency, { currency = it.take(3).uppercase() })
-        Choice("Danh mục", category, (categories + category).distinct().map { it to it }) { category = it }
+        if (method == CASH || method == KEEP) Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
+        Choice(s.categoryField, category, (categories + category).distinct().map { it to s.categoryLabel(it) }) { category = it }
         TransactionDateTime(date, time, { date = it }, { time = it })
-        Field("Ghi chú", note, { note = it }, multiline = true)
-        Action("Lưu giao dịch", Modifier.fillMaxWidth()) {
+        Field(s.noteField, note, { note = it }, multiline = true)
+        Action(s.saveEntry, Modifier.fillMaxWidth()) {
             work.submit {
                 val unit = currencyCode(currency)
                 val selected = state.cards.find { it.id == method }
-                val value = entry ?: Entry(
-                    date = date, time = time, amount = 0, currency = unit, merchant = "",
-                )
+                val value = entry ?: Entry(date = date, time = time, amount = 0, currency = unit, merchant = "")
                 val edited = value.copy(
                     amount = parseMoney(amount, unit), currency = unit,
-                    merchant = merchant.trim().ifBlank { if (method == CASH) "Tiền mặt" else "Giao dịch" },
+                    merchant = merchant.trim().ifBlank { if (method == CASH) s.cashLabel else s.defaultMerchant },
                     date = date, time = time, note = note.trim(), category = category,
                     kind = kind, cardId = if (method == KEEP) value.cardId else method,
                     cardName = selected?.name ?: if (method == CASH) "Tiền mặt" else value.cardName,
@@ -319,8 +313,11 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EntryDetail(model: LedgerModel, state: Snapshot, entry: Entry, close: () -> Unit, edit: () -> Unit,
-    split: () -> Unit, refund: () -> Unit, notice: (String) -> Unit) {
+fun EntryDetail(
+    model: LedgerModel, state: Snapshot, entry: Entry, close: () -> Unit, edit: () -> Unit,
+    split: () -> Unit, refund: () -> Unit, notice: (String) -> Unit,
+) {
+    val s = LocalStrings.current
     val work = formWork()
     val context = LocalContext.current
     val card = resolveCard(entry, state.cards)
@@ -329,59 +326,48 @@ fun EntryDetail(model: LedgerModel, state: Snapshot, entry: Entry, close: () -> 
     var assign by rememberSaveable { mutableStateOf("") }
     var confirmation by rememberSaveable { mutableStateOf("") }
     Form(entry.merchant, work, close) {
-        Caption(entry.effectiveKind.title.uppercase(), Antique)
+        Caption(s.kindTitle(entry.effectiveKind).uppercase(), Antique)
         Headline(moneyText(entry.amount, entry.currency), size = 32)
-        Quiet("${displayDate(entry.date)} · ${entry.time} · ${entry.category}")
-        Badge(card?.name ?: if (isCash) "Tiền mặt" else "Thẻ chưa xác định", card?.let(::cardColor) ?: Antique)
-        if (entry.cardRaw.isNotBlank() && card == null && !isCash) Quiet("Tên từ Wallet · ${entry.cardRaw}")
+        Quiet("${displayDate(entry.date)} · ${entry.time} · ${s.categoryLabel(entry.category)}")
+        Badge(card?.name ?: if (isCash) s.cashLabel else s.unknownCardLabel, card?.let(::cardColor) ?: Antique)
+        if (entry.cardRaw.isNotBlank() && card == null && !isCash) Quiet(s.walletRawPrefix + entry.cardRaw)
         if (entry.note.isNotBlank()) Quiet(entry.note)
         if (entry.location.isNotBlank()) Quiet(entry.location)
         if (!state.demo) {
-            Badge(when (entry.sync) {
-                SYNCED -> "Đã đồng bộ"
-                FAILED -> "Chờ thử lại"
-                else -> "Chờ đồng bộ"
-            }, if (entry.sync == FAILED) Rose else Jade)
+            Badge(when (entry.sync) { SYNCED -> s.syncSynced; FAILED -> s.syncRetry; else -> s.syncPending }, if (entry.sync == FAILED) Rose else Jade)
         }
         if (entry.active && card == null && !isCash) {
-            if (plausible.isEmpty()) Quiet("Tạo thẻ có tiền tệ ${entry.currency} trong mục Thẻ để gán giao dịch.")
+            if (plausible.isEmpty()) Quiet(s.noMatchingCardHint(entry.currency))
             if (plausible.isNotEmpty()) {
-                Choice("Gán vào thẻ", assign.ifBlank { "Chọn thẻ" }, plausible.map { it.id to it.name }) { assign = it }
-                if (assign.isNotBlank()) Action("Lưu thẻ và bí danh") {
+                Choice(s.assignCardField, assign.ifBlank { s.chooseCard }, plausible.map { it.id to it.name }) { assign = it }
+                if (assign.isNotBlank()) Action(s.saveCardAlias) {
                     work.submit { model.edit { assign(entry.id, assign) }; close() }
                 }
             }
         }
         if (entry.split) {
             Rule()
-            Caption("PHẦN MÌNH CHI", Jade)
+            Caption(s.myShare.uppercase(), Jade)
             Headline(moneyText(entry.myShare ?: entry.amount, entry.currency), size = 23)
-            if (entry.splitNote.isNotBlank()) Link("Copy tóm tắt", {
-                copy(context, entry.splitNote)
-                notice("Đã copy tóm tắt")
-            })
+            if (entry.splitNote.isNotBlank()) Link(s.copySummary, { copy(context, entry.splitNote); notice(s.summaryCopied) })
         }
         if (entry.active) {
             Rule()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Action("Sửa", primary = false, onClick = edit)
+                Action(s.edit, primary = false, onClick = edit)
                 if (entry.effectiveKind == Kind.EXPENSE) {
-                    Action(if (entry.split) "Chia lại" else "Chia hóa đơn", onClick = split)
-                    Action("Hoàn tiền", primary = false, onClick = refund)
-                    if (entry.split) Link("Bỏ chia", { confirmation = "split" })
+                    Action(if (entry.split) s.resplit else s.splitBill, onClick = split)
+                    Action(s.refund, primary = false, onClick = refund)
+                    if (entry.split) Link(s.removeSplit, { confirmation = "split" })
                 }
-                Link("Hủy giao dịch", { confirmation = "void" }, color = Rose)
+                Link(s.voidEntry, { confirmation = "void" }, color = Rose)
             }
         }
-        Link("Xóa khỏi sổ", { confirmation = "delete" }, color = Rose)
+        Link(s.deleteEntry, { confirmation = "delete" }, color = Rose)
         if (confirmation.isNotEmpty()) {
-            Quiet(when (confirmation) {
-                "delete" -> "Xóa giao dịch khỏi nhật ký và ngừng tính vào số dư?"
-                "void" -> "Đánh dấu giao dịch đã hủy và ngừng tính vào số dư?"
-                else -> "Bỏ kết quả chia của hóa đơn này?"
-            })
+            Quiet(when (confirmation) { "delete" -> s.confirmDelete; "void" -> s.confirmVoid; else -> s.confirmClearSplit })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action("Xác nhận") {
+                Action(s.confirm) {
                     work.submit {
                         model.edit {
                             if (confirmation == "split") clearSplit(entry.id)
@@ -390,7 +376,7 @@ fun EntryDetail(model: LedgerModel, state: Snapshot, entry: Entry, close: () -> 
                         close()
                     }
                 }
-                Link("Quay lại", { confirmation = "" })
+                Link(s.cancel, { confirmation = "" })
             }
         }
     }
@@ -400,6 +386,7 @@ fun EntryDetail(model: LedgerModel, state: Snapshot, entry: Entry, close: () -> 
 @Composable
 fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notice: (String) -> Unit) {
     if (entries.isEmpty()) return
+    val s = LocalStrings.current
     val context = LocalContext.current
     val work = formWork()
     val currencies = entries.map(Entry::currency).distinct()
@@ -412,29 +399,20 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
     val chosen = entries.filter { it.currency == currency && it.id !in excluded }
     val total = chosen.sumOf(Entry::amount)
     val count = people.toIntOrNull()?.takeIf { it in 2..30 }
-    Form("Chia hóa đơn", work, close) {
+    Form(s.splitTitle, work, close) {
         if (summary.isNotBlank()) {
             Quiet(summary)
-            Action("Copy tóm tắt", Modifier.fillMaxWidth()) {
-                copy(context, summary)
-                notice("Đã copy tóm tắt")
-                close()
-            }
+            Action(s.copySummary, Modifier.fillMaxWidth()) { copy(context, summary); notice(s.summaryCopied); close() }
         } else {
-            if (currencies.size > 1) Choice("Tiền tệ", currency, currencies.map { it to it }) { currency = it }
+            if (currencies.size > 1) Choice(s.currencyField, currency, currencies.map { it to it }) { currency = it }
             entries.filter { it.currency == currency }.forEach { entry ->
                 val included = entry.id !in excluded
-                fun toggle() {
-                    excluded = if (included) excluded + entry.id else excluded - entry.id
-                }
+                fun toggle() { excluded = if (included) excluded + entry.id else excluded - entry.id }
                 Row(
                     Modifier.fillMaxWidth().clickable(role = Role.Checkbox, onClick = ::toggle).heightIn(min = 45.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(
-                        included, onCheckedChange = { toggle() },
-                        colors = CheckboxDefaults.colors(checkedColor = Jade, checkmarkColor = InkDeep, uncheckedColor = OutlineInk),
-                    )
+                    Checkbox(included, onCheckedChange = { toggle() }, colors = CheckboxDefaults.colors(checkedColor = Jade, checkmarkColor = InkDeep, uncheckedColor = OutlineInk))
                     Quiet(entry.merchant, Modifier.weight(1f))
                     Text(moneyText(entry.amount, currency), color = Paper, fontWeight = FontWeight.SemiBold)
                 }
@@ -442,22 +420,21 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
             Rule()
             Headline(moneyText(total, currency), size = 24)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Action("Chia đều", primary = !custom) { custom = false }
-                Action("Tùy chỉnh", primary = custom) { custom = true }
+                Action(s.splitEven, primary = !custom) { custom = false }
+                Action(s.splitCustom, primary = custom) { custom = true }
             }
-            Field("Số người (2–30)", people, { people = it.take(2).filter(Char::isDigit) }, keyboard = KeyboardType.Number)
+            Field(s.peopleCountField, people, { people = it.take(2).filter(Char::isDigit) }, keyboard = KeyboardType.Number)
             if (count != null && custom) repeat(count) { index ->
-                Field(if (index == 0) "Phần mình" else "Người ${index + 1}", amounts.getOrNull(index).orEmpty(), {
+                Field(if (index == 0) s.myPortionField else s.personNField(index + 1), amounts.getOrNull(index).orEmpty(), {
                     amounts = List(maxOf(count, amounts.size)) { i -> if (i == index) it else amounts.getOrNull(i).orEmpty() }
                 }, keyboard = KeyboardType.Decimal)
             }
-            if (count != null && !custom) Quiet("Phần mình · ${moneyText(equalShares(total, count).first(), currency)}")
-            Action("Lưu kết quả chia", Modifier.fillMaxWidth()) {
+            if (count != null && !custom) Quiet(s.mySharePreview(moneyText(equalShares(total, count).first(), currency)))
+            Action(s.saveSplit, Modifier.fillMaxWidth()) {
                 work.submit {
-                    require(chosen.isNotEmpty()) { "Chọn ít nhất một hóa đơn" }
-                    require(count != null) { "Nhập từ 2 đến 30 người" }
-                    val shares = if (custom) List(count) { parseMoney(amounts.getOrNull(it).orEmpty(), currency) }
-                    else equalShares(total, count)
+                    require(chosen.isNotEmpty()) { s.pickOneBillError }
+                    require(count != null) { s.invalidPeopleError }
+                    val shares = if (custom) List(count) { parseMoney(amounts.getOrNull(it).orEmpty(), currency) } else equalShares(total, count)
                     summary = model.edit { split(chosen.map(Entry::id), shares) }
                 }
             }
@@ -465,25 +442,25 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
+    val s = LocalStrings.current
     val work = formWork()
     var name by rememberSaveable { mutableStateOf(card?.name.orEmpty()) }
     var aliases by rememberSaveable { mutableStateOf(card?.aliases.orEmpty()) }
     var currency by rememberSaveable { mutableStateOf(card?.currency ?: defaultCurrency) }
     var type by rememberSaveable { mutableStateOf(card?.type ?: CardType.PREPAID.name) }
     var initial by rememberSaveable { mutableStateOf(card?.let { decimal(it.initial, it.currency).toPlainString() } ?: "0") }
-    val colors = listOf("#79B9A6" to "Lục ngọc", "#E69A79" to "Đỏ đồng", "#E0BF83" to "Vàng cổ", "#AAA2D9" to "Tím")
+    val colors = listOf("#75C9B0" to s.colorJade, "#E69A79" to s.colorCopper, "#E8C576" to s.colorGold, "#AAA2D9" to s.colorViolet)
     var color by rememberSaveable { mutableStateOf(card?.color ?: colors.first().first) }
-    Form(if (card == null) "Thêm thẻ" else "Sửa thẻ", work, close) {
-        Field("Tên thẻ", name, { name = it })
-        Choice("Loại thẻ", type, CardType.entries.map { it.name to it.title }) { type = it }
-        Field("Mã tiền tệ", currency, { currency = it.take(3).uppercase() })
-        if (type == CardType.PREPAID.name) Field("Số dư ban đầu", initial, { initial = it }, keyboard = KeyboardType.Decimal)
-        Field("Bí danh Wallet (mỗi dòng một tên)", aliases, { aliases = it }, multiline = true)
-        Choice("Màu nhận diện", color, colors) { color = it }
-        Action("Lưu thẻ", Modifier.fillMaxWidth()) {
+    Form(if (card == null) s.addCardTitle else s.editCardTitle, work, close) {
+        Field(s.cardNameField, name, { name = it })
+        Choice(s.cardTypeField, type, CardType.entries.map { it.name to s.cardTypeTitle(it == CardType.PREPAID) }) { type = it }
+        Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
+        if (type == CardType.PREPAID.name) Field(s.initialBalanceField, initial, { initial = it }, keyboard = KeyboardType.Decimal)
+        Field(s.aliasesField, aliases, { aliases = it }, multiline = true)
+        Choice(s.cardColorField, color, colors) { color = it }
+        Action(s.saveCard, Modifier.fillMaxWidth()) {
             work.submit {
                 val unit = currencyCode(currency)
                 val opening = if (type == CardType.PREPAID.name) parseMoney(initial, unit) else 0
@@ -498,17 +475,18 @@ fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
 
 @Composable
 fun FundForm(model: LedgerModel, state: Snapshot, card: WalletCard, reconcile: Boolean, close: () -> Unit) {
+    val s = LocalStrings.current
     val work = formWork()
     val current = balance(card, state.entries.filter { resolveCard(it, state.cards)?.id == card.id }, state.topups)
     var amount by rememberSaveable { mutableStateOf(if (reconcile) decimal(current, card.currency).toPlainString() else "") }
     var note by rememberSaveable { mutableStateOf("") }
-    Form(if (reconcile) "Khớp số dư" else "Nạp tiền", work, close) {
+    Form(if (reconcile) s.reconcileTitle else s.topupTitle, work, close) {
         Caption(card.name, Antique)
-        if (reconcile) Quiet("Số dư hiện tại · ${moneyText(current, card.currency)}")
-        val label = if (reconcile) "Số dư thực tế" else "Số tiền nạp"
+        if (reconcile) Quiet(s.currentBalancePrefix + moneyText(current, card.currency))
+        val label = if (reconcile) s.actualBalanceLabel else s.topupAmountLabel
         Field("$label (${card.currency})", amount, { amount = it }, keyboard = KeyboardType.Decimal)
-        Field("Ghi chú", note, { note = it })
-        Action(if (reconcile) "Lưu kết quả đối soát" else "Ghi nhận tiền nạp", Modifier.fillMaxWidth()) {
+        Field(s.noteField, note, { note = it })
+        Action(if (reconcile) s.saveReconcile else s.saveTopup, Modifier.fillMaxWidth()) {
             work.submit {
                 val value = parseMoney(amount, card.currency)
                 model.edit {
@@ -522,16 +500,17 @@ fun FundForm(model: LedgerModel, state: Snapshot, card: WalletCard, reconcile: B
 
 @Composable
 fun RefundForm(model: LedgerModel, state: Snapshot, entry: Entry, close: () -> Unit) {
+    val s = LocalStrings.current
     val work = formWork()
     val available = entry.amount - state.activeEntries.filter { it.refundOf == entry.id }.sumOf(Entry::amount)
     var amount by rememberSaveable { mutableStateOf(decimal(available.coerceAtLeast(0), entry.currency).toPlainString()) }
     var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var time by rememberSaveable { mutableStateOf(nowTime()) }
-    Form("Ghi nhận hoàn tiền", work, close) {
-        Quiet(entry.merchant + " · Còn có thể hoàn " + moneyText(available, entry.currency))
-        Field("Số tiền hoàn (${entry.currency})", amount, { amount = it }, keyboard = KeyboardType.Decimal)
+    Form(s.refundTitle, work, close) {
+        Quiet(entry.merchant + s.refundablePrefix + moneyText(available, entry.currency))
+        Field("${s.refundAmountField} (${entry.currency})", amount, { amount = it }, keyboard = KeyboardType.Decimal)
         TransactionDateTime(date, time, { date = it }, { time = it })
-        Action("Lưu khoản hoàn", Modifier.fillMaxWidth()) {
+        Action(s.saveRefund, Modifier.fillMaxWidth()) {
             work.submit {
                 val value = parseMoney(amount, entry.currency)
                 model.edit { refund(entry.id, value, date, time) }
@@ -543,22 +522,21 @@ fun RefundForm(model: LedgerModel, state: Snapshot, entry: Entry, close: () -> U
 
 @Composable
 fun ConnectionForm(model: LedgerModel, connection: Connection?, close: () -> Unit) {
+    val s = LocalStrings.current
     val work = formWork()
     var url by rememberSaveable { mutableStateOf(connection?.url.orEmpty()) }
     var token by remember { mutableStateOf(connection?.token.orEmpty()) }
-    Form("Kết nối Google Sheets", work, close) {
-        Field("URL Apps Script /exec", url, { url = it }, keyboard = KeyboardType.Uri)
-        Field("API token", token, { token = it }, keyboard = KeyboardType.Password, hidden = true)
-        Action("Lưu kết nối", Modifier.fillMaxWidth()) {
+    Form(s.connectionTitle, work, close) {
+        Field(s.endpointField, url, { url = it }, keyboard = KeyboardType.Uri)
+        Field(s.apiTokenField, token, { token = it }, keyboard = KeyboardType.Password, hidden = true)
+        Action(s.saveConnection, Modifier.fillMaxWidth()) {
             work.submit { model.configure(url, token); close(); model.syncNow() }
         }
-        if (connection != null) Link("Ngắt kết nối", {
-            work.submit { model.configure("", ""); close() }
-        }, color = Rose)
+        if (connection != null) Link(s.disconnect, { work.submit { model.configure("", ""); close() } }, color = Rose)
     }
 }
 
 private fun copy(context: Context, text: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java)
-    clipboard.setPrimaryClip(ClipData.newPlainText("Chia hóa đơn", text))
+    clipboard.setPrimaryClip(ClipData.newPlainText("Split summary", text))
 }

@@ -55,25 +55,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import vn.qltc.sokysu.R
 import kotlin.math.cos
 import kotlin.math.sin
-import vn.qltc.sokysu.R
 
-// Fantasy / JRPG Dark Brass & Jade HUD Palette
-val InkDeep = Color(0xFF090C0D)
-val Ink = Color(0xFF0E1314)
-val Panel = Color(0xFF172022)
-val PanelRaised = Color(0xFF212D2F)
-val OutlineInk = Color(0xFF394746)
-val Paper = Color(0xFFF6E9CE)
-val Muted = Color(0xFFB4B3A2)
-val Antique = Color(0xFFE5C37E)
-val AntiqueBright = Color(0xFFF8E2B0)
-val Carmine = Color(0xFFBA3C38)
-val CarmineDeep = Color(0xFF7B2120)
-val Rose = Color(0xFFF8A193)
-val Jade = Color(0xFF7ECAB2)
-val JadeBright = Color(0xFFB4ECDA)
+// Metaphor: ReFantazio — Obsidian Ink, Illuminated Parchment, Royal Carmine & Gilded Brass
+val InkDeep = Color(0xFF080A0C)
+val Ink = Color(0xFF0C1012)
+val Panel = Color(0xFF141A1D)
+val PanelRaised = Color(0xFF1C2528)
+val OutlineInk = Color(0xFF394645)
+val Paper = Color(0xFFF5E9CE)
+val Muted = Color(0xFFAEAC9B)
+val Antique = Color(0xFFE8C576)
+val AntiqueBright = Color(0xFFFAE6B5)
+val Carmine = Color(0xFFC6332D)
+val CarmineBright = Color(0xFFE34B42)
+val CarmineDeep = Color(0xFF741B19)
+val Rose = Color(0xFFF9A496)
+val Jade = Color(0xFF75C9B0)
+val JadeBright = Color(0xFFB2EEDB)
 
 @OptIn(ExperimentalTextApi::class)
 val headingFont = FontFamily(
@@ -96,28 +97,33 @@ fun LedgerTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** Octagonal chamfered RPG frame (cuts top-right & bottom-left by default, or all 4 when balanced). */
+/** Octagonal chamfered RPG frame. */
 class Cut(private val corner: Float = 12f, private val allCorners: Boolean = false) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val c = with(density) { corner.dp.toPx() }.coerceAtMost(minOf(size.width, size.height) / 2)
         return Outline.Generic(Path().apply {
             if (allCorners) {
-                moveTo(c, 0f)
-                lineTo(size.width - c, 0f)
-                lineTo(size.width, c)
-                lineTo(size.width, size.height - c)
-                lineTo(size.width - c, size.height)
-                lineTo(c, size.height)
-                lineTo(0f, size.height - c)
-                lineTo(0f, c)
+                moveTo(c, 0f); lineTo(size.width - c, 0f); lineTo(size.width, c)
+                lineTo(size.width, size.height - c); lineTo(size.width - c, size.height)
+                lineTo(c, size.height); lineTo(0f, size.height - c); lineTo(0f, c)
             } else {
-                moveTo(0f, 0f)
-                lineTo(size.width - c, 0f)
-                lineTo(size.width, c)
-                lineTo(size.width, size.height)
-                lineTo(c, size.height)
-                lineTo(0f, size.height - c)
+                moveTo(0f, 0f); lineTo(size.width - c, 0f); lineTo(size.width, c)
+                lineTo(size.width, size.height); lineTo(c, size.height); lineTo(0f, size.height - c)
             }
+            close()
+        })
+    }
+}
+
+/** Kinetic slanted parallelogram inspired by Metaphor: ReFantazio command strips. */
+class SlantShape(private val slantDp: Float = 10f) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val s = with(density) { slantDp.dp.toPx() }.coerceAtMost(size.width * 0.25f)
+        return Outline.Generic(Path().apply {
+            moveTo(s, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width - s, size.height)
+            lineTo(0f, size.height)
             close()
         })
     }
@@ -129,38 +135,31 @@ class DiamondShape : Shape {
         val cx = size.width / 2f
         val cy = size.height / 2f
         return Outline.Generic(Path().apply {
-            moveTo(cx, 0f)
-            lineTo(size.width, cy)
-            lineTo(cx, size.height)
-            lineTo(0f, cy)
-            close()
+            moveTo(cx, 0f); lineTo(size.width, cy); lineTo(cx, size.height); lineTo(0f, cy); close()
         })
     }
 }
 
-/** Tactile spring press scale + subtle glow feedback without altering layout bounds. */
+/** Tactile spring press scale feedback without altering layout bounds. */
 @Composable
 fun Modifier.tactileClickable(
     role: Role = Role.Button,
-    pressedScale: Float = 0.965f,
+    pressedScale: Float = 0.962f,
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow),
         label = "TactileScale",
     )
     return this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
+        .graphicsLayer { scaleX = scale; scaleY = scale }
         .clickable(interactionSource = source, indication = null, role = role, onClick = onClick)
 }
 
-/** Draws engraved brass corner brackets and subtle inner bevel sheen over any panel. */
+/** Engraved brass corner brackets, rivets, and top specular bevel over any panel. */
 fun Modifier.hudFiligree(
     accent: Color = Antique,
     bracketLength: Dp = 11.dp,
@@ -178,7 +177,7 @@ fun Modifier.hudFiligree(
     if (showSheen) {
         drawLine(
             brush = Brush.horizontalGradient(
-                listOf(Color.Transparent, accent.copy(alpha = 0.42f), Color.Transparent),
+                listOf(Color.Transparent, accent.copy(alpha = 0.48f), Color.Transparent),
                 startX = pad, endX = size.width - cut,
             ),
             start = Offset(pad, 1.dp.toPx()),
@@ -186,33 +185,17 @@ fun Modifier.hudFiligree(
             strokeWidth = 1.dp.toPx(),
         )
     }
-
-    val col = accent.copy(alpha = 0.72f)
-    // Top-left corner bracket
+    val col = accent.copy(alpha = 0.78f)
     if (!allCorners) {
         drawLine(col, Offset(pad, pad + len), Offset(pad, pad), stroke, StrokeCap.Square)
         drawLine(col, Offset(pad, pad), Offset(pad + len, pad), stroke, StrokeCap.Square)
-        drawDiamond(Offset(pad, pad), 1.9.dp.toPx(), accent)
-    }
-    // Bottom-right corner bracket
-    if (!allCorners) {
+        drawDiamond(Offset(pad, pad), 2.dp.toPx(), accent)
         drawLine(col, Offset(size.width - pad - len, size.height - pad), Offset(size.width - pad, size.height - pad), stroke, StrokeCap.Square)
         drawLine(col, Offset(size.width - pad, size.height - pad), Offset(size.width - pad, size.height - pad - len), stroke, StrokeCap.Square)
-        drawDiamond(Offset(size.width - pad, size.height - pad), 1.9.dp.toPx(), accent)
+        drawDiamond(Offset(size.width - pad, size.height - pad), 2.dp.toPx(), accent)
     }
-    // Top-right & bottom-left subtle chamfer highlights
-    drawLine(
-        accent.copy(alpha = 0.55f),
-        Offset(size.width - cut - 1.dp.toPx(), 1.dp.toPx()),
-        Offset(size.width - 1.dp.toPx(), cut + 1.dp.toPx()),
-        strokeWidth = 1.2.dp.toPx(),
-    )
-    drawLine(
-        accent.copy(alpha = 0.45f),
-        Offset(1.dp.toPx(), size.height - cut - 1.dp.toPx()),
-        Offset(cut + 1.dp.toPx(), size.height - 1.dp.toPx()),
-        strokeWidth = 1.2.dp.toPx(),
-    )
+    drawLine(accent.copy(alpha = 0.6f), Offset(size.width - cut - 1.dp.toPx(), 1.dp.toPx()), Offset(size.width - 1.dp.toPx(), cut + 1.dp.toPx()), 1.2.dp.toPx())
+    drawLine(accent.copy(alpha = 0.48f), Offset(1.dp.toPx(), size.height - cut - 1.dp.toPx()), Offset(cut + 1.dp.toPx(), size.height - 1.dp.toPx()), 1.2.dp.toPx())
 }
 
 fun DrawScope.drawDiamond(center: Offset, radius: Float, color: Color, strokeOnly: Boolean = false, strokeWidth: Float = 1.5f) {
@@ -227,52 +210,7 @@ fun DrawScope.drawDiamond(center: Offset, radius: Float, color: Color, strokeOnl
     else drawPath(path, color)
 }
 
-/** Atmospheric astrolabe rings and subtle starlight behind the scrollable ledger. */
-@Composable
-fun AstrolabeBackdrop(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        // Soft top-right brass nebula glow & bottom-left jade depth glow
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(Antique.copy(alpha = 0.08f), Color.Transparent),
-                center = Offset(size.width * 0.88f, size.height * 0.14f),
-                radius = size.width * 0.95f,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(Jade.copy(alpha = 0.06f), Color.Transparent),
-                center = Offset(size.width * 0.1f, size.height * 0.58f),
-                radius = size.width * 0.85f,
-            ),
-        )
-        // Engraved background astrolabe arcs
-        val center = Offset(size.width * 0.95f, size.height * 0.16f)
-        listOf(0.42f, 0.56f, 0.72f).forEachIndexed { i, factor ->
-            drawCircle(
-                color = Antique.copy(alpha = if (i == 1) 0.07f else 0.045f),
-                radius = size.width * factor,
-                center = center,
-                style = Stroke(width = if (i == 1) 1.dp.toPx() else 0.6.dp.toPx()),
-            )
-        }
-        // Subtle 4-point celestial glints in background margins
-        val stars = listOf(
-            Triple(0.08f, 0.22f, 4.dp.toPx()),
-            Triple(0.86f, 0.34f, 3.5.dp.toPx()),
-            Triple(0.14f, 0.66f, 3.dp.toPx()),
-            Triple(0.91f, 0.76f, 4.5.dp.toPx()),
-            Triple(0.48f, 0.07f, 2.5.dp.toPx()),
-        )
-        stars.forEach { (fx, fy, r) ->
-            val p = Offset(size.width * fx, size.height * fy)
-            drawLine(Antique.copy(alpha = 0.16f), p - Offset(r, 0f), p + Offset(r, 0f), 0.9.dp.toPx())
-            drawLine(Antique.copy(alpha = 0.16f), p - Offset(0f, r), p + Offset(0f, r), 0.9.dp.toPx())
-        }
-    }
-}
-
-/** Tactile segmented energy gauge bar for card balances and spending share. */
+/** Tactile animated segmented energy gauge bar for card balances. */
 @Composable
 fun SegmentedEnergyBar(
     progress: Float,
@@ -281,36 +219,26 @@ fun SegmentedEnergyBar(
     segments: Int = 10,
     height: Dp = 8.dp,
 ) {
-    val clamped = progress.coerceIn(0f, 1f)
+    val animated by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessVeryLow),
+        label = "GaugeFill",
+    )
     Canvas(modifier.fillMaxWidth().height(height)) {
         val gap = 2.5.dp.toPx()
-        val totalGap = gap * (segments - 1)
-        val segWidth = ((size.width - totalGap) / segments).coerceAtLeast(1f)
-        val filledFloat = clamped * segments
+        val segWidth = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(1f)
+        val filledFloat = animated * segments
         repeat(segments) { index ->
             val x = index * (segWidth + gap)
             val fill = (filledFloat - index).coerceIn(0f, 1f)
-            // Recessed dark groove
-            drawRoundRect(
-                color = InkDeep.copy(alpha = 0.9f),
-                topLeft = Offset(x, 0f),
-                size = Size(segWidth, size.height),
-                cornerRadius = CornerRadius(1.5.dp.toPx()),
-            )
-            drawRoundRect(
-                color = OutlineInk.copy(alpha = 0.45f),
-                topLeft = Offset(x, 0f),
-                size = Size(segWidth, size.height),
-                cornerRadius = CornerRadius(1.5.dp.toPx()),
-                style = Stroke(0.6.dp.toPx()),
-            )
+            drawRoundRect(InkDeep.copy(alpha = 0.92f), Offset(x, 0f), Size(segWidth, size.height), CornerRadius(1.5.dp.toPx()))
+            drawRoundRect(OutlineInk.copy(alpha = 0.45f), Offset(x, 0f), Size(segWidth, size.height), CornerRadius(1.5.dp.toPx()), style = Stroke(0.6.dp.toPx()))
             if (fill > 0f) {
-                val activeBrush = Brush.horizontalGradient(
-                    listOf(color.copy(alpha = 0.78f), color, if (fill < 1f) AntiqueBright else color),
-                    startX = x, endX = x + segWidth * fill,
-                )
                 drawRoundRect(
-                    brush = activeBrush,
+                    brush = Brush.horizontalGradient(
+                        listOf(color.copy(alpha = 0.8f), color, if (fill < 1f) AntiqueBright else color),
+                        startX = x, endX = x + segWidth * fill,
+                    ),
                     topLeft = Offset(x, 0f),
                     size = Size(segWidth * fill, size.height),
                     cornerRadius = CornerRadius(1.5.dp.toPx()),
@@ -327,7 +255,7 @@ fun SegmentedShareBar(
     modifier: Modifier = Modifier,
 ) {
     Canvas(
-        modifier.fillMaxWidth().height(11.dp)
+        modifier.fillMaxWidth().height(12.dp)
             .clip(Cut(3f))
             .background(InkDeep)
             .border(0.8.dp, OutlineInk.copy(alpha = 0.8f), Cut(3f))
@@ -338,17 +266,8 @@ fun SegmentedShareBar(
             val w = (size.width * fraction).coerceAtLeast(0f)
             if (w > 0f) {
                 val segW = if (index < shares.lastIndex) (w - divider).coerceAtLeast(1f) else w
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(color, color.copy(alpha = 0.65f))),
-                    topLeft = Offset(x, 0f),
-                    size = Size(segW, size.height),
-                )
-                drawLine(
-                    Paper.copy(alpha = 0.35f),
-                    Offset(x, 1.dp.toPx()),
-                    Offset(x + segW, 1.dp.toPx()),
-                    1.dp.toPx(),
-                )
+                drawRect(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.65f))), Offset(x, 0f), Size(segW, size.height))
+                drawLine(Paper.copy(alpha = 0.4f), Offset(x, 1.dp.toPx()), Offset(x + segW, 1.dp.toPx()), 1.dp.toPx())
             }
             x += w
         }
@@ -368,30 +287,39 @@ fun Headline(text: String, modifier: Modifier = Modifier, size: Int = 29, color:
     )
 }
 
+/** Metaphor-style section header with crimson brush slash behind diamond crest & gold rule. */
 @Composable
 fun Section(title: String, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // Ornate JRPG diamond crest marker
-        Canvas(Modifier.size(16.dp)) {
-            val c = Offset(size.width / 2f, size.height / 2f)
-            drawDiamond(c, size.minDimension * 0.44f, Antique.copy(alpha = 0.85f), strokeOnly = true, strokeWidth = 1.4.dp.toPx())
-            drawDiamond(c, size.minDimension * 0.21f, AntiqueBright)
+    Box(Modifier.fillMaxWidth()) {
+        // Dramatic slanted carmine ink stroke behind section title
+        Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+            val slash = Path().apply {
+                moveTo(0f, size.height * 0.72f)
+                lineTo(size.width * 0.34f, size.height * 0.25f)
+                lineTo(size.width * 0.40f, size.height * 0.46f)
+                lineTo(0f, size.height * 0.92f)
+                close()
+            }
+            drawPath(slash, Brush.horizontalGradient(listOf(Carmine.copy(alpha = 0.34f), Color.Transparent)))
         }
-        Headline(title, Modifier.padding(start = 9.dp).weight(1f), size = 24)
-        if (action != null && onAction != null) Link(action, onAction)
-    }
-    Box(Modifier.fillMaxWidth().padding(top = 5.dp).height(5.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(5.dp)) {
-            val y = size.height / 2f
-            drawLine(
-                brush = Brush.horizontalGradient(
-                    listOf(AntiqueBright.copy(alpha = 0.9f), Antique.copy(alpha = 0.65f), OutlineInk, Color.Transparent),
-                ),
-                start = Offset(0f, y),
-                end = Offset(size.width, y),
-                strokeWidth = 1.2.dp.toPx(),
-            )
-            drawDiamond(Offset(26.dp.toPx(), y), 2.2.dp.toPx(), AntiqueBright)
+        Column {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Canvas(Modifier.size(16.dp)) {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    drawDiamond(c, size.minDimension * 0.45f, Antique.copy(alpha = 0.9f), strokeOnly = true, strokeWidth = 1.4.dp.toPx())
+                    drawDiamond(c, size.minDimension * 0.21f, CarmineBright)
+                }
+                Headline(title, Modifier.padding(start = 9.dp).weight(1f), size = 24)
+                if (action != null && onAction != null) Link(action, onAction)
+            }
+            Canvas(Modifier.fillMaxWidth().padding(top = 4.dp).height(5.dp)) {
+                val y = size.height / 2f
+                drawLine(
+                    brush = Brush.horizontalGradient(listOf(CarmineBright.copy(alpha = 0.85f), AntiqueBright.copy(alpha = 0.9f), OutlineInk, Color.Transparent)),
+                    start = Offset(0f, y), end = Offset(size.width, y), strokeWidth = 1.3.dp.toPx(),
+                )
+                drawDiamond(Offset(28.dp.toPx(), y), 2.3.dp.toPx(), AntiqueBright)
+            }
         }
     }
 }
@@ -406,13 +334,8 @@ fun LedgerPanel(
     Column(
         modifier
             .fillMaxWidth()
-            .background(
-                Brush.linearGradient(
-                    listOf(PanelRaised.copy(alpha = 0.92f), Panel, Ink.copy(alpha = 0.95f)),
-                ),
-                shape,
-            )
-            .border(1.dp, accent.copy(alpha = 0.34f), shape)
+            .background(Brush.linearGradient(listOf(PanelRaised.copy(alpha = 0.94f), Panel, InkDeep.copy(alpha = 0.95f))), shape)
+            .border(1.dp, accent.copy(alpha = 0.38f), shape)
             .hudFiligree(accent = accent, bracketLength = 10.dp, inset = 4.dp, cornerCut = 13.dp)
             .padding(15.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
@@ -421,7 +344,7 @@ fun LedgerPanel(
 }
 
 @Composable
-fun Link(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Jade) {
+fun Link(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = JadeBright) {
     Box(
         modifier.heightIn(min = 48.dp).tactileClickable(role = Role.Button, pressedScale = 0.94f, onClick = onClick)
             .padding(horizontal = 8.dp),
@@ -434,30 +357,27 @@ fun Link(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color
 @Composable
 fun Action(text: String, modifier: Modifier = Modifier, primary: Boolean = true, onClick: () -> Unit) {
     val shape = Cut(10f)
-    val bgBrush = if (primary) {
-        Brush.verticalGradient(listOf(Carmine, CarmineDeep))
-    } else {
-        Brush.verticalGradient(listOf(PanelRaised, Panel))
-    }
-    val edge = if (primary) Antique.copy(alpha = 0.72f) else OutlineInk
+    val bgBrush = if (primary) Brush.verticalGradient(listOf(CarmineBright, Carmine, CarmineDeep))
+    else Brush.verticalGradient(listOf(PanelRaised, Panel))
+    val edge = if (primary) AntiqueBright.copy(alpha = 0.78f) else OutlineInk
     Box(
         modifier
             .heightIn(min = 48.dp)
-            .tactileClickable(role = Role.Button, pressedScale = 0.96f, onClick = onClick)
+            .tactileClickable(role = Role.Button, pressedScale = 0.955f, onClick = onClick)
             .clip(shape)
             .background(bgBrush)
             .border(1.dp, edge, shape)
             .drawWithContent {
                 drawContent()
                 val inset = 4.dp.toPx()
-                val rimColor = if (primary) Rose.copy(alpha = 0.48f) else Antique.copy(alpha = 0.28f)
+                val rimColor = if (primary) Rose.copy(alpha = 0.55f) else Antique.copy(alpha = 0.32f)
                 drawLine(rimColor, Offset(inset, 1.5.dp.toPx()), Offset(size.width - 10.dp.toPx(), 1.5.dp.toPx()), 1.dp.toPx())
-                drawDiamond(Offset(inset + 3.5.dp.toPx(), size.height / 2f), 2.dp.toPx(), if (primary) AntiqueBright.copy(alpha = 0.85f) else Jade.copy(alpha = 0.65f))
+                drawDiamond(Offset(inset + 3.5.dp.toPx(), size.height / 2f), 2.dp.toPx(), if (primary) AntiqueBright else Jade.copy(alpha = 0.7f))
             }
             .padding(start = 20.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Paper, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
+        Text(text, color = Paper, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.35.sp)
     }
 }
 
@@ -468,11 +388,10 @@ fun Badge(text: String, color: Color = Jade) {
         text,
         Modifier
             .background(color.copy(alpha = 0.14f), shape)
-            .border(0.8.dp, color.copy(alpha = 0.42f), shape)
+            .border(0.8.dp, color.copy(alpha = 0.44f), shape)
             .padding(horizontal = 7.dp, vertical = 2.5.dp),
         color = color, fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
-        letterSpacing = 0.2.sp,
-        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        letterSpacing = 0.2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -488,29 +407,17 @@ fun Rule(accent: Color = OutlineInk) = Spacer(
 )
 
 @Composable
-fun DiamondIconCrest(
-    icon: String,
-    color: Color,
-    modifier: Modifier = Modifier.size(38.dp),
-) {
+fun DiamondIconCrest(icon: String, color: Color, modifier: Modifier = Modifier.size(38.dp)) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val c = Offset(size.width / 2f, size.height / 2f)
             val r = size.minDimension * 0.48f
             val path = Path().apply {
-                moveTo(c.x, c.y - r)
-                lineTo(c.x + r, c.y)
-                lineTo(c.x, c.y + r)
-                lineTo(c.x - r, c.y)
-                close()
+                moveTo(c.x, c.y - r); lineTo(c.x + r, c.y); lineTo(c.x, c.y + r); lineTo(c.x - r, c.y); close()
             }
-            drawPath(
-                path,
-                brush = Brush.linearGradient(listOf(color.copy(alpha = 0.24f), InkDeep.copy(alpha = 0.85f))),
-            )
-            drawPath(path, color.copy(alpha = 0.65f), style = Stroke(1.1.dp.toPx()))
-            val inner = r * 0.78f
-            drawDiamond(c, inner, color.copy(alpha = 0.24f), strokeOnly = true, strokeWidth = 0.6.dp.toPx())
+            drawPath(path, Brush.linearGradient(listOf(color.copy(alpha = 0.26f), InkDeep.copy(alpha = 0.88f))))
+            drawPath(path, color.copy(alpha = 0.72f), style = Stroke(1.1.dp.toPx()))
+            drawDiamond(c, r * 0.78f, color.copy(alpha = 0.26f), strokeOnly = true, strokeWidth = 0.6.dp.toPx())
         }
         Sigil(icon, color, Modifier.size(16.dp))
     }
@@ -526,14 +433,14 @@ fun BrassCompassTicks(
     Canvas(modifier) {
         val c = Offset(size.width / 2f, size.height / 2f)
         val rOuter = size.minDimension * radiusFactor
-        drawCircle(color.copy(alpha = 0.28f), rOuter, c, style = Stroke(0.75.dp.toPx()))
+        drawCircle(color.copy(alpha = 0.30f), rOuter, c, style = Stroke(0.8.dp.toPx()))
         for (i in 0 until tickCount) {
             val angle = Math.toRadians(i * (360.0 / tickCount))
             val major = i % (tickCount / 4) == 0
             val len = if (major) 5.dp.toPx() else 2.5.dp.toPx()
             val start = Offset(c.x + cos(angle).toFloat() * (rOuter - len), c.y + sin(angle).toFloat() * (rOuter - len))
             val end = Offset(c.x + cos(angle).toFloat() * rOuter, c.y + sin(angle).toFloat() * rOuter)
-            drawLine(color.copy(alpha = if (major) 0.7f else 0.3f), start, end, if (major) 1.3.dp.toPx() else 0.75.dp.toPx())
+            drawLine(color.copy(alpha = if (major) 0.78f else 0.32f), start, end, if (major) 1.35.dp.toPx() else 0.75.dp.toPx())
         }
     }
 }
@@ -547,10 +454,7 @@ fun Sigil(name: String, color: Color, modifier: Modifier = Modifier.size(23.dp))
         val stroke = unit / 12.5f
         fun wire(vararg p: Pair<Int, Int>) {
             p.toList().zipWithNext().forEach { (a, b) ->
-                drawLine(
-                    color, point(a.first.toFloat(), a.second.toFloat()),
-                    point(b.first.toFloat(), b.second.toFloat()), stroke, StrokeCap.Round,
-                )
+                drawLine(color, point(a.first.toFloat(), a.second.toFloat()), point(b.first.toFloat(), b.second.toFloat()), stroke, StrokeCap.Round)
             }
         }
         fun ring(radius: Int, x: Int = 12, y: Int = 12) {
@@ -563,14 +467,11 @@ fun Sigil(name: String, color: Color, modifier: Modifier = Modifier.size(23.dp))
             }
             "journal" -> {
                 wire(4 to 3, 17 to 3, 21 to 7, 21 to 21, 4 to 21, 4 to 3)
-                wire(8 to 8, 15 to 8)
-                wire(8 to 12, 17 to 12)
-                wire(8 to 16, 15 to 16)
+                wire(8 to 8, 15 to 8); wire(8 to 12, 17 to 12); wire(8 to 16, 15 to 16)
             }
             "cards" -> {
                 wire(2 to 5, 18 to 5, 21 to 8, 21 to 18, 5 to 18, 2 to 15, 2 to 5)
-                wire(2 to 10, 21 to 10)
-                wire(6 to 14, 9 to 14)
+                wire(2 to 10, 21 to 10); wire(6 to 14, 9 to 14)
             }
             "settings" -> {
                 ring(7); ring(2)
@@ -588,10 +489,7 @@ fun Sigil(name: String, color: Color, modifier: Modifier = Modifier.size(23.dp))
                 wire(6 to 16, 11 to 10, 15 to 13, 21 to 5); wire(16 to 5, 21 to 5, 21 to 10)
             }
             "refresh" -> {
-                drawArc(
-                    color, 35f, 285f, false, point(4f, 4f), Size(unit * 16 / 24, unit * 16 / 24),
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                )
+                drawArc(color, 35f, 285f, false, point(4f, 4f), Size(unit * 16 / 24, unit * 16 / 24), style = Stroke(stroke, cap = StrokeCap.Round))
                 wire(20 to 4, 20 to 9, 15 to 9)
             }
             "food" -> {

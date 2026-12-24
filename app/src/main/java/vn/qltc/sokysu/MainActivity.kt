@@ -1,6 +1,7 @@
 package vn.qltc.sokysu
 
 import android.app.Application
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -28,6 +29,7 @@ import vn.qltc.sokysu.data.SYNCED
 import vn.qltc.sokysu.data.SyncLog
 import vn.qltc.sokysu.data.Topup
 import vn.qltc.sokysu.data.WalletCard
+import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.LedgerApp
 import java.time.LocalDate
 
@@ -78,6 +80,15 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
             Snapshot(demo, entries, cards, topups, logs, loaded = true)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Snapshot())
+    private val prefs = application.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+    private val _language = MutableStateFlow(AppLang.fromCode(prefs.getString("language", AppLang.EN.code)))
+    val language = _language.asStateFlow()
+
+    fun setLanguage(lang: AppLang) {
+        prefs.edit().putString("language", lang.code).apply()
+        _language.value = lang
+    }
+
     private val _today = MutableStateFlow(LocalDate.now())
     val today = _today.asStateFlow()
     private val _sync = MutableStateFlow(SyncState())
