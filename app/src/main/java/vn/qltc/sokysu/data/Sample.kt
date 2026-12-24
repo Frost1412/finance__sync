@@ -15,11 +15,11 @@ fun sampleLedger(today: LocalDate): SampleLedger {
     val entries = mutableListOf<Entry>()
     fun add(
         date: LocalDate, time: String, merchant: String, cents: Long, category: String, card: WalletCard?,
-        share: Long? = null, kind: Kind = Kind.EXPENSE,
+        share: Long? = null, kind: Kind = Kind.EXPENSE, method: PayMethod = PayMethod.MONEY,
     ) {
         val entry = Entry(
             id = "demo-${entries.size}", date = date.toString(), time = time, merchant = merchant, amount = cents,
-            currency = "EUR", cardId = card?.id ?: CASH, cardName = card?.name ?: "Tiền mặt", category = category,
+            currency = "EUR", cardId = card?.id ?: method.id, cardName = card?.name ?: method.storedName, category = category,
             split = share != null, myShare = share, kind = kind.name, sync = SYNCED,
         )
         entries += if (share == null) entry else entry.copy(splitNote = splitSummary(listOf(entry), listOf(share, cents - share)))
@@ -61,8 +61,10 @@ fun sampleLedger(today: LocalDate): SampleLedger {
         if (date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.FRIDAY && random.nextBoolean()) {
             add(date, "19:40", kitchens[random.nextInt(3)], random.nextLong(1300, 3200), "Ăn uống", revolut)
         }
-        if (random.nextInt(9) == 0) add(date, "16:20", "Deutsche Bahn", random.nextLong(900, 4200), "Di chuyển", visa)
-        if (random.nextInt(16) == 0) add(date, "15:00", errands[random.nextInt(3)], random.nextLong(1200, 4800), "Mua sắm", visa)
+        if (random.nextInt(9) == 0) add(date, "16:20", "Deutsche Bahn", random.nextLong(900, 4200), "Di chuyển", null, method = PayMethod.EWALLET)
+        if (random.nextInt(16) == 0) {
+            add(date, "15:00", errands[random.nextInt(3)], random.nextLong(1200, 4800), "Mua sắm", null, method = PayMethod.TRANSFER)
+        }
     }
     return SampleLedger(
         listOf(revolut, visa), entries,

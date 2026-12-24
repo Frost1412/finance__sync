@@ -50,7 +50,6 @@ import java.time.format.DateTimeFormatter
 import vn.qltc.sokysu.Reminder
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
-import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.FAILED
@@ -63,6 +62,7 @@ import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.needsCard
+import vn.qltc.sokysu.data.payMethod
 import vn.qltc.sokysu.data.resolveCard
 import vn.qltc.sokysu.data.searchText
 import vn.qltc.sokysu.data.spending
@@ -75,7 +75,7 @@ data class JournalFilter(val query: String = "", val category: String = "", val 
         (category.isEmpty() || entry.category == category) &&
             (from.isEmpty() || entry.date >= from) && (to.isEmpty() || entry.date <= to) &&
             (!open || isOpen(entry, cards)) &&
-            (words.isEmpty() || searchText("${entry.merchant} ${entry.note} ${entry.category} ${s.categoryLabel(entry.category)} ${entry.cardName}").let { text -> words.all { it in text } })
+            (words.isEmpty() || searchText("${entry.merchant} ${entry.note} ${entry.category} ${s.categoryLabel(entry.category)} ${entry.cardName} ${payMethod(entry)?.let(s::methodLabel).orEmpty()}").let { text -> words.all { it in text } })
 
     companion object {
         val Saver = listSaver<JournalFilter, Any>(
@@ -167,7 +167,7 @@ fun LazyListScope.cardsScreen(state: Snapshot, today: LocalDate, s: AppStrings, 
         Action(s.addCard, onClick = add)
         if (state.cards.isEmpty()) Quiet(s.cardsEmptyHint, Modifier.padding(top = 10.dp))
     }
-    val unknown = state.activeEntries.count { it.cardId != CASH && resolveCard(it, state.cards) == null }
+    val unknown = state.activeEntries.count { needsCard(it, state.cards) }
     if (unknown > 0) item {
         LedgerPanel(accent = Rose) { Quiet(s.unassignedWarning(unknown)) }
     }
@@ -265,13 +265,13 @@ fun TransactionRow(
     showDate: Boolean = false, modifier: Modifier = Modifier, open: () -> Unit,
 ) {
     val card = resolveCard(entry, cards)
-    val isCash = entry.cardId == CASH || entry.cardName == "Tiền mặt"
+    val method = payMethod(entry)
     val color = when {
         card != null -> cardColor(card)
-        isCash -> Antique
+        method != null -> methodColor(method)
         else -> Rose
     }
-    val name = card?.name ?: if (isCash) s.cashLabel else s.assignCardShort
+    val name = card?.name ?: method?.let(s::methodLabel) ?: s.assignCardShort
     val icon = if (entry.effectiveKind == Kind.TOPUP) "cards" else categoryIcon(entry.category)
     val shape = Cut(10f)
     Row(

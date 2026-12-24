@@ -51,6 +51,16 @@ class HabitTest {
     }
 
     @Test
+    fun aLimitInAnotherCurrencyStaysVisible() {
+        val day = LocalDate.of(2026, 12, 22)
+        val rows = listOf(entry("2026-12-05", 9000, "Chợ"), entry("2026-12-06", 700, "Chợ").copy(currency = "USD"), entry("2026-12-07", 100, "Chợ"))
+        val view = overviewOf(rows, emptyList(), listOf(Goal("USD", amount = 1000)), emptyList(), day)
+        assertEquals("EUR", view.currency)
+        assertNull(view.budget)
+        assertEquals(700L, view.otherBudgets.single().spent)
+    }
+
+    @Test
     fun usualMonthSkipsPartialMonths() {
         val values = spendingValues(listOf(
             entry("2026-10-20", 700, "Chợ"), entry("2026-11-10", 4000, "Chợ"), entry("2026-12-10", 6000, "Chợ"),

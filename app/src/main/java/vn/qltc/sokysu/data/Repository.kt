@@ -60,7 +60,7 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
             current.date == entry.date && current.merchant == entry.merchant
         writeEntry(entry.copy(
             cardId = cardId,
-            cardName = card?.name ?: if (cardId == CASH) "Tiền mặt" else entry.cardName,
+            cardName = card?.name ?: PayMethod.of(cardId)?.storedName ?: entry.cardName,
             split = retainSplit, myShare = if (retainSplit) current?.myShare else null,
             splitNote = if (retainSplit) current?.splitNote.orEmpty() else "",
         ))

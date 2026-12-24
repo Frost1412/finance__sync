@@ -86,6 +86,15 @@ class LedgerStorageTest {
         Unit
     }
 
+    @Test
+    fun methodsWithoutACardKeepTheirStoredNameThroughEditsAndRefunds() = runBlocking {
+        val repository = memory()
+        repository.save(Entry(id = "qr", date = "2026-12-24", time = "10:00", amount = 1000, currency = "VND",
+            merchant = "Quán", cardId = PayMethod.TRANSFER.id, cardName = "Bank transfer"), cardUpdated = true)
+        repository.refund("qr", 400, "2026-12-24", "11:00")
+        assertEquals(setOf("transfer" to "Chuyển khoản"), repository.dao.allEntries().map { it.cardId to it.cardName }.toSet())
+    }
+
     private val opened = mutableListOf<LedgerDatabase>()
     private fun memory() = Repository(
         Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).allowMainThreadQueries().build().also { opened += it },

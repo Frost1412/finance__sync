@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
 import vn.qltc.sokysu.data.DashboardRange
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.Wording
 import vn.qltc.sokysu.data.displayDate
 import java.time.DayOfWeek
@@ -256,8 +257,14 @@ data class AppStrings(
         }
     }
 
-    fun paymentLabel(key: String, rawLabel: String): String = when {
-        key == "cash" -> cashLabel
+    fun methodLabel(method: PayMethod): String = when (method) {
+        PayMethod.MONEY -> cashLabel
+        PayMethod.TRANSFER -> pick("Chuyển khoản", "Bank transfer")
+        PayMethod.EWALLET -> pick("Ví điện tử", "E-wallet")
+        PayMethod.BANK_CARD -> pick("Thẻ ngân hàng", "Bank card")
+    }
+
+    fun paymentLabel(key: String, rawLabel: String): String = PayMethod.of(key)?.let(::methodLabel) ?: when {
         key == "unknown" -> if (lang == AppLang.VI) "Thẻ chưa gán" else "Unassigned"
         else -> rawLabel
     }
@@ -462,7 +469,7 @@ val viStrings = AppStrings(
     txCount = { "$it giao dịch" },
     openDay = "Mở ngày ›",
     viewMonth = "Xem tháng ›",
-    byCategory = "Chi theo danh mục",
+    byCategory = "Theo danh mục",
     showLess = "Thu gọn",
     showMoreMethods = { "Xem thêm $it phương thức" },
     journalTitle = "Nhật ký",

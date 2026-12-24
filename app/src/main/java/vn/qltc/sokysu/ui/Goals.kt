@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,22 +26,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import kotlin.math.abs
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.data.BACKSPACE
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.challenges
+import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.spendingValues
+import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.data.usualMonth
 
@@ -57,6 +63,12 @@ fun LazyListScope.goalsPage(view: Overview, s: AppStrings, edit: (Goal) -> Unit)
                 Quiet(moneyText(budget.allowance, view.currency).let { s.pick("Để giữ nhịp, chi khoảng $it mỗi ngày từ hôm nay.", "To stay on pace, spend about $it a day from today.") })
                 Action(s.pick("Đổi hạn mức", "Change limit"), primary = false) { edit(budget.goal) }
             }
+        }
+    }
+    items(view.otherBudgets, key = { "overall-" + it.goal.currency }) { budget ->
+        LedgerPanel(Modifier.tactileClickable(role = Role.Button, pressedScale = .98f) { edit(budget.goal) }, accent = Jade) {
+            Headline(s.pick("Cả tháng", "Whole month") + " · " + budget.goal.currency, size = 20)
+            BudgetSummary(budget)
         }
     }
     item("by-category") { Column { Section(s.byCategory, s.pick("Thêm", "Add")) { edit(Goal(view.currency, firstFree(view), 0)) } } }
@@ -96,7 +108,7 @@ private fun BudgetSummary(budget: BudgetStatus) {
     }
 }
 
-/** Offers three levels taken from the user's own past months before asking for a number. */
+/** Same keypad as a new expense. Three levels come from the user's own past months, one tap each. */
 @Composable
 fun GoalForm(model: LedgerModel, state: Snapshot, goal: Goal, currencies: List<String>, today: LocalDate, close: () -> Unit) {
     val s = LocalStrings.current
@@ -104,32 +116,65 @@ fun GoalForm(model: LedgerModel, state: Snapshot, goal: Goal, currencies: List<S
     val existing = goal.amount > 0
     var currency by rememberSaveable { mutableStateOf(goal.currency) }
     var category by rememberSaveable { mutableStateOf(goal.category) }
-    var amount by rememberSaveable { mutableStateOf(if (existing) typedAmount(goal.amount, goal.currency) else "") }
+    var amount by rememberSaveable { mutableStateOf(if (existing) wholeAmount(goal.amount, goal.currency) else "") }
+    /** A ready-made figure is replaced by the next digit instead of growing by it. */
+    var replace by rememberSaveable { mutableStateOf(existing) }
     val values = remember(state.activeEntries) { spendingValues(state.activeEntries, own = true) }
     val usual = remember(values, currency, category) { usualMonth(values, currency, category, today) }
-    Form(if (goal.overall) s.pick("Hạn mức tháng", "Monthly limit") else s.pick("Hạn mức danh mục", "Category limit"), work, close) {
-        if (!goal.overall && !existing) Choice(s.categoryField, category, categories.map { it to s.categoryLabel(it) }) { category = it }
-        if (!existing && currencies.size > 1) Choice(s.currencyField, currency, currencies.map { it to it }) { currency = it }
-        if (usual != null) {
-            Quiet(moneyText(usual, currency).let {
-                s.pick("Một tháng gần đây của bạn thường khoảng $it. Chọn mức muốn thử:", "A recent month usually comes to about $it. Pick a level to try:")
-            })
-            val levels = listOf(s.pick("Nhẹ nhàng", "Gentle"), s.pick("Vừa sức", "Steady"), s.pick("Thử thách", "Bold"))
-            levels.zip(challenges(usual, currency)).forEach { (name, value) ->
-                val text = typedAmount(value, currency)
-                Level(name, moneyText(value, currency), text == amount) { amount = text }
+    Overlay({ if (!work.busy) close() }) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction("close", s.close) { if (!work.busy) close() }
+            Text(
+                if (goal.overall) s.pick("Hạn mức tháng", "Monthly limit") else s.pick("Hạn mức danh mục", "Category limit"),
+                Modifier.weight(1f).padding(start = 6.dp), color = Paper, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (existing) Link(s.pick("Bỏ hạn mức", "Remove"), { work.submit { model.edit { removeGoal(goal) }; close() } }, color = Rose)
+        }
+        AmountLine(amount, currency) {
+            // A limit is stored per currency, so an existing one keeps its own.
+            if (!existing) CurrencyMenu(currency, currencyChoices(currencies)) { currency = it; amount = ""; replace = false }
+        }
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            if (!goal.overall) {
+                if (existing) Quiet(s.categoryLabel(category)) else CategoryGrid(category) { category = it }
             }
-        } else Quiet(s.pick("Chưa đủ một tháng dữ liệu để gợi ý. Nhập con số bạn thấy hợp lý, đổi lúc nào cũng được.",
-            "There is not a full month of data to suggest from yet. Enter what feels right, you can change it any time."))
-        Field(s.pick("Số tiền mỗi tháng ($currency)", "Amount per month ($currency)"), amount, { amount = it }, keyboard = KeyboardType.Decimal)
-        BigAction(s.pick("Lưu hạn mức", "Save limit"), enabled = !work.busy) {
+            if (usual != null) {
+                Quiet(moneyText(usual, currency).let {
+                    s.pick("Một tháng gần đây của bạn thường khoảng $it. Chọn mức muốn thử:", "A recent month usually comes to about $it. Pick a level to try:")
+                })
+                val levels = listOf(s.pick("Nhẹ nhàng", "Gentle"), s.pick("Vừa sức", "Steady"), s.pick("Thử thách", "Bold"))
+                levels.zip(challenges(usual, currency)).forEach { (name, value) ->
+                    val text = wholeAmount(value, currency)
+                    Level(name, moneyText(value, currency), text == amount) { amount = text; replace = true }
+                }
+            } else Quiet(s.pick("Chưa đủ một tháng dữ liệu để gợi ý. Nhập con số bạn thấy hợp lý, đổi lúc nào cũng được.",
+                "There is not a full month of data to suggest from yet. Enter what feels right, you can change it any time."))
+        }
+        if (work.error.isNotBlank()) Text(work.error, color = Rose, fontWeight = FontWeight.SemiBold)
+        Keypad(currency) { key ->
+            amount = typeAmount(if (replace && key != BACKSPACE) "" else amount, key, currency)
+            replace = false
+        }
+        val ready = amount.any { it in '1'..'9' }
+        BigAction(
+            if (ready) s.pick("Lưu hạn mức", "Save limit") else s.pick("Nhập số tiền", "Enter an amount"),
+            Modifier.padding(vertical = 10.dp), enabled = ready && !work.busy,
+        ) {
             work.submit {
-                model.edit { saveGoal(Goal(currency, category, parseMoney(amount, currency))) }
+                model.edit { saveGoal(Goal(currency, category, parseMoney(amount.trimEnd(','), currency))) }
                 close()
             }
         }
-        if (existing) Link(s.pick("Bỏ hạn mức này", "Remove this limit"), { work.submit { model.edit { removeGoal(goal) }; close() } }, color = Rose)
     }
+}
+
+/** "800" rather than "800,00": there is nothing to edit in empty decimals. */
+private fun wholeAmount(amount: Long, currency: String): String = typedAmount(amount, currency).let { text ->
+    if (',' in text) text.trimEnd('0').trimEnd(',') else text
 }
 
 @Composable

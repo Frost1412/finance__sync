@@ -58,6 +58,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 import vn.qltc.sokysu.data.CategoryTrend
 import vn.qltc.sokysu.data.OTHER
+import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.PaymentSpending
 import vn.qltc.sokysu.data.SpendingPoint
 import vn.qltc.sokysu.data.compactMoney
@@ -322,7 +323,7 @@ fun PaymentCard(payments: List<PaymentSpending>, total: Long, currency: String, 
                     .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                DiamondIconCrest(if (payment.key == "cash") "diamond" else "cards", color, Modifier.size(34.dp))
+                DiamondIconCrest(PayMethod.of(payment.key)?.let(::methodIcon) ?: "cards", color, Modifier.size(34.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.paymentLabel(payment.key, payment.label), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(shareText(payment.amount, total, s), color = Muted, fontSize = 12.5.sp)
@@ -336,4 +337,4 @@ fun PaymentCard(payments: List<PaymentSpending>, total: Long, currency: String, 
 }
 
 private fun paymentColor(payment: PaymentSpending): Color =
-    payment.card?.let(::cardColor) ?: if (payment.key == "cash") Antique else Muted
+    payment.card?.let(::cardColor) ?: PayMethod.of(payment.key)?.let(::methodColor) ?: Muted

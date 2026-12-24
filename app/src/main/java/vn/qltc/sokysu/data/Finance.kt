@@ -59,6 +59,10 @@ private fun unitSymbol(currency: String) = when (currency) {
     else -> currency
 }
 
+/** What the currency button offers: the ones in use first, then common ones. Any other code goes through the full form. */
+fun currencyChoices(used: List<String>): List<String> =
+    (used + defaultCurrency + listOf("VND", "EUR", "USD", "GBP", "JPY", "KRW", "CNY", "THB", "SGD", "AUD")).distinct()
+
 const val BACKSPACE = "⌫"
 
 /** One keypad press on an amount written as "12,5". Presses that would break it are ignored. */
@@ -162,7 +166,7 @@ fun categorize(merchant: String): String {
 }
 
 fun resolveCard(entry: Entry, cards: List<WalletCard>): WalletCard? {
-    if (entry.cardId == CASH || entry.cardName == "Tiền mặt") return null
+    if (payMethod(entry) != null) return null
     val names = listOf(entry.cardRaw.trim(), entry.cardName.trim()).filter { it.isNotBlank() && it != UNKNOWN }
     return cards.firstOrNull { it.id == entry.cardId } ?: cards.singleOrNull { card ->
         card.currency == entry.currency && (listOf(card.name) + card.aliasList).any { value ->

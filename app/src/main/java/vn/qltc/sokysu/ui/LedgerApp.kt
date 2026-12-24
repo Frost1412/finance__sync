@@ -104,7 +104,6 @@ private sealed interface Sheet {
     data class Card(val card: WalletCard? = null) : Sheet
     data class Fund(val cardId: String, val reconcile: Boolean) : Sheet
     data class Refund(val entryId: String) : Sheet
-    data class Limit(val goal: Goal) : Sheet
     data object Connection : Sheet
 }
 
@@ -140,6 +139,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     var modal by remember { mutableStateOf<Sheet?>(null) }
     var quick by remember { mutableStateOf<QuickRequest?>(null) }
     var closing by remember { mutableStateOf<LocalDate?>(null) }
+    var limit by remember { mutableStateOf<Goal?>(null) }
 
     fun go(target: Tab) { tab = target; stack = emptyList() }
     fun push(page: String) { if (stack.lastOrNull() != page) stack = stack + page }
@@ -173,7 +173,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
 
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
-    val covered = quick != null || closing != null
+    val covered = quick != null || closing != null || limit != null
     Scaffold(
         // Hidden pages must not be reachable by a screen reader.
         modifier = if (covered) Modifier.clearAndSetSemantics {} else Modifier,
@@ -257,7 +257,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                                     fund = { modal = Sheet.Fund(card.id, it) }, open = { modal = Sheet.Detail(it) },
                                 )
                             }
-                            top == GOALS -> PageList { goalsPage(view, s) { modal = Sheet.Limit(it) } }
+                            top == GOALS -> PageList { goalsPage(view, s) { limit = it } }
                             top == SETTINGS -> PageList {
                                 settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo) { go(Tab.CARDS) }
                             }
@@ -272,7 +272,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                             tabName == Tab.CARDS.name -> PageList { cardsScreen(state, today, s, { modal = Sheet.Card() }, { push(CARD + it) }) }
                             else -> PageList {
                                 todayPage(state, view, today, s, TodayActions(
-                                    goals = { if (view.budget == null) modal = Sheet.Limit(Goal(view.currency, amount = 0)) else push(GOALS) },
+                                    goals = { if (state.goals.isEmpty()) limit = Goal(view.currency, amount = 0) else push(GOALS) },
                                     closeDay = { closing = it }, add = { add() }, repeat = { add(template = it) }, insight = ::follow,
                                     analysis = { go(Tab.ANALYSIS) }, journal = { openJournal(JournalFilter()) },
                                     entry = { modal = Sheet.Detail(it) }, demo = ::showDemo,
@@ -288,9 +288,12 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     Rising(closing) { day ->
         overview?.let { CloseDay(model, state, it, day, today, add = { add(day.toString()) }, close = { closing = null }) }
     }
+    Rising(limit) { goal ->
+        key(goal) { GoalForm(model, state, goal, overview?.currencies.orEmpty(), today) { limit = null } }
+    }
     Rising(quick) { request ->
         key(request.serial) {
-            QuickAdd(model, state, request.date, today, request.template, { quick = null }, { quick = null; modal = Sheet.Edit(it) }, ::saved)
+            QuickAdd(model, state, request.date, today, request.template, { modal = Sheet.Card() }, { quick = null }, { quick = null; modal = Sheet.Edit(it) }, ::saved)
         }
     }
 
@@ -306,7 +309,6 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
             is Sheet.Card -> CardForm(model, sheet.card, ::close)
             is Sheet.Fund -> state.cards.find { it.id == sheet.cardId }?.let { FundForm(model, state, it, sheet.reconcile, ::close) }
             is Sheet.Refund -> state.activeEntries.find { it.id == sheet.entryId }?.let { RefundForm(model, state, it, ::close) }
-            is Sheet.Limit -> GoalForm(model, state, sheet.goal, overview?.currencies.orEmpty(), today, ::close)
             Sheet.Connection -> ConnectionForm(model, connection, ::close)
             null -> Unit
         }

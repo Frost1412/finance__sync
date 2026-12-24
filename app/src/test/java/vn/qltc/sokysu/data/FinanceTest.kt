@@ -8,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class FinanceTest {
     @Test
@@ -71,6 +72,22 @@ class FinanceTest {
     }
 
     @Test
+    fun paymentsWithoutACardAreKnownMethodsAndSurviveSync() {
+        val card = WalletCard(id = "own", name = "Ví điện tử", currency = "EUR")
+        val rows = PayMethod.entries.map { entry(it.id, 100).copy(cardId = it.id, cardName = it.storedName) }
+        assertEquals(PayMethod.entries.toList(), rows.map { payMethod(decodeEntry(it.json())) })
+        assertTrue(rows.none { needsCard(it, listOf(card)) })
+        assertTrue("Thẻ trùng tên không được nhận nhầm", rows.all { resolveCard(it, listOf(card)) == null })
+        val charts = dashboardCharts(spendingValues(rows, false), listOf(card), dashboardPeriods(LocalDate.of(2026, 12, 24), DashboardRange.WEEK), "EUR")
+        assertEquals(PayMethod.entries.map { it.id }.toSet(), charts.payments.map { it.key }.toSet())
+        // A card of the user's own keeps working even when it is called the same.
+        val own = entry("mine", 100).copy(cardId = "own", cardName = "Ví điện tử")
+        assertNull(payMethod(own))
+        assertEquals(card, resolveCard(own, listOf(card)))
+        assertThrows(IllegalArgumentException::class.java) { decodeCard(card.copy(id = "transfer").json()) }
+    }
+
+    @Test
     fun jsonRoundTripKeepsTombstonesAndNormalizesApplePay() {
         val imported = decodeEntry(JSONObject()
             .put("id", "apple").put("amount", "€12,50").put("date", "2026-12-24").put("time", "18:21")
@@ -122,6 +139,15 @@ class FinanceTest {
             assertEquals(moneyText(parseMoney(text, currency), currency).replace(Regex("[,.]?0+(?=\u00a0)"), ""),
                 moneyText(parseMoney(typedAmount(parseMoney(text, currency), currency), currency), currency).replace(Regex("[,.]?0+(?=\u00a0)"), ""))
         }
+    }
+
+    @Test
+    fun currencyButtonOffersValidCodesWithTheOnesInUseFirst() {
+        val choices = currencyChoices(listOf("CHF", "EUR"))
+        assertEquals(listOf("CHF", "EUR"), choices.take(2))
+        assertEquals(choices.distinct(), choices)
+        assertTrue("VND" in choices)
+        assertEquals(choices, choices.map(::currencyCode))
     }
 
     @Test

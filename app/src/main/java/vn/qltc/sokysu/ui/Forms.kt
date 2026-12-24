@@ -68,6 +68,7 @@ import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.OTHER
+import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SYNCED
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.balance
@@ -80,6 +81,7 @@ import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.newId
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
+import vn.qltc.sokysu.data.payMethod
 import vn.qltc.sokysu.data.resolveCard
 import vn.qltc.sokysu.data.suggestCategory
 import vn.qltc.sokysu.data.typedAmount
@@ -265,8 +267,8 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
     val originalCard = entry?.let { resolveCard(it, state.cards) }
     val originalChoice = when {
         originalCard != null -> originalCard.id
-        !editing || entry?.cardId == CASH || entry?.cardName == "Tiền mặt" -> CASH
-        else -> KEEP
+        entry == null -> CASH
+        else -> payMethod(entry)?.id ?: KEEP
     }
     var amount by rememberSaveable { mutableStateOf(entry?.takeIf { it.amount > 0 }?.let { typedAmount(it.amount, it.currency) }.orEmpty()) }
     var currency by rememberSaveable { mutableStateOf(entry?.currency ?: fallbackUnit) }
@@ -289,14 +291,14 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
         })
         if (!lockedKind) Choice(s.typeField, kind, listOf(Kind.EXPENSE, Kind.REFUND).map { it.name to s.kindTitle(it) }) { kind = it }
         Choice(s.methodField, method, buildList {
-            if (kind != Kind.TOPUP.name) add(CASH to s.cashLabel)
+            if (kind != Kind.TOPUP.name) addAll(PayMethod.entries.map { it.id to s.methodLabel(it) })
             if (originalChoice == KEEP) add(KEEP to (entry?.cardRaw?.ifBlank { s.unknownCardLabel } ?: s.unknownCardLabel))
             addAll(state.cards.filter { kind != Kind.TOPUP.name || it.prepaid }.map { it.id to "${it.name} · ${it.currency}" })
         }) {
             method = it
             state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
         }
-        if (method == CASH || method == KEEP) Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
+        if (state.cards.none { it.id == method }) Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
         Choice(s.categoryField, category, (categories + category).distinct().map { it to s.categoryLabel(it) }) { category = it }
         TransactionDateTime(date, time, { date = it }, { time = it })
         Field(s.noteField, note, { note = it }, multiline = true)
@@ -310,7 +312,7 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
                     merchant = merchant.trim().ifBlank { if (method == CASH) s.cashLabel else s.defaultMerchant },
                     date = date, time = time, note = note.trim(), category = category,
                     kind = kind, cardId = if (method == KEEP) value.cardId else method,
-                    cardName = selected?.name ?: if (method == CASH) "Tiền mặt" else value.cardName,
+                    cardName = selected?.name ?: PayMethod.of(method)?.storedName ?: value.cardName,
                     cardRaw = if (method == originalChoice) value.cardRaw else "",
                 )
                 model.edit { save(edited, !editing || method != originalChoice) }
@@ -330,7 +332,7 @@ fun EntryDetail(
     val work = formWork()
     val context = LocalContext.current
     val card = resolveCard(entry, state.cards)
-    val isCash = entry.cardId == CASH || entry.cardName == "Tiền mặt"
+    val method = payMethod(entry)
     val plausible = state.cards.filter { it.currency == entry.currency }
     var assign by rememberSaveable { mutableStateOf("") }
     var confirmation by rememberSaveable { mutableStateOf("") }
@@ -338,14 +340,14 @@ fun EntryDetail(
         Caption(s.kindTitle(entry.effectiveKind).uppercase(), Antique)
         Headline(moneyText(entry.amount, entry.currency), size = 32)
         Quiet("${displayDate(entry.date)} · ${entry.time} · ${s.categoryLabel(entry.category)}")
-        Badge(card?.name ?: if (isCash) s.cashLabel else s.unknownCardLabel, card?.let(::cardColor) ?: Antique)
-        if (entry.cardRaw.isNotBlank() && card == null && !isCash) Quiet(s.walletRawPrefix + entry.cardRaw)
+        Badge(card?.name ?: method?.let(s::methodLabel) ?: s.unknownCardLabel, card?.let(::cardColor) ?: method?.let(::methodColor) ?: Rose)
+        if (entry.cardRaw.isNotBlank() && card == null && method == null) Quiet(s.walletRawPrefix + entry.cardRaw)
         if (entry.note.isNotBlank()) Quiet(entry.note)
         if (entry.location.isNotBlank()) Quiet(entry.location)
         if (!state.demo) {
             Badge(when (entry.sync) { SYNCED -> s.syncSynced; FAILED -> s.syncRetry; else -> s.syncPending }, if (entry.sync == FAILED) Rose else Jade)
         }
-        if (entry.active && card == null && !isCash) {
+        if (entry.active && card == null && method == null) {
             if (plausible.isEmpty()) Quiet(s.noMatchingCardHint(entry.currency))
             if (plausible.isNotEmpty()) {
                 Choice(s.assignCardField, assign.ifBlank { s.chooseCard }, plausible.map { it.id to it.name }) { assign = it }

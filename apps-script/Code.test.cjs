@@ -113,6 +113,16 @@ test('guesses the same categories as the Android app', () => {
   assert.deepEqual(actual, expected);
 });
 
+test('keeps payment methods without a card apart from real cards', () => {
+  const api = harness();
+  const card = {card_name: 'Trùng', card_type: 'PREPAID', currency: 'EUR'};
+  ['cash', 'transfer', 'ewallet', 'bankcard'].forEach((id) => {
+    assert.equal(api.post({kind: 'card', record: {...card, card_id: id}}).code, 400);
+    assert.equal(api.post({id: `tx-${id}`, amount: 1, currency: 'EUR', card_id: id}).status, 'ok');
+  });
+  assert.deepEqual(api.get().transactions.map((row) => row.card_id), ['cash', 'transfer', 'ewallet', 'bankcard']);
+});
+
 test('mirrors topups idempotently and carries deletion through the pull response', () => {
   const api = harness();
   const record = {id: 'topup-1', card_id: 'card-1', tx_type: 'TOPUP', currency: 'EUR', amount: 25};

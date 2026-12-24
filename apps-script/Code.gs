@@ -461,7 +461,7 @@ function normalizeCard(raw) {
     throw new InputError('Invalid card');
   }
   const id = validId(raw.card_id);
-  if (id === 'cash') throw new InputError('Invalid card ID');
+  if (['cash', 'transfer', 'ewallet', 'bankcard'].includes(id)) throw new InputError('Invalid card ID');
   return {
     card_id: id, card_name: name,
     aliases: JSON.stringify(aliases.map((value) => valueString(value, 240)).filter(Boolean)),

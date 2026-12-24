@@ -21,6 +21,22 @@ const val FAILED = "FAILED"
 const val SYNCED = "SYNCED"
 const val OTHER = "Khác"
 
+/**
+ * Ways to pay that need no card of their own. Ids and names are stored with every entry and synced,
+ * so they never change; the label on screen comes from the language in use.
+ */
+enum class PayMethod(val id: String, val storedName: String) {
+    MONEY(CASH, "Tiền mặt"), TRANSFER("transfer", "Chuyển khoản"),
+    EWALLET("ewallet", "Ví điện tử"), BANK_CARD("bankcard", "Thẻ ngân hàng");
+
+    companion object {
+        fun of(id: String): PayMethod? = entries.firstOrNull { it.id == id }
+    }
+}
+
+fun payMethod(entry: Entry): PayMethod? =
+    PayMethod.of(entry.cardId) ?: PayMethod.MONEY.takeIf { entry.cardName == it.storedName }
+
 fun newId(): String = UUID.randomUUID().toString()
 
 enum class Kind(val title: String) {

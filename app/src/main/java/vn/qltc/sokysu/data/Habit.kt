@@ -104,7 +104,7 @@ fun reviews(entries: List<Entry>, cards: List<WalletCard>, checks: Collection<St
 }
 
 fun needsCard(entry: Entry, cards: List<WalletCard>): Boolean =
-    entry.cardId != CASH && entry.cardName != "Tiền mặt" && resolveCard(entry, cards) == null
+    payMethod(entry) == null && resolveCard(entry, cards) == null
 
 /** What this merchant was filed under last time; keywords only for merchants never seen before. */
 fun suggestCategory(merchant: String, entries: List<Entry>): String {
@@ -135,7 +135,7 @@ fun currenciesByUse(entries: List<Entry>, today: LocalDate): List<String> {
 /** Everything the first screen says, always counted as the user's own share. */
 data class Overview(
     val currency: String, val spentToday: Long, val spentMonth: Long, val budget: BudgetStatus?,
-    val categoryBudgets: List<BudgetStatus>, val streak: Streak, val insights: List<Insight>,
+    val categoryBudgets: List<BudgetStatus>, val otherBudgets: List<BudgetStatus>, val streak: Streak, val insights: List<Insight>,
     val frequent: List<Entry>, val currencies: List<String>,
 )
 
@@ -153,6 +153,7 @@ fun overviewOf(
         spentToday = values.filter { it.entry.currency == currency && it.entry.date == today.toString() }.sumOf(SpendingValue::amount),
         spentMonth = month.net, budget = budget,
         categoryBudgets = goals.filter { !it.overall }.map { budgetStatus(it, values, today) }.sortedByDescending(BudgetStatus::used),
+        otherBudgets = goals.filter { it.overall && it.currency != currency }.map { budgetStatus(it, values, today) },
         streak = streak(checks, today), insights = insights(month, budget, wording),
         frequent = frequentEntries(entries, today), currencies = currencies,
     )

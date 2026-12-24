@@ -56,10 +56,10 @@ fun dashboardCharts(
     val payments = expenses.map { value ->
         val entry = value.entry
         val card = resolveCard(entry, cards)
+        val method = payMethod(entry)
         when {
             card != null -> PaymentSpending("card:${card.id}", card.name, value.amount, card)
-            entry.cardId == CASH || entry.cardName == "Tiền mặt" ->
-                PaymentSpending("cash", "Tiền mặt", value.amount, null)
+            method != null -> PaymentSpending(method.id, method.storedName, value.amount, null)
             else -> PaymentSpending("unknown", "Thẻ chưa gán", value.amount, null)
         }
     }.groupBy(PaymentSpending::key).values.map { group ->

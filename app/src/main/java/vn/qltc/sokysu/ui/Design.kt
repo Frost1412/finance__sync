@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
 import vn.qltc.sokysu.R
+import vn.qltc.sokysu.data.PayMethod
 
 // Metaphor: ReFantazio — Obsidian Ink, Illuminated Parchment, Royal Carmine & Gilded Brass
 val InkDeep = Color(0xFF080A0C)
@@ -429,6 +430,20 @@ fun Flame(lit: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+fun methodIcon(method: PayMethod): String = when (method) {
+    PayMethod.MONEY -> "cash"
+    PayMethod.TRANSFER -> "transfer"
+    PayMethod.EWALLET -> "phone"
+    PayMethod.BANK_CARD -> "cards"
+}
+
+fun methodColor(method: PayMethod): Color = when (method) {
+    PayMethod.MONEY -> Antique
+    PayMethod.TRANSFER -> Color(0xFF4C8BCB)
+    PayMethod.EWALLET -> Color(0xFFE58BB0)
+    PayMethod.BANK_CARD -> Color(0xFFC9D3D8)
+}
+
 fun categoryIcon(category: String): String = when (category) {
     "Ăn uống" -> "food"
     "Siêu thị" -> "store"
@@ -562,6 +577,10 @@ fun Sigil(name: String, color: Color, modifier: Modifier = Modifier.size(23.dp))
                 wire(5 to 5, 19 to 5, 19 to 18, 5 to 18, 5 to 5); wire(5 to 11, 19 to 11)
                 wire(8 to 18, 6 to 22); wire(16 to 18, 18 to 22)
             }
+            "cash" -> { wire(2 to 6, 22 to 6, 22 to 18, 2 to 18, 2 to 6); ring(3) }
+            "transfer" -> { wire(3 to 8, 20 to 8); wire(16 to 4, 20 to 8, 16 to 12); wire(21 to 16, 4 to 16); wire(8 to 12, 4 to 16, 8 to 20) }
+            "phone" -> { wire(7 to 2, 17 to 2, 17 to 22, 7 to 22, 7 to 2); wire(11 to 18, 13 to 18) }
+            "clock" -> { ring(9); wire(12 to 7, 12 to 12, 16 to 14) }
             "close" -> { wire(6 to 6, 18 to 18); wire(18 to 6, 6 to 18) }
             "check" -> wire(4 to 13, 10 to 19, 20 to 6)
             "erase" -> { wire(8 to 5, 21 to 5, 21 to 19, 8 to 19, 2 to 12, 8 to 5); wire(11 to 9, 17 to 15); wire(17 to 9, 11 to 15) }

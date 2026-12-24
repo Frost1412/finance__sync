@@ -1,10 +1,14 @@
 package vn.qltc.sokysu.ui
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,10 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -43,6 +51,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Currency
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.BACKSPACE
@@ -50,57 +62,60 @@ import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.OTHER
+import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.currenciesByUse
-import vn.qltc.sokysu.data.dateHeading
+import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.defaultCurrency
+import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.fractionDigits
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
+import vn.qltc.sokysu.data.payMethod
 import vn.qltc.sokysu.data.resolveCard
 import vn.qltc.sokysu.data.suggestCategory
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.data.typedText
 
-private data class Payment(val cardId: String, val name: String, val currency: String, val color: Color) {
-    val key get() = "$cardId:$currency"
-}
-
 /** Amount, tap a category, save. Everything else is guessed from earlier entries and stays editable. */
 @Composable
 fun QuickAdd(
     model: LedgerModel, state: Snapshot, date: String, today: LocalDate, template: Entry?,
-    close: () -> Unit, details: (Entry) -> Unit, saved: (Entry) -> Unit,
+    addCard: () -> Unit, close: () -> Unit, details: (Entry) -> Unit, saved: (Entry) -> Unit,
 ) {
     val s = LocalStrings.current
-    val payments = remember(state.cards, state.activeEntries, s) {
-        val currencies = (currenciesByUse(state.activeEntries, today) + state.cards.map { it.currency })
-            .ifEmpty { listOf(defaultCurrency) }.distinct()
-        state.cards.map { Payment(it.id, it.name, it.currency, cardColor(it)) } +
-            currencies.map { Payment(CASH, if (currencies.size > 1) "${s.cashLabel} · $it" else s.cashLabel, it, Antique) }
+    val currencies = remember(state.cards, state.activeEntries) {
+        (currenciesByUse(state.activeEntries, today) + state.cards.map { it.currency }).ifEmpty { listOf(defaultCurrency) }.distinct()
     }
-    val usual = remember {
-        val last = template ?: state.activeEntries.firstOrNull { it.effectiveKind == Kind.EXPENSE }
-        val card = last?.let { resolveCard(it, state.cards) }
-        payments.firstOrNull { last != null && it.currency == last.currency && it.cardId == (card?.id ?: CASH) } ?: payments.last()
+    val last = remember { template ?: state.activeEntries.firstOrNull { it.effectiveKind == Kind.EXPENSE } }
+    var method by rememberSaveable {
+        mutableStateOf(last?.let { resolveCard(it, state.cards)?.id ?: payMethod(it)?.id } ?: CASH)
     }
+    var currency by rememberSaveable { mutableStateOf(last?.currency ?: currencies.first()) }
+    /** Empty means "now", read when saving rather than when the screen was opened. */
+    var moment by rememberSaveable { mutableStateOf(if (date == today.toString()) "" else "${date}T${nowTime()}") }
     var amount by rememberSaveable { mutableStateOf(template?.let { typedAmount(it.amount, it.currency) }.orEmpty()) }
     var merchant by rememberSaveable { mutableStateOf(template?.merchant.orEmpty()) }
     var chosen by rememberSaveable { mutableStateOf(template?.category.orEmpty()) }
-    var method by rememberSaveable { mutableStateOf(usual.key) }
-    val payment = payments.firstOrNull { it.key == method } ?: usual
+    val card = state.cards.firstOrNull { it.id == method }
     val category = chosen.ifEmpty { remember(merchant, state.activeEntries) { suggestCategory(merchant, state.activeEntries) } }
     val work = formWork()
     val focus = LocalFocusManager.current
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
+    fun useCurrency(unit: String) {
+        // Two decimals typed for euros mean nothing in đồng.
+        if (fractionDigits(unit) < fractionDigits(currency)) amount = amount.substringBefore(',')
+        currency = unit
+    }
     fun draft(): Entry {
+        val at = if (moment.isEmpty()) LocalDateTime.now() else LocalDateTime.parse(moment)
         val value = amount.trimEnd(',').ifEmpty { "0" }
         return Entry(
-            id = work.id, date = date, time = nowTime(), amount = parseMoney(value, payment.currency), currency = payment.currency,
+            id = work.id, date = at.toLocalDate().toString(), time = at.format(clock), amount = parseMoney(value, currency), currency = currency,
             merchant = merchant.trim().ifBlank { if (category == OTHER) s.pick("Khoản chi", "Expense") else s.categoryLabel(category) },
-            cardId = payment.cardId, cardName = if (payment.cardId == CASH) "Tiền mặt" else payment.name, category = category,
+            cardId = method, cardName = card?.name ?: PayMethod.of(method)?.storedName.orEmpty(), category = category,
         )
     }
 
@@ -108,46 +123,47 @@ fun QuickAdd(
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction("close", s.close) { if (!work.busy) close() }
             Text(
-                s.pick("Khoản chi mới", "New expense") + if (date == today.toString()) "" else " · ${s.dateHeading(date, today)}",
+                s.pick("Khoản chi mới", "New expense"),
                 Modifier.weight(1f).padding(start = 6.dp), color = Paper, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Link(s.pick("Thêm chi tiết", "More details"), { work.submit { details(draft()) } }, color = Antique)
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
-            Figure(typedText(amount, payment.currency), color = if (amount.isEmpty()) Muted else Paper, size = 46)
+        AmountLine(amount, currency) {
+            CurrencyMenu(currency, currencyChoices(currencies)) {
+                useCurrency(it)
+                // A card holds one currency; anything else has to be paid another way.
+                if (card != null && card.currency != it) method = CASH
+            }
         }
+        MomentPicker(moment.ifEmpty { null }?.let(LocalDateTime::parse)) { moment = it?.toString().orEmpty() }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LazyRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(payments, key = Payment::key) { option ->
-                    PaymentChip(option, option.key == payment.key) {
-                        method = option.key
-                        // Two decimals typed for euros mean nothing in đồng.
-                        if (fractionDigits(option.currency) < fractionDigits(payment.currency)) amount = amount.substringBefore(',')
-                    }
-                }
-            }
-            // Fewer, wider tiles on small phones or with large text, so no name is ever cut off.
-            val screen = LocalConfiguration.current
-            val columns = (screen.screenWidthDp / screen.fontScale / 68).toInt().coerceIn(3, 5)
-            categories.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { label ->
-                        CategoryTile(label, label == category, Modifier.weight(1f)) { chosen = label; focus.clearFocus() }
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
+            CategoryGrid(category) { chosen = it; focus.clearFocus() }
             Field(s.pick("Ở đâu? (không bắt buộc)", "Where? (optional)"), merchant, { merchant = it })
         }
         if (work.error.isNotBlank()) Text(work.error, color = Rose, fontWeight = FontWeight.SemiBold)
-        if (!typing) Keypad(payment.currency) { amount = typeAmount(amount, it, payment.currency) }
+        if (!typing) Keypad(currency) { amount = typeAmount(amount, it, currency) }
+        val options = state.cards.map { it.id } + PayMethod.entries.map { it.id }
+        LazyRow(
+            Modifier.selectableGroup().padding(top = 10.dp),
+            // Opens with the usual one in view, however many cards come before it.
+            state = rememberLazyListState(initialFirstVisibleItemIndex = options.indexOf(method).coerceAtLeast(0)),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(state.cards, key = { it.id }) { option ->
+                PaymentChip(option.name, "cards", cardColor(option), option.id == method) { method = option.id; useCurrency(option.currency) }
+            }
+            items(PayMethod.entries, key = { it.id }) { option ->
+                PaymentChip(s.methodLabel(option), methodIcon(option), methodColor(option), option.id == method) { method = option.id }
+            }
+            item("new-card") { PaymentChip(s.addCard, "add", Muted, null, addCard) }
+        }
         val ready = amount.any { it in '1'..'9' }
         BigAction(
-            if (ready) s.pick("Lưu", "Save") + " " + typedText(amount.trimEnd(','), payment.currency) else s.pick("Nhập số tiền", "Enter an amount"),
+            if (ready) s.pick("Lưu", "Save") + " " + typedText(amount.trimEnd(','), currency) else s.pick("Nhập số tiền", "Enter an amount"),
             Modifier.padding(vertical = 10.dp), enabled = ready && !work.busy,
         ) {
             work.submit {
@@ -159,19 +175,101 @@ fun QuickAdd(
     }
 }
 
+private val clock = DateTimeFormatter.ofPattern("HH:mm")
+
+/** "Now" unless changed. Yesterday is one tap because forgotten entries are mostly from then. */
 @Composable
-private fun PaymentChip(payment: Payment, selected: Boolean, click: () -> Unit) {
+private fun MomentPicker(moment: LocalDateTime?, change: (LocalDateTime?) -> Unit) {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    val yesterday = LocalDate.now().minusDays(1)
+    fun choose() {
+        val start = moment ?: LocalDateTime.now()
+        DatePickerDialog(context, { _, year, month, day ->
+            TimePickerDialog(context, { _, hour, minute ->
+                change(LocalDateTime.of(year, month + 1, day, hour, minute))
+            }, start.hour, start.minute, true).show()
+        }, start.year, start.monthValue - 1, start.dayOfMonth).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
+    }
+    val exact = moment?.let { displayDate(it.toLocalDate().toString()).take(5) + " · " + it.format(clock) }
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        item { Sigil("clock", Antique, Modifier.size(18.dp)) }
+        item { Pill(s.pick("Bây giờ", "Now"), moment == null, outlined = true) { change(null) } }
+        item {
+            Pill(s.pick("Hôm qua", "Yesterday"), moment?.toLocalDate() == yesterday, outlined = true) {
+                change(yesterday.atTime(LocalTime.now().withSecond(0).withNano(0)))
+            }
+        }
+        item { Pill(exact ?: s.pick("Chọn giờ khác", "Other time"), moment != null && moment.toLocalDate() != yesterday, outlined = true, select = ::choose) }
+    }
+}
+
+@Composable
+fun CurrencyMenu(currency: String, options: List<String>, select: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val s = LocalStrings.current
+    val change = s.pick("Đổi loại tiền, đang là $currency", "Change currency, now $currency")
+    Box {
+        Pill("$currency ▾", false, Modifier.semantics { contentDescription = change }, outlined = true) { open = true }
+        DropdownMenu(open, { open = false }, Modifier.background(PanelRaised)) {
+            options.forEach { code ->
+                val name = Currency.getInstance(code).getDisplayName(s.dateLocale)
+                DropdownMenuItem({ Text("$code · $name", color = if (code == currency) AntiqueBright else Paper) }, { open = false; select(code) })
+            }
+        }
+    }
+}
+
+/** [selected] is null for a chip that opens something instead of being chosen. */
+@Composable
+private fun PaymentChip(name: String, icon: String, color: Color, selected: Boolean?, click: () -> Unit) {
     val shape = Cut(8f)
+    val active = selected == true
     Row(
         Modifier.heightIn(min = 48.dp)
-            .background(if (selected) payment.color.copy(alpha = .2f) else PanelRaised, shape)
-            .border(if (selected) 1.6.dp else 1.dp, if (selected) payment.color else OutlineInk, shape)
-            .selectable(selected, role = Role.RadioButton, onClick = click)
+            .background(if (active) color.copy(alpha = .2f) else PanelRaised, shape)
+            .border(if (active) 1.6.dp else 1.dp, if (active) color else OutlineInk, shape)
+            .then(if (selected == null) Modifier.clickable(role = Role.Button, onClick = click) else Modifier.selectable(selected, role = Role.RadioButton, onClick = click))
             .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Sigil(if (payment.cardId == CASH) "diamond" else "cards", payment.color, Modifier.size(16.dp))
-        Text(payment.name, color = if (selected) Paper else Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Sigil(icon, color, Modifier.size(17.dp))
+        Text(name, color = if (active) Paper else Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** Long amounts shrink to fit, so the button beside them always keeps its full width. */
+@Composable
+fun AmountLine(amount: String, currency: String, button: @Composable () -> Unit = {}) {
+    val text = typedText(amount, currency)
+    Row(
+        Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    ) {
+        BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+            // A bold digit is a little under 0.6 of the text size wide; separators are narrower.
+            val width = text.sumOf { if (it.isDigit()) 0.6 else 0.45 } * LocalDensity.current.fontScale
+            Figure(text, color = if (amount.isEmpty()) Muted else Paper, size = (maxWidth.value / width).toInt().coerceIn(16, 46))
+        }
+        button()
+    }
+}
+
+/** Fewer, wider tiles on small phones or with large text, so no name is ever cut off. */
+@Composable
+fun CategoryGrid(selected: String, pick: (String) -> Unit) {
+    val screen = LocalConfiguration.current
+    val columns = (screen.screenWidthDp / screen.fontScale / 68).toInt().coerceIn(3, 5)
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        categories.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { label -> CategoryTile(label, label == selected, Modifier.weight(1f)) { pick(label) } }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
@@ -193,7 +291,8 @@ private fun CategoryTile(label: String, selected: Boolean, modifier: Modifier, c
 }
 
 @Composable
-private fun Keypad(currency: String, press: (String) -> Unit) {
+fun Keypad(currency: String, press: (String) -> Unit) {
+    val keyHeight = if (LocalConfiguration.current.screenHeightDp < 680) 42.dp else 48.dp
     val view = LocalView.current
     val erase = LocalStrings.current.pick("Xóa một số", "Delete a digit")
     val corner = if (fractionDigits(currency) == 0) "000" else ","
@@ -202,7 +301,7 @@ private fun Keypad(currency: String, press: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { key ->
                     Box(
-                        Modifier.weight(1f).height(48.dp)
+                        Modifier.weight(1f).height(keyHeight)
                             .semantics { if (key == BACKSPACE) contentDescription = erase }
                             .tactileClickable(role = Role.Button, pressedScale = .93f) {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)

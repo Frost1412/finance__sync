@@ -212,7 +212,7 @@ fun decodeCard(record: JSONObject): WalletCard = with(record) {
         else -> JSONArray()
     }
     WalletCard(
-        id = getString("card_id").also { require(it != CASH && it.isNotBlank()) },
+        id = getString("card_id").also { require(it.isNotBlank() && PayMethod.of(it) == null) },
         name = getString("card_name").trim().also { require(it.isNotBlank()) },
         aliases = List(names.length(), names::getString).joinToString("\n"),
         type = CardType.valueOf(getString("card_type")).name,
