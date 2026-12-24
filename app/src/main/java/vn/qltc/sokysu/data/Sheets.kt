@@ -26,6 +26,11 @@ class ConnectionStore(context: Context) {
     private val prefs = context.getSharedPreferences("sheets", Context.MODE_PRIVATE)
     private val keyName = "sokysu.sheets.token"
 
+    private companion object {
+        /** Renamed with protocol 2: the first pull after an update starts over and collects rows hidden from older versions. */
+        const val CURSOR = "cursor-v2"
+    }
+
     fun read(): Connection? {
         val url = prefs.getString("url", null) ?: return null
         val encoded = prefs.getString("token", null) ?: return null
@@ -38,7 +43,7 @@ class ConnectionStore(context: Context) {
     fun save(connection: Connection?) {
         val previous = runCatching { read() }.getOrNull()
         if (previous == connection && (connection != null || !prefs.contains("url"))) return
-        val editor = prefs.edit().remove("cursor")
+        val editor = prefs.edit().remove(CURSOR)
         if (connection == null) {
             editor.remove("url").remove("token")
         } else {
@@ -50,9 +55,12 @@ class ConnectionStore(context: Context) {
         check(editor.commit()) { "Không thể lưu kết nối" }
     }
 
-    fun cursor(): String = prefs.getString("cursor", "").orEmpty()
+    /** Answers without decrypting anything, so it is known before the first frame. */
+    val linked get() = prefs.contains("url")
+
+    fun cursor(): String = prefs.getString(CURSOR, "").orEmpty()
     fun saveCursor(cursor: String) {
-        check(prefs.edit().putString("cursor", cursor).commit()) { "Không thể lưu mốc đồng bộ" }
+        check(prefs.edit().putString(CURSOR, cursor).commit()) { "Không thể lưu mốc đồng bộ" }
     }
 
     private fun key(): SecretKey {
@@ -81,7 +89,29 @@ fun appsScriptUrl(input: String): String {
     return url
 }
 
-data class RemoteLedger(val entries: List<Entry>, val cards: List<WalletCard>, val topups: List<Topup>, val cursor: String)
+data class RemoteLedger(
+    val entries: List<Entry>, val cards: List<WalletCard>, val topups: List<Topup>, val cursor: String,
+    val skipped: List<String> = emptyList(),
+)
+
+/** One hand-edited row that cannot be read must not hold back every other row, on this pull or the next. */
+fun decodeLedger(result: JSONObject): RemoteLedger {
+    // A reply without this list is not a ledger at all, unlike a ledger with one bad row.
+    result.getJSONArray("transactions")
+    val skipped = mutableListOf<String>()
+    fun <T> read(table: String, idKey: String, decode: (JSONObject) -> T): List<T> =
+        result.optJSONArray(table)?.objects().orEmpty().mapNotNull { record ->
+            try { decode(record) } catch (_: Exception) {
+                skipped += record.optString(idKey).ifBlank { table }
+                null
+            }
+        }
+    return RemoteLedger(
+        read("transactions", "id", ::decodeEntry), read("cards", "card_id", ::decodeCard),
+        read("topups", "topup_id", ::decodeTopup),
+        result.getString("server_time").also { Instant.parse(it) }, skipped,
+    )
+}
 
 class SheetsFailure(val code: Int, message: String) : IOException(message)
 
@@ -93,13 +123,7 @@ class Sheets(private val connection: Connection) {
     fun pull(since: String): RemoteLedger {
         val token = URLEncoder.encode(connection.token, "UTF-8")
         val cursor = URLEncoder.encode(since, "UTF-8")
-        val result = request("${connection.url}?token=$token&since=$cursor")
-        return RemoteLedger(
-            result.getJSONArray("transactions").objects().map(::decodeEntry),
-            result.optJSONArray("cards")?.objects()?.map(::decodeCard).orEmpty(),
-            result.optJSONArray("topups")?.objects()?.map(::decodeTopup).orEmpty(),
-            result.getString("server_time").also { Instant.parse(it) },
-        )
+        return decodeLedger(request("${connection.url}?token=$token&since=$cursor&v=2"))
     }
 
     private fun request(url: String, payload: JSONObject? = null): JSONObject {
@@ -181,7 +205,7 @@ fun decodeEntry(record: JSONObject): Entry = with(record) {
         time = LocalTime.parse(getString("time")).toString().take(5),
         amount = amount, currency = unit, merchant = merchant,
         cardRaw = string("card_raw").trim(), cardId = string("card_id"), cardName = string("card_name", UNKNOWN),
-        location = string("location"), category = string("category").ifBlank { categorize(merchant) },
+        location = string("location"), category = string("category").ifBlank { if (kind == Kind.INCOME) OTHER else categorize(merchant) },
         kind = kind.name, note = string("note"),
         split = optBoolean("is_split"), splitNote = string("split_note"), myShare = share,
         deleted = optBoolean("deleted"), refundOf = string("refund_of"), sync = SYNCED,
@@ -196,7 +220,7 @@ fun decodeCard(record: JSONObject): WalletCard = with(record) {
         else -> JSONArray()
     }
     WalletCard(
-        id = getString("card_id").also { require(it != CASH && it.isNotBlank()) },
+        id = getString("card_id").also { require(it.isNotBlank() && PayMethod.of(it) == null) },
         name = getString("card_name").trim().also { require(it.isNotBlank()) },
         aliases = List(names.length(), names::getString).joinToString("\n"),
         type = CardType.valueOf(getString("card_type")).name,

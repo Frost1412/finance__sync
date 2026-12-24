@@ -1,10 +1,14 @@
 package vn.qltc.sokysu.data
 
+import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class FinanceTest {
     @Test
@@ -68,6 +72,34 @@ class FinanceTest {
     }
 
     @Test
+    fun incomeRaisesABalanceButNeverLowersSpending() {
+        val card = WalletCard(id = "card", name = "Ví", currency = "EUR", initial = 1000)
+        val rows = listOf(entry("buy", 400), entry("back", 100, Kind.REFUND), entry("pay", 5000, Kind.INCOME), entry("top", 700, Kind.TOPUP),
+            entry("gone", 900, Kind.INCOME).copy(deleted = true), entry("usd", 50, Kind.INCOME).copy(currency = "USD"))
+        assertEquals(mapOf("EUR" to 300L), spending(rows, own = true))
+        assertEquals("Hoàn tiền và nạp thẻ không phải thu nhập", mapOf("EUR" to 5000L, "USD" to 50L), income(rows))
+        assertEquals(1000L - 400 + 100 + 5000 + 700, balance(card, rows, emptyList()))
+        val synced = decodeEntry(entry("pay", 5000, Kind.INCOME).copy(category = "Lương").json())
+        assertEquals(Kind.INCOME to "Lương", synced.effectiveKind to synced.category)
+    }
+
+    @Test
+    fun paymentsWithoutACardAreKnownMethodsAndSurviveSync() {
+        val card = WalletCard(id = "own", name = "Ví điện tử", currency = "EUR")
+        val rows = PayMethod.entries.map { entry(it.id, 100).copy(cardId = it.id, cardName = it.storedName) }
+        assertEquals(PayMethod.entries.toList(), rows.map { payMethod(decodeEntry(it.json())) })
+        assertTrue(rows.none { needsCard(it, listOf(card)) })
+        assertTrue("Thẻ trùng tên không được nhận nhầm", rows.all { resolveCard(it, listOf(card)) == null })
+        val charts = dashboardCharts(spendingValues(rows, false), listOf(card), dashboardPeriods(LocalDate.of(2026, 12, 24), DashboardRange.WEEK), "EUR")
+        assertEquals(PayMethod.entries.map { it.id }.toSet(), charts.payments.map { it.key }.toSet())
+        // A card of the user's own keeps working even when it is called the same.
+        val own = entry("mine", 100).copy(cardId = "own", cardName = "Ví điện tử")
+        assertNull(payMethod(own))
+        assertEquals(card, resolveCard(own, listOf(card)))
+        assertThrows(IllegalArgumentException::class.java) { decodeCard(card.copy(id = "transfer").json()) }
+    }
+
+    @Test
     fun jsonRoundTripKeepsTombstonesAndNormalizesApplePay() {
         val imported = decodeEntry(JSONObject()
             .put("id", "apple").put("amount", "€12,50").put("date", "2026-12-24").put("time", "18:21")
@@ -78,6 +110,66 @@ class FinanceTest {
         assertEquals("REWE City", imported.merchant)
         val tombstone = imported.copy(kind = "VOID", deleted = true)
         assertEquals(tombstone, decodeEntry(tombstone.json()).copy(revision = tombstone.revision))
+    }
+
+    @Test
+    fun oneUnreadableSheetRowDoesNotBlockTheRest() {
+        fun row(id: String, date: String) = JSONObject().put("id", id).put("amount", 5).put("currency", "EUR")
+            .put("date", date).put("time", "10:00").put("merchant", "Lidl")
+        val reply = JSONObject().put("server_time", "2026-12-24T10:00:00.000Z")
+            .put("transactions", JSONArray(listOf(row("good", "2026-12-24"), row("typed-by-hand", "24/12/2026"))))
+        val ledger = decodeLedger(reply)
+        assertEquals(listOf("good"), ledger.entries.map(Entry::id))
+        assertEquals(listOf("typed-by-hand"), ledger.skipped)
+        assertThrows(JSONException::class.java) { decodeLedger(JSONObject().put("server_time", "2026-12-24T10:00:00.000Z")) }
+    }
+
+    @Test
+    fun merchantKeywordsMatchTheSheetScript() {
+        // Keep in step with "guesses the same categories as the Android app" in Code.test.cjs.
+        val expected = mapOf(
+            "Phúc Long Nguyễn Huệ" to "Ăn uống", "WinMart+" to "Siêu thị", "Grab" to "Di chuyển", "Tiền nước tháng 12" to "Hóa đơn",
+            "Nhà thuốc Long Châu" to "Sức khỏe", "Tiền nhà" to "Nhà ở", "Nhà sách Fahasa" to "Học tập", "Kiosk" to "Khác",
+        )
+        assertEquals(expected, expected.mapValues { (merchant, _) -> categorize(merchant) })
+        assertTrue(categories.containsAll(expected.values))
+    }
+
+    @Test
+    fun keypadNeverProducesAnAmountThatCannotBeSaved() {
+        fun type(keys: String, currency: String) = keys.map { if (it == 'k') "000" else if (it == '<') BACKSPACE else "$it" }
+            .fold("") { text, key -> typeAmount(text, key, currency) }
+        assertEquals("12,50", type("12,509", "EUR"))
+        assertEquals("0,5", type(",5", "EUR"))
+        assertEquals("5", type("005", "EUR"))
+        assertEquals("12", type("12,<", "EUR"))
+        assertEquals("50000", type("50,k", "VND"))
+        assertEquals("", type("k0", "VND"))
+        assertEquals("1.250,5\u00a0€", typedText("1250,5", "EUR"))
+        assertEquals("0\u00a0₫", typedText("", "VND"))
+        for ((text, currency) in listOf("12,5" to "EUR", "1250,50" to "EUR", "99999999999" to "VND", "1234" to "KWD")) {
+            assertEquals(moneyText(parseMoney(text, currency), currency).replace(Regex("[,.]?0+(?=\u00a0)"), ""),
+                moneyText(parseMoney(typedAmount(parseMoney(text, currency), currency), currency), currency).replace(Regex("[,.]?0+(?=\u00a0)"), ""))
+        }
+    }
+
+    @Test
+    fun currencyButtonOffersValidCodesWithTheOnesInUseFirst() {
+        val choices = currencyChoices(listOf("CHF", "EUR"))
+        assertEquals(listOf("CHF", "EUR"), choices.take(2))
+        assertEquals(choices.distinct(), choices)
+        assertTrue("VND" in choices)
+        assertEquals(choices, choices.map(::currencyCode))
+    }
+
+    @Test
+    fun axisStepsAreRoundInEveryCurrency() {
+        assertEquals(20_000L, niceStep(55_000, "EUR"))
+        assertEquals(100L, niceStep(90, "EUR"))
+        assertEquals(2_000_000L, niceStep(5_400_000, "VND"))
+        assertEquals("250", compactMoney(25_000, "EUR"))
+        assertEquals("12,5K", compactMoney(1_250_000, "EUR"))
+        assertEquals("2 tr", compactMoney(2_000_000, "VND"))
     }
 
     private fun entry(id: String, amount: Long, kind: Kind = Kind.EXPENSE) = Entry(

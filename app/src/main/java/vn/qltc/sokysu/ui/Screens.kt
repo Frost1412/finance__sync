@@ -1,7 +1,10 @@
 package vn.qltc.sokysu.ui
 
+import android.Manifest
+import android.app.TimePickerDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,328 +21,202 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import vn.qltc.sokysu.R
-import vn.qltc.sokysu.Snapshot
-import vn.qltc.sokysu.SyncState
-import vn.qltc.sokysu.data.CASH
-import vn.qltc.sokysu.data.Connection
-import vn.qltc.sokysu.data.Entry
-import vn.qltc.sokysu.data.FAILED
-import vn.qltc.sokysu.data.Kind
-import vn.qltc.sokysu.data.SYNCED
-import vn.qltc.sokysu.data.WalletCard
-import vn.qltc.sokysu.data.balance
-import vn.qltc.sokysu.data.displayDate
-import vn.qltc.sokysu.data.moneyText
-import vn.qltc.sokysu.data.resolveCard
-import vn.qltc.sokysu.data.spending
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import vn.qltc.sokysu.Reminder
+import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.SyncState
+import vn.qltc.sokysu.data.Connection
+import vn.qltc.sokysu.data.Entry
+import vn.qltc.sokysu.data.Exchange
+import vn.qltc.sokysu.data.FAILED
+import vn.qltc.sokysu.data.JournalLine
+import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.LedgerIndex
+import vn.qltc.sokysu.data.PayMethod
+import vn.qltc.sokysu.data.SYNCED
+import vn.qltc.sokysu.data.WalletCard
+import vn.qltc.sokysu.data.dateHeading
+import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.income
+import vn.qltc.sokysu.data.journalLines
+import vn.qltc.sokysu.data.moneyText
+import vn.qltc.sokysu.data.payMethod
+import vn.qltc.sokysu.data.resolveCard
+import vn.qltc.sokysu.data.searchText
+import vn.qltc.sokysu.widget.WidgetPanel
 
-@OptIn(ExperimentalLayoutApi::class)
-fun LazyListScope.dashboard(
-    state: Snapshot, today: LocalDate, own: Boolean, s: AppStrings, setOwn: (Boolean) -> Unit,
-    openDay: (String) -> Unit, openMonth: () -> Unit, openCard: (String) -> Unit,
-    openEntry: (String) -> Unit, add: () -> Unit, demo: () -> Unit,
-    allCards: () -> Unit, journal: () -> Unit,
+/** Narrows the journal; the analysis page opens it with the slice behind a number. */
+data class JournalFilter(
+    val query: String = "", val category: String = "", val open: Boolean = false, val from: String = "", val to: String = "",
+    /** Kind name to show only money out or only money in. */
+    val flow: String = "",
 ) {
-    val active = state.activeEntries
-    val hasSpending = active.any { it.effectiveKind == Kind.EXPENSE || it.effectiveKind == Kind.REFUND }
-    item("cover") {
-        Cover(today, s, Modifier.metaphorEntrance("dash-cover", delayMs = 0, offsetYDp = 16f))
+    val active get() = this != JournalFilter()
+
+    fun select(index: LedgerIndex, s: AppStrings): List<Entry> {
+        val words = searchText(query).split(' ').filter(String::isNotBlank)
+        // The few names that follow the language on screen; everything else is prepared in the index.
+        val labels = index.categories.associateWith { searchText(s.categoryLabel(it)) }
+        val methods = PayMethod.entries.associateWith { searchText(s.methodLabel(it)) }
+        return index.visible.filterIndexed { at, entry ->
+            (category.isEmpty() || entry.category == category) &&
+                (from.isEmpty() || entry.date >= from) && (to.isEmpty() || entry.date <= to) &&
+                (!open || index.isOpen(entry)) &&
+                when (flow) {
+                    Kind.INCOME.name -> entry.effectiveKind == Kind.INCOME
+                    Kind.EXPENSE.name -> entry.effectiveKind == Kind.EXPENSE || entry.effectiveKind == Kind.REFUND
+                    else -> true
+                } &&
+                // A word holds no space, so it can never match across two of these.
+                words.all { it in index.texts[at] || it in labels.getValue(entry.category) || it in payMethod(entry)?.let(methods::getValue).orEmpty() }
+        }
     }
-    item("totals") {
-        val monthly = remember(active, today, own) {
-            val prefix = YearMonth.from(today).toString()
-            spending(active.filter { it.date.startsWith(prefix) }, own, active)
-        }
-        val daily = remember(active, today, own) {
-            spending(active.filter { it.date == today.toString() }, own, active)
-        }
-        Column(
-            Modifier.metaphorEntrance("dash-totals", delayMs = 70, offsetYDp = 18f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                TotalTile(s.todayLabel, "dashboard", daily, Jade, Modifier.weight(1f)) { openDay(today.toString()) }
-                TotalTile(s.thisMonthLabel, "journal", monthly, Antique, Modifier.weight(1f), openMonth)
+
+    companion object {
+        val Saver = listSaver<JournalFilter, Any>(
+            { listOf(it.query, it.category, it.open, it.from, it.to, it.flow) },
+            { JournalFilter(it[0] as String, it[1] as String, it[2] as Boolean, it[3] as String, it[4] as String, it[5] as String) },
+        )
+    }
+}
+
+/** The journal lines for one filter or one day. [totals] stays empty for the whole journal, which shows none. */
+private class JournalView(val lines: List<JournalLine>, val totals: Totals? = null)
+private class Totals(val count: Int, val money: MoneyRows)
+
+private fun journalView(index: LedgerIndex, date: String?, own: Boolean, filter: JournalFilter, s: AppStrings): JournalView {
+    val entries = if (date == null) filter.select(index, s) else index.visible.filter { it.date == date }
+    return JournalView(journalLines(entries), Totals(entries.size, moneyRows(entries, index.active, own)))
+}
+
+@Composable
+fun JournalPage(
+    state: Snapshot, today: LocalDate, date: String?, own: Boolean, filter: JournalFilter, setFilter: (JournalFilter) -> Unit,
+    openDay: (String) -> Unit, openEntry: (String) -> Unit, split: (List<String>) -> Unit, exchange: Exchange, add: () -> Unit,
+) {
+    val s = LocalStrings.current
+    val index = state.index
+    val whole = date == null && !filter.active
+    // The last result stays on screen until the next one is ready, so typing never waits for a long ledger.
+    val latest by produceState(if (whole) JournalView(index.journal) else null, index, date, own, filter, s) {
+        value = if (whole) JournalView(index.journal) else withContext(Dispatchers.Default) { journalView(index, date, own, filter, s) }
+    }
+    val view = latest ?: return
+    PageList {
+        item("title") { Headline(if (date == null) s.journalTitle else s.dateHeading(date, today), size = 32) }
+        if (date == null && index.visible.isNotEmpty()) item("filter") { JournalFilters(index, filter, setFilter) }
+        val totals = view.totals?.takeIf { it.count > 0 }
+        if (totals != null) item("total") {
+            LedgerPanel {
+                MoneySummary(totals.money, own, exchange)
+                Quiet(s.txCount(totals.count))
             }
-            DashboardMetricSwitch(own, s, setOwn)
         }
-    }
-    if (state.loaded && !hasSpending) {
-        item("empty") {
-            LedgerPanel(Modifier.metaphorEntrance("dash-empty", delayMs = 140), accent = CarmineBright) {
-                Headline(s.spendingRhythm, size = 22)
-                Quiet(s.emptyChartHint)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Action(s.addTransaction, onClick = add)
-                    Link(s.viewDemo, demo)
-                }
+        if (view.lines.isEmpty()) item("journal-empty") {
+            LedgerPanel {
+                Quiet(when {
+                    date != null -> s.dayEmpty
+                    filter.active -> s.pick("Không có giao dịch nào khớp.", "Nothing matches.")
+                    else -> s.journalEmpty
+                })
+                if (filter.active && date == null) Action(s.pick("Bỏ lọc", "Clear filters"), primary = false) { setFilter(JournalFilter()) }
+                else BigAction(s.pick("Ghi khoản chi", "Log an expense"), onClick = add)
             }
-        }
-    }
-    if (hasSpending) {
-        item("analytics") {
-            Box(Modifier.metaphorEntrance("dash-analytics", delayMs = 130, offsetYDp = 22f)) {
-                DashboardAnalytics(active, state.cards, today, own, s, openDay, openMonth, openCard)
-            }
-        }
-    }
-    if (state.cards.isNotEmpty()) {
-        item("cards") {
-            Column(
-                Modifier.metaphorEntrance("dash-cards", delayMs = 170),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                Column { Section(s.walletsAndCards, s.seeAll, allCards) }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.cards, key = WalletCard::id) { card ->
-                        CardTile(card, state, today, s, Modifier.fillParentMaxWidth(.77f)) { openCard(card.id) }
+        } else if (date != null) item("add") { Action(s.pick("Thêm khoản cho ngày này", "Add an entry to this day"), primary = false, onClick = add) }
+        items(view.lines, key = { if (it is JournalLine.Day) "day-" + it.date else (it as JournalLine.Row).entry.id }, contentType = { it is JournalLine.Day }) { line ->
+            when (line) {
+                is JournalLine.Row -> TransactionRow(line.entry, state.cards, s) { openEntry(line.entry.id) }
+                is JournalLine.Day -> Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (date == null) Link(s.dateHeading(line.date, today) + "  ›", { openDay(line.date) }, Modifier.weight(1f), AntiqueBright)
+                        else Caption(s.transactionsCaps, Antique, Modifier.weight(1f))
+                        if (line.splittable.isNotEmpty() && (date != null || !filter.active)) Link(s.splitDay, { split(line.splittable) })
                     }
+                    Rule(Antique.copy(alpha = 0.45f))
                 }
             }
-        }
-    }
-    item("recent") { Column { Section(s.recentEntries, s.tabJournal, journal) } }
-    if (active.isEmpty()) item("no-entries") { Quiet(s.noEntriesYet) }
-    items(active.take(5), key = { "recent-" + it.id }) { entry ->
-        TransactionRow(entry, state.cards, s, modifier = Modifier.metaphorEntrance("rec-${entry.id}", delayMs = 40, offsetYDp = 12f)) {
-            openEntry(entry.id)
         }
     }
 }
 
 @Composable
-private fun Cover(today: LocalDate, s: AppStrings, modifier: Modifier = Modifier) {
-    val shape = Cut(20f)
-    Box(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Panel)
-            .border(1.3.dp, Antique.copy(alpha = 0.72f), shape)
-            .foilShimmer(periodMs = 4800, shimmerColor = AntiqueBright, alpha = 0.22f)
-            .hudFiligree(accent = AntiqueBright, bracketLength = 15.dp, inset = 5.dp, cornerCut = 20.dp),
-    ) {
-        Image(
-            painterResource(R.drawable.astral_ledger), null, Modifier.matchParentSize(),
-            contentScale = ContentScale.Crop, alignment = Alignment.Center,
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.horizontalGradient(
-                    listOf(InkDeep.copy(alpha = 0.96f), Ink.copy(alpha = 0.80f), Ink.copy(alpha = 0.14f), Color.Transparent)
-                )
-            )
-        )
-        // Dramatic diagonal carmine dry-brush slash across lower edge
-        Canvas(Modifier.matchParentSize()) {
-            val slash = Path().apply {
-                moveTo(0f, size.height * 0.86f)
-                lineTo(size.width * 0.62f, size.height * 0.66f)
-                lineTo(size.width * 0.56f, size.height * 0.74f)
-                lineTo(0f, size.height * 0.94f)
-                close()
+private fun JournalFilters(index: LedgerIndex, filter: JournalFilter, change: (JournalFilter) -> Unit) {
+    val s = LocalStrings.current
+    val open = index.openCount
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field(s.pick("Tìm nơi chi, ghi chú, thẻ", "Search places, notes, cards"), filter.query, { change(filter.copy(query = it)) })
+        val row = rememberLazyListState()
+        // A list keeps its place when something is inserted in front, which would hide "clear" and the chosen chip.
+        LaunchedEffect(filter.active, filter.category, filter.flow, filter.open) { row.scrollToItem(0) }
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (filter.active) item("clear") { Pill("✕ " + s.pick("Bỏ lọc", "Clear"), false, outlined = true) { change(JournalFilter()) } }
+            if (filter.from.isNotEmpty()) item("period") {
+                Pill("${displayDate(filter.from).take(5)} – ${displayDate(filter.to).take(5)}", true) { change(filter.copy(from = "", to = "")) }
             }
-            drawPath(slash, Brush.horizontalGradient(listOf(CarmineBright.copy(alpha = 0.42f), Color.Transparent)))
-        }
-        Box(Modifier.matchParentSize().padding(8.dp).border(0.75.dp, Antique.copy(alpha = 0.36f), Cut(14f)))
-        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 21.dp, vertical = 21.dp)) {
-            Headline(s.appTitle, Modifier.padding(bottom = 8.dp), 38, Paper)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Canvas(Modifier.size(8.dp)) {
-                    drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.48f, AntiqueBright)
-                }
-                Spacer(Modifier.size(52.dp, 2.8.dp).background(Brush.horizontalGradient(listOf(CarmineBright, Rose, AntiqueBright))))
+            if (index.hasIncome) items(listOf(Kind.EXPENSE, Kind.INCOME), key = { it.name }) { kind ->
+                val label = if (kind == Kind.INCOME) s.kindTitle(kind) else s.pick("Tiền ra", "Money out")
+                Pill(label, filter.flow == kind.name, outlined = true) { change(filter.copy(flow = if (filter.flow == kind.name) "" else kind.name)) }
             }
-            Text(
-                s.formatCoverDate(today),
-                Modifier.padding(top = 8.dp),
-                color = Paper.copy(alpha = 0.94f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TotalTile(
-    title: String, icon: String, amounts: Map<String, Long>, tint: Color,
-    modifier: Modifier, onClick: () -> Unit,
-) {
-    val shape = Cut(13f)
-    Box(
-        modifier
-            .tactileClickable(role = Role.Button, pressedScale = 0.955f, onClick = onClick)
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(PanelRaised, tint.copy(alpha = 0.17f), InkDeep.copy(alpha = 0.96f))))
-            .border(1.1.dp, tint.copy(alpha = 0.56f), shape)
-            .hudFiligree(accent = tint, bracketLength = 9.dp, inset = 4.dp, cornerCut = 13.dp),
-    ) {
-        Canvas(Modifier.matchParentSize()) {
-            drawCircle(tint.copy(alpha = 0.09f), size.height * 0.62f, Offset(size.width * 0.94f, size.height * 0.12f), style = Stroke(1.dp.toPx()))
-            // Slanted corner accent flare
-            val flare = Path().apply {
-                moveTo(size.width * 0.72f, size.height)
-                lineTo(size.width, size.height * 0.58f)
-                lineTo(size.width, size.height)
-                close()
-            }
-            drawPath(flare, tint.copy(alpha = 0.08f))
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    Modifier.size(22.dp).background(tint.copy(alpha = 0.16f), DiamondShape()).border(0.8.dp, tint.copy(alpha = 0.58f), DiamondShape()),
-                    contentAlignment = Alignment.Center,
-                ) { Sigil(icon, tint, Modifier.size(11.dp)) }
-                Caption(title, tint, Modifier.weight(1f))
-                Sigil("arrow", tint.copy(alpha = 0.88f), Modifier.size(13.dp))
-            }
-            val longest = amounts.maxOfOrNull { (currency, amount) -> moneyText(amount, currency).length } ?: 0
-            Amounts(amounts, if (longest > 12) 19 else 23)
-        }
-    }
-}
-
-@Composable
-private fun Amounts(values: Map<String, Long>, size: Int = 25) {
-    if (values.isEmpty()) Headline("0", size = size)
-    values.toSortedMap().forEach { (currency, amount) ->
-        Headline(moneyText(amount, currency), size = size, color = if (amount < 0) JadeBright else Paper)
-    }
-}
-
-fun LazyListScope.journal(
-    state: Snapshot, today: LocalDate, date: String?, own: Boolean, s: AppStrings,
-    openDay: (String) -> Unit, openEntry: (String) -> Unit, split: (List<String>) -> Unit, add: () -> Unit,
-) {
-    val entries = state.entries.filter { !it.deleted && (date == null || it.date == date) }
-    pageTitle(
-        if (date == null) s.journalTitle else s.dateHeading(date, today),
-        if (date == null) s.journalSubtitle else displayDate(date),
-    )
-    if (date != null) item("day-total") {
-        LedgerPanel(accent = Antique) {
-            Caption(if (own) s.dayOwnTotal else s.dayTotal, Antique)
-            Amounts(spending(entries, own, state.activeEntries))
-        }
-    }
-    if (entries.isEmpty()) item("journal-empty") {
-        LedgerPanel(accent = CarmineBright) {
-            Quiet(if (date == null) s.journalEmpty else s.dayEmpty)
-            Action(s.addTransaction, onClick = add)
-        }
-    }
-    entries.groupBy(Entry::date).forEach { (day, rows) ->
-        val eligible = rows.filter { it.active && it.effectiveKind == Kind.EXPENSE }
-        item("day-$day") {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (date == null) Link(s.dateHeading(day, today) + "  ›", { openDay(day) }, Modifier.weight(1f), AntiqueBright)
-                    else Caption(s.transactionsCaps, Antique, Modifier.weight(1f))
-                    if (eligible.isNotEmpty()) Link(s.splitDay, { split(eligible.map(Entry::id)) })
-                }
-                Rule(Antique.copy(alpha = 0.45f))
-            }
-        }
-        items(rows, key = Entry::id) { TransactionRow(it, state.cards, s) { openEntry(it.id) } }
-    }
-}
-
-fun LazyListScope.monthView(
-    state: Snapshot, month: YearMonth, own: Boolean, s: AppStrings,
-    change: (String) -> Unit, open: (String) -> Unit,
-) {
-    val rows = state.activeEntries.filter { it.date.startsWith(month.toString()) }
-    pageTitle(s.monthSummaryTitle, s.monthSummarySubtitle)
-    item {
-        LedgerPanel(accent = Antique) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                IconAction("back", s.prevMonth) { change(month.minusMonths(1).toString()) }
-                Headline(month.format(DateTimeFormatter.ofPattern("MM / yyyy")), size = 25, color = AntiqueBright)
-                IconAction("arrow", s.nextMonth) { change(month.plusMonths(1).toString()) }
-            }
-            Rule(Antique.copy(alpha = 0.4f))
-            Caption(if (own) s.dayOwnTotal else s.totalSpendCaps, Antique)
-            Amounts(spending(rows, own, state.activeEntries))
-        }
-    }
-    if (rows.isEmpty()) item { Quiet(s.monthEmpty) }
-    rows.groupBy(Entry::date).forEach { (date, entries) ->
-        item(date) {
-            val shape = Cut(10f)
-            Row(
-                Modifier.fillMaxWidth()
-                    .tactileClickable(role = Role.Button, pressedScale = 0.968f) { open(date) }
-                    .clip(shape)
-                    .background(Brush.horizontalGradient(listOf(PanelRaised, Panel)))
-                    .border(1.dp, OutlineInk, shape)
-                    .hudFiligree(accent = Antique, bracketLength = 7.dp, inset = 3.dp, cornerCut = 10.dp)
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Headline(displayDate(date), size = 19)
-                    Quiet(s.txCount(entries.size))
-                }
-                Column(horizontalAlignment = Alignment.End) { Amounts(spending(entries, own, state.activeEntries), 18) }
-                Sigil("arrow", JadeBright, Modifier.size(16.dp))
+            if (open > 0 || filter.open) item("open") { Pill(s.pick("Cần xử lý ($open)", "Needs a look ($open)"), filter.open, outlined = true) { change(filter.copy(open = !filter.open)) } }
+            // The chosen one leads, so an active filter is never scrolled out of sight.
+            items(index.categories.sortedByDescending { it == filter.category }, key = { it }) { category ->
+                Pill(s.categoryLabel(category), filter.category == category, outlined = true) { change(filter.copy(category = if (filter.category == category) "" else category)) }
             }
         }
     }
 }
 
-fun LazyListScope.cardsScreen(state: Snapshot, today: LocalDate, s: AppStrings, add: () -> Unit, open: (String) -> Unit) {
+fun LazyListScope.cardsScreen(state: Snapshot, s: AppStrings, add: () -> Unit, open: (String) -> Unit) {
     pageTitle(s.cardsTitle, s.cardsSubtitle)
     item {
         Action(s.addCard, onClick = add)
         if (state.cards.isEmpty()) Quiet(s.cardsEmptyHint, Modifier.padding(top = 10.dp))
     }
-    val unknown = state.activeEntries.count { it.cardId != CASH && resolveCard(it, state.cards) == null }
+    val unknown = state.index.unassigned
     if (unknown > 0) item {
         LedgerPanel(accent = Rose) { Quiet(s.unassignedWarning(unknown)) }
     }
     items(state.cards, key = WalletCard::id) { card ->
-        CardTile(card, state, today, s, Modifier.fillMaxWidth().metaphorEntrance("card-${card.id}")) { open(card.id) }
+        CardTile(card, state, s, Modifier.fillMaxWidth().metaphorEntrance("card-${card.id}")) { open(card.id) }
     }
-}
-
-private fun displayBalance(card: WalletCard, state: Snapshot, today: LocalDate): Long {
-    val rows = state.entries.filter { resolveCard(it, state.cards)?.id == card.id }
-    if (card.prepaid) return balance(card, rows, state.topups)
-    val period = YearMonth.from(today).toString()
-    return spending(rows.filter { it.date.startsWith(period) }, false)[card.currency] ?: 0
 }
 
 fun cardColor(card: WalletCard): Color =
     runCatching { Color(android.graphics.Color.parseColor(card.color)) }.getOrDefault(Jade)
 
 @Composable
-private fun CardTile(card: WalletCard, state: Snapshot, today: LocalDate, s: AppStrings, modifier: Modifier, open: (() -> Unit)? = null) {
+private fun CardTile(card: WalletCard, state: Snapshot, s: AppStrings, modifier: Modifier, open: (() -> Unit)? = null) {
     val color = cardColor(card)
-    val value = displayBalance(card, state, today)
+    val value = state.index.book(card).figure
     val shape = Cut(18f)
     val interactive = if (open == null) Modifier else Modifier.tactileClickable(role = Role.Button, pressedScale = 0.96f, onClick = open)
     Box(
@@ -384,7 +260,7 @@ fun LazyListScope.cardDetail(
     fund: (Boolean) -> Unit, open: (String) -> Unit,
 ) {
     pageTitle(card.name, if (card.prepaid) s.prepaidCaps else s.postpaidCaps)
-    item { CardTile(card, state, today, s, Modifier.fillMaxWidth()) }
+    item { CardTile(card, state, s, Modifier.fillMaxWidth()) }
     item {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (card.prepaid) {
@@ -394,9 +270,9 @@ fun LazyListScope.cardDetail(
             Action(s.editCard, primary = false, onClick = edit)
         }
     }
-    val rows = state.entries.filter { !it.deleted && resolveCard(it, state.cards)?.id == card.id }
-    val transactionIds = state.entries.mapTo(HashSet(), Entry::id)
-    val topups = state.topups.filter { it.cardId == card.id && !it.voided && it.id !in transactionIds }
+    val book = state.index.book(card)
+    cardMonth(card, book.history, today, s)
+    val topups = book.topups
     if (topups.isNotEmpty()) item { Column { Section(s.topupsSection) } }
     items(topups, key = { "topup-" + it.id }) {
         LedgerPanel(accent = Jade) {
@@ -406,8 +282,8 @@ fun LazyListScope.cardDetail(
         }
     }
     item { Column { Section(s.cardHistorySection) } }
-    if (rows.isEmpty()) item { Quiet(s.cardNoHistory) }
-    items(rows, key = Entry::id) { TransactionRow(it, state.cards, s, showDate = true) { open(it.id) } }
+    if (book.history.isEmpty()) item { Quiet(s.cardNoHistory) }
+    items(book.history, key = Entry::id, contentType = { "entry" }) { TransactionRow(it, state.cards, s, showDate = true) { open(it.id) } }
 }
 
 @Composable
@@ -416,19 +292,14 @@ fun TransactionRow(
     showDate: Boolean = false, modifier: Modifier = Modifier, open: () -> Unit,
 ) {
     val card = resolveCard(entry, cards)
-    val isCash = entry.cardId == CASH || entry.cardName == "Tiền mặt"
+    val method = payMethod(entry)
     val color = when {
         card != null -> cardColor(card)
-        isCash -> Antique
+        method != null -> methodColor(method)
         else -> Rose
     }
-    val name = card?.name ?: if (isCash) s.cashLabel else s.assignCardShort
-    val icon = when (entry.category) {
-        "Ăn uống" -> "food"
-        "Siêu thị", "Mua sắm" -> "store"
-        "Di chuyển" -> "travel"
-        else -> "diamond"
-    }
+    val name = card?.name ?: method?.let(s::methodLabel) ?: s.assignCardShort
+    val icon = if (entry.effectiveKind == Kind.TOPUP) "cards" else categoryIcon(entry.category)
     val shape = Cut(10f)
     Row(
         modifier
@@ -449,20 +320,27 @@ fun TransactionRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(entry.merchant, color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    (if (showDate) displayDate(entry.date) + " · " else "") + entry.time + " · " + s.categoryLabel(entry.category),
-                    color = Muted, fontSize = 11.sp,
+                    (if (showDate) displayDate(entry.date) + " · " else "") + entry.time + " · " +
+                        when (entry.effectiveKind) {
+                            Kind.EXPENSE -> s.categoryLabel(entry.category)
+                            Kind.INCOME -> s.kindTitle(Kind.INCOME) + " · " + s.categoryLabel(entry.category)
+                            else -> s.kindTitle(entry.effectiveKind)
+                        },
+                    color = Muted, fontSize = 12.5.sp,
                 )
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val prefix = when (entry.effectiveKind) {
                     Kind.EXPENSE -> "−"
-                    Kind.REFUND, Kind.TOPUP -> "+"
-                    Kind.VOID -> ""
+                    Kind.REFUND, Kind.INCOME -> "+"
+                    // Moved between the user's own pockets: no gain, so no plus and no income color.
+                    Kind.TOPUP, Kind.VOID -> ""
                 }
                 Text(
                     prefix + moneyText(entry.amount, entry.currency),
                     color = when (entry.effectiveKind) {
-                        Kind.REFUND, Kind.TOPUP -> JadeBright
+                        Kind.REFUND, Kind.INCOME -> JadeBright
+                        Kind.TOPUP -> Antique
                         Kind.VOID -> Muted
                         else -> Paper
                     },
@@ -483,7 +361,7 @@ fun TransactionRow(
 
 fun LazyListScope.settings(
     state: Snapshot, sync: SyncState, connection: Connection?, lang: AppLang, setLang: (AppLang) -> Unit, s: AppStrings,
-    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, cards: () -> Unit,
+    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, currencies: LazyListScope.() -> Unit, cards: () -> Unit,
 ) {
     pageTitle(s.settingsTitle, s.settingsSubtitle)
     // Prominent 1-tap Language switcher at top of Settings
@@ -519,6 +397,9 @@ fun LazyListScope.settings(
             }
         }
     }
+    currencies()
+    item("reminder") { ReminderPanel(Modifier.metaphorEntrance("set-reminder", delayMs = 40)) }
+    item("widget") { WidgetPanel(Modifier.metaphorEntrance("set-widget", delayMs = 50)) }
     if (!state.demo) item("sheets") {
         LedgerPanel(Modifier.metaphorEntrance("set-sheets", delayMs = 60), accent = Jade) {
             Headline(s.sheetsTitle, size = 22)
@@ -547,6 +428,7 @@ fun LazyListScope.settings(
         }
     }
     if (!state.demo) {
+        item("guide") { GuidePanel(guide) }
         item("log-hdr") { Column { Section(s.syncLogSection) } }
         if (state.logs.isEmpty()) item("log-empty") { Quiet(s.syncLogEmpty) }
         items(state.logs, key = { "log-" + it.id }) { log ->
@@ -557,6 +439,39 @@ fun LazyListScope.settings(
                 Badge(if (log.status == SYNCED) s.successBadge else s.failedBadge, if (log.status == FAILED) Rose else Jade)
                 Quiet(listOf(time, log.preview, s.syncMessage(log.message)).filter(String::isNotBlank).joinToString(" · "))
             }
+        }
+    }
+}
+
+@Composable
+private fun ReminderPanel(modifier: Modifier) {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    var time by remember { mutableStateOf(Reminder.time(context)) }
+    var refused by remember { mutableStateOf(false) }
+    fun save(value: LocalTime?) { Reminder.set(context, value); time = value }
+    fun choose() {
+        val start = time ?: LocalTime.of(21, 0)
+        TimePickerDialog(context, { _, hour, minute -> save(LocalTime.of(hour, minute)) }, start.hour, start.minute, true).show()
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        refused = !granted
+        if (granted) choose()
+    }
+    LedgerPanel(modifier, accent = Antique) {
+        Headline(s.pick("Nhắc chốt sổ", "Evening reminder"), size = 22)
+        Quiet(when {
+            refused -> s.pick("Android đang chặn thông báo. Bật lại trong Cài đặt của máy → Ứng dụng → Sổ Ký Sự → Thông báo.",
+                "Android is blocking notifications. Allow them in system Settings → Apps → Sổ Ký Sự → Notifications.")
+            time == null -> s.pick("Một thông báo mỗi tối, bỏ qua nếu bạn đã chốt sổ. Không hiện số tiền trên màn hình khóa.",
+                "One notification each evening, skipped once the day is closed. No amounts on the lock screen.")
+            else -> s.pick("Nhắc khoảng $time mỗi ngày, bỏ qua nếu bạn đã chốt sổ.", "Around $time every day, skipped once the day is closed.")
+        })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Action(if (time == null) s.pick("Bật nhắc", "Turn on") else s.pick("Đổi giờ", "Change time"), primary = time == null) {
+                if (Reminder.allowed(context)) choose() else ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            if (time != null) Link(s.pick("Tắt nhắc", "Turn off"), { save(null) }, color = Rose)
         }
     }
 }

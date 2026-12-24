@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what the launcher shows by itself; every text inside the app comes from ui/Strings.kt. -->
+<resources>
+    <string name="widget_name">Left to spend today</string>
+    <string name="widget_description">What you can still spend today, your streak and one-tap entry.</string>
+    <!-- Sample figures for the widget picker. A placed widget never shows them. -->
+    <string name="widget_sample_title">LEFT TO SPEND TODAY</string>
+    <string name="widget_sample_figure" translatable="false">26,80\u00a0€</string>
+    <string name="widget_sample_detail">612,40\u00a0€ / 800,00\u00a0€ · 7 days left</string>
+    <string name="widget_sample_streak" translatable="false">6</string>
+    <string name="widget_sample_close">Close day</string>
+    <string name="widget_sample_out">−\u00a0Money out</string>
+    <string name="widget_sample_in">+\u00a0Money in</string>
+</resources>

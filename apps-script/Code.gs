@@ -72,6 +72,8 @@ function doGet(event) {
   return locked(props, (book, cursor) => {
     const since = params.since ? Date.parse(params.since) : -Infinity;
     if (Number.isNaN(since)) throw new InputError('Invalid since');
+    // Version 1.1.0 and older stop syncing for good on a type they do not know, so it is never sent to them.
+    const knowsIncome = Number(params.v || 1) >= 2;
     const read = (name) => records(book[name], name).filter((record) => {
       const updated = Date.parse(record.updated_at);
       return updated > since || Number.isNaN(updated);
@@ -80,7 +82,8 @@ function doGet(event) {
       delete record._sheet_row;
       return record;
     });
-    return {transactions: read('Transactions'), cards: read('Cards'), topups: read('CardTopups'), server_time: cursor};
+    const transactions = read('Transactions').filter((row) => knowsIncome || row.tx_type !== 'INCOME');
+    return {transactions, cards: read('Cards'), topups: read('CardTopups'), server_time: cursor};
   });
 }
 
@@ -195,7 +198,7 @@ function styleLedger(tables) {
       .setRanges([fullTxRange])
       .build(),
     SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=OR($L2="REFUND",$L2="TOPUP")')
+      .whenFormulaSatisfied('=OR($L2="REFUND",$L2="TOPUP",$L2="INCOME")')
       .setBackground(theme.jadeBg)
       .setFontColor(theme.jadeText)
       .setRanges([fullTxRange])
@@ -352,12 +355,14 @@ function records(table, name) {
   const count = table.getLastRow() - 1;
   if (count < 1) return [];
   const columns = SCHEMA[name];
+  // Dates typed by hand arrive as Date objects in the time zone of the spreadsheet, not of the script.
+  const zone = table.getParent().getSpreadsheetTimeZone();
   return table.getRange(2, 1, count, columns.length).getValues()
     .map((row, index) => ({row, index}))
     .filter(({row}) => row[0] !== '')
     .map(({row, index}) => ({
       _sheet_row: index + 2,
-      ...Object.fromEntries(columns.map((key, position) => [key, decodeCell(row[position], key)])),
+      ...Object.fromEntries(columns.map((key, position) => [key, decodeCell(row[position], key, zone)])),
     }));
 }
 
@@ -379,8 +384,12 @@ function putRow(table, name, record, previous) {
   })]);
 }
 
-function decodeCell(value, key) {
-  if (value instanceof Date) return value.toISOString();
+function decodeCell(value, key, zone) {
+  if (Object.prototype.toString.call(value) === '[object Date]') {
+    if (key === 'date') return Utilities.formatDate(value, zone, 'yyyy-MM-dd');
+    if (key === 'time') return Utilities.formatDate(value, zone, 'HH:mm');
+    return value.toISOString();
+  }
   if (key === 'aliases') return value || '[]';
   return value;
 }
@@ -412,7 +421,7 @@ function transaction(raw, props) {
   const type = valueString(raw.tx_type || 'EXPENSE', 12).toUpperCase();
   const time = valueString(raw.time || Utilities.formatDate(now, zone, 'HH:mm'), 8);
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ||
-      !['EXPENSE', 'REFUND', 'TOPUP', 'VOID'].includes(type) || amount <= 0) throw new InputError('Invalid transaction');
+      !['EXPENSE', 'INCOME', 'REFUND', 'TOPUP', 'VOID'].includes(type) || amount <= 0) throw new InputError('Invalid transaction');
   const share = raw.my_share === '' || raw.my_share == null ? null : number(raw.my_share, unit);
   if (share !== null && (share < 0 || share > amount)) throw new InputError('Invalid split share');
   const merchant = valueString(raw.merchant, 240).replace(/\s+/g, ' ') || 'Apple Pay';
@@ -421,7 +430,7 @@ function transaction(raw, props) {
     amount, currency: unit, merchant,
     card_raw: valueString(raw.card_raw, 240), card_id: raw.card_id ? validId(raw.card_id) : '',
     card_name: valueString(raw.card_name, 120) || 'Unknown Card', location: valueString(raw.location, 300),
-    category: valueString(raw.category, 120) || categoryFor(merchant), tx_type: type, note: valueString(raw.note, 3500),
+    category: valueString(raw.category, 120) || (type === 'INCOME' ? 'Khác' : categoryFor(merchant)), tx_type: type, note: valueString(raw.note, 3500),
     is_split: bool(raw.is_split), split_note: valueString(raw.split_note, 45000), my_share: share,
     deleted: bool(raw.deleted), refund_of: raw.refund_of ? validId(raw.refund_of) : '', sync_status: 'SYNCED',
   };
@@ -430,12 +439,15 @@ function transaction(raw, props) {
 function categoryFor(merchant) {
   const name = merchant.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/\p{M}+/gu, '');
   const groups = [
-    ['Ăn uống', /cafe|coffee|restaurant|pizza|tra sua|quan an|trattoria|ristorante/],
-    ['Siêu thị', /lidl|aldi|coop|rewe|conad|market|sieu thi|edeka/],
+    ['Ăn uống', /cafe|coffee|restaurant|pizza|tra sua|quan an|trattoria|ristorante|highlands|phuc long|nha hang/],
+    ['Siêu thị', /lidl|aldi|coop|rewe|conad|market|sieu thi|edeka|winmart|bach hoa/],
     ['Di chuyển', /uber|grab|bahn|metro|trenitalia|shell|taxi/],
     ['Giải trí', /steam|netflix|cinema|spotify|rap phim/],
     ['Mua sắm', /amazon|shopee|ikea|uniqlo/],
-    ['Hóa đơn', /internet|vodafone|electric|tien dien/],
+    ['Hóa đơn', /internet|vodafone|electric|tien dien|tien nuoc/],
+    ['Sức khỏe', /apotheke|pharmac|farmacia|nha thuoc|benh vien|phong kham|fitness/],
+    ['Nhà ở', /miete|tien nha|tien phong/],
+    ['Học tập', /udemy|coursera|nha sach|hoc phi/],
   ];
   const match = groups.find(([, words]) => words.test(name));
   return match ? match[0] : 'Khác';
@@ -452,7 +464,7 @@ function normalizeCard(raw) {
     throw new InputError('Invalid card');
   }
   const id = validId(raw.card_id);
-  if (id === 'cash') throw new InputError('Invalid card ID');
+  if (['cash', 'transfer', 'ewallet', 'bankcard'].includes(id)) throw new InputError('Invalid card ID');
   return {
     card_id: id, card_name: name,
     aliases: JSON.stringify(aliases.map((value) => valueString(value, 240)).filter(Boolean)),

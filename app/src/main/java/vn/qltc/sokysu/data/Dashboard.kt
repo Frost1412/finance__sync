@@ -3,9 +3,7 @@ package vn.qltc.sokysu.data
 import java.time.LocalDate
 import java.time.YearMonth
 
-enum class DashboardRange(val label: String) {
-    WEEK("7 ngày"), MONTH("Tháng này")
-}
+enum class DashboardRange { WEEK, MONTH, YEAR }
 
 data class SpendingPeriod(val start: LocalDate, val end: LocalDate) {
     private val firstDate = start.toString()
@@ -27,14 +25,15 @@ data class DashboardCharts(
     val expenses get() = categories.sumOf(CategorySpending::amount)
 }
 
+/** One bar or calendar cell each: days for a week or a month, months for a year. */
 fun dashboardPeriods(today: LocalDate, range: DashboardRange): List<SpendingPeriod> = when (range) {
     DashboardRange.WEEK -> (6L downTo 0L).map { today.minusDays(it) }.map { SpendingPeriod(it, it) }
     DashboardRange.MONTH -> {
         val month = YearMonth.from(today)
-        (1..month.lengthOfMonth() step 7).map { start ->
-            SpendingPeriod(month.atDay(start), month.atDay(minOf(start + 6, month.lengthOfMonth())))
-        }
+        (1..month.lengthOfMonth()).map { month.atDay(it) }.map { SpendingPeriod(it, it) }
     }
+    DashboardRange.YEAR -> (1..12).map { YearMonth.of(today.year, it) }
+        .map { SpendingPeriod(it.atDay(1), it.atEndOfMonth()) }
 }
 
 fun dashboardCharts(
@@ -43,25 +42,24 @@ fun dashboardCharts(
     periods: List<SpendingPeriod>,
     currency: String,
 ): DashboardCharts {
-    val rows = values.filter { value ->
-        value.entry.currency == currency && periods.any { value.entry.date in it }
-    }
+    val span = SpendingPeriod(periods.first().start, periods.last().end)
+    val rows = values.filter { it.currency == currency && it.entry.date in span }
     val timeline = periods.map { period ->
         val activity = rows.filter { it.entry.date in period }
         SpendingPoint(period, activity.sumOf(SpendingValue::amount), activity.size)
     }
     // Breakdowns use the expense side of the ledger so that every share stays nonnegative.
-    val expenses = rows.filter { it.entry.effectiveKind == Kind.EXPENSE && it.amount > 0 }
+    val expenses = rows.filter(SpendingValue::isExpense)
     val categories = expenses.groupBy { it.entry.category }.map { (category, entries) ->
         CategorySpending(category, entries.sumOf(SpendingValue::amount))
     }.sortedByDescending(CategorySpending::amount)
     val payments = expenses.map { value ->
         val entry = value.entry
         val card = resolveCard(entry, cards)
+        val method = payMethod(entry)
         when {
             card != null -> PaymentSpending("card:${card.id}", card.name, value.amount, card)
-            entry.cardId == CASH || entry.cardName == "Tiền mặt" ->
-                PaymentSpending("cash", "Tiền mặt", value.amount, null)
+            method != null -> PaymentSpending(method.id, method.storedName, value.amount, null)
             else -> PaymentSpending("unknown", "Thẻ chưa gán", value.amount, null)
         }
     }.groupBy(PaymentSpending::key).values.map { group ->

@@ -1,11 +1,16 @@
 package vn.qltc.sokysu.ui
 
+import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
 import vn.qltc.sokysu.data.DashboardRange
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.PayMethod
+import vn.qltc.sokysu.data.Wording
 import vn.qltc.sokysu.data.displayDate
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 enum class AppLang(val code: String, val nativeName: String) {
@@ -13,7 +18,14 @@ enum class AppLang(val code: String, val nativeName: String) {
     VI("vi", "Tiếng Việt");
 
     companion object {
+        const val PREFS = "app_prefs"
+        const val KEY = "language"
+
         fun fromCode(code: String?): AppLang = entries.firstOrNull { it.code == code } ?: EN
+
+        /** Also used by the reminder, which runs without any screen. */
+        fun saved(context: Context): AppLang =
+            fromCode(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, EN.code))
     }
 }
 
@@ -21,7 +33,6 @@ val LocalStrings = staticCompositionLocalOf { enStrings }
 
 data class AppStrings(
     val lang: AppLang,
-    val appTitle: String,
     val appTitleUpper: String,
     val demoBadge: String,
     val exitDemo: String,
@@ -36,18 +47,10 @@ data class AppStrings(
     val tabCards: String,
     val tabSettings: String,
     // Dashboard
-    val todayLabel: String,
-    val thisMonthLabel: String,
     val totalBill: String,
     val myShare: String,
-    val spendingRhythm: String,
-    val emptyChartHint: String,
-    val addTransaction: String,
     val viewDemo: String,
-    val walletsAndCards: String,
-    val seeAll: String,
     val recentEntries: String,
-    val noEntriesYet: String,
     // Charts
     val netSpend: String,
     val noCurrencyActivity: (String) -> String,
@@ -55,26 +58,14 @@ data class AppStrings(
     val openDay: String,
     val viewMonth: String,
     val byCategory: String,
-    val ofBeforeRefund: (String) -> String,
-    val byPayment: String,
-    val beforeRefunds: String,
     val showLess: String,
     val showMoreMethods: (Int) -> String,
     // Journal & Month
     val journalTitle: String,
-    val journalSubtitle: String,
-    val dayTotal: String,
-    val dayOwnTotal: String,
     val journalEmpty: String,
     val dayEmpty: String,
     val transactionsCaps: String,
     val splitDay: String,
-    val monthSummaryTitle: String,
-    val monthSummarySubtitle: String,
-    val prevMonth: String,
-    val nextMonth: String,
-    val totalSpendCaps: String,
-    val monthEmpty: String,
     // Cards
     val cardsTitle: String,
     val cardsSubtitle: String,
@@ -205,7 +196,19 @@ data class AppStrings(
     val genericSaveError: String,
     val unreadableConfigError: String,
     val dateLocale: Locale,
-) {
+) : Wording {
+    /** For a phrase used in one place only: both languages sit where they are shown. */
+    override fun pick(vi: String, en: String): String = if (lang == AppLang.VI) vi else en
+
+    fun days(count: Int): String = pick("$count ngày", if (count == 1) "1 day" else "$count days")
+
+    fun shortWeekday(day: DayOfWeek): String =
+        pick(if (day == DayOfWeek.SUNDAY) "CN" else "T${day.value + 1}", day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH))
+
+    /** Repository messages are written in Vietnamese, so English falls back to a general one. */
+    fun saveError(failure: Exception): String =
+        failure.message?.takeIf { lang == AppLang.VI && it.any { char -> char in 'À'..'ỹ' } } ?: genericSaveError
+
     fun formatCoverDate(today: LocalDate): String {
         val pattern = if (lang == AppLang.VI) "EEEE, dd.MM.yyyy" else "EEEE, MMM dd, yyyy"
         return today.format(DateTimeFormatter.ofPattern(pattern, dateLocale))
@@ -220,11 +223,13 @@ data class AppStrings(
 
     fun rangeLabel(range: DashboardRange): String = when (range) {
         DashboardRange.WEEK -> if (lang == AppLang.VI) "7 ngày" else "7 days"
-        DashboardRange.MONTH -> if (lang == AppLang.VI) "Tháng này" else "This month"
+        DashboardRange.MONTH -> pick("Tháng", "Month")
+        DashboardRange.YEAR -> pick("Năm", "Year")
     }
 
     fun kindTitle(kind: Kind): String = when (kind) {
         Kind.EXPENSE -> if (lang == AppLang.VI) "Chi tiêu" else "Expense"
+        Kind.INCOME -> pick("Tiền vào", "Money in")
         Kind.REFUND -> if (lang == AppLang.VI) "Hoàn tiền" else "Refund"
         Kind.TOPUP -> if (lang == AppLang.VI) "Nạp tiền" else "Top-up"
         Kind.VOID -> if (lang == AppLang.VI) "Đã hủy" else "Voided"
@@ -236,7 +241,7 @@ data class AppStrings(
         if (prepaid) "Prepaid" else "Postpaid"
     }
 
-    fun categoryLabel(raw: String): String {
+    override fun categoryLabel(raw: String): String {
         if (lang == AppLang.VI) return raw
         return when (raw) {
             "Ăn uống" -> "Dining"
@@ -245,13 +250,26 @@ data class AppStrings(
             "Mua sắm" -> "Shopping"
             "Hóa đơn" -> "Bills"
             "Giải trí" -> "Leisure"
+            "Nhà ở" -> "Housing"
+            "Sức khỏe" -> "Health"
+            "Học tập" -> "Learning"
+            "Lương" -> "Salary"
+            "Thưởng" -> "Bonus"
+            "Kinh doanh" -> "Business"
+            "Được tặng" -> "Gift"
             "Khác" -> "Other"
             else -> raw
         }
     }
 
-    fun paymentLabel(key: String, rawLabel: String): String = when {
-        key == "cash" -> cashLabel
+    fun methodLabel(method: PayMethod): String = when (method) {
+        PayMethod.MONEY -> cashLabel
+        PayMethod.TRANSFER -> pick("Chuyển khoản", "Bank transfer")
+        PayMethod.EWALLET -> pick("Ví điện tử", "E-wallet")
+        PayMethod.BANK_CARD -> pick("Thẻ ngân hàng", "Bank card")
+    }
+
+    fun paymentLabel(key: String, rawLabel: String): String = PayMethod.of(key)?.let(::methodLabel) ?: when {
         key == "unknown" -> if (lang == AppLang.VI) "Thẻ chưa gán" else "Unassigned"
         else -> rawLabel
     }
@@ -260,6 +278,8 @@ data class AppStrings(
         if (lang == AppLang.VI || raw.isBlank()) return raw
         return when {
             raw == "Đã đồng bộ" -> "Synced"
+            raw.startsWith("Đã đồng bộ, bỏ qua") -> "Synced, skipped unreadable rows: " + raw.filter(Char::isDigit)
+            raw.startsWith("Không đọc được") && "dòng trên Sheets" in raw -> "Unreadable rows in Sheets: " + raw.substringAfter(": ")
             raw.endsWith("bản ghi chờ gửi lại") -> raw.substringBefore(' ') + " records pending retry"
             raw == "Không có kết nối tới Google Sheets" -> "Cannot reach Google Sheets"
             raw == "Google Sheets phản hồi quá chậm" -> "Google Sheets timed out"
@@ -273,7 +293,6 @@ data class AppStrings(
 
 val enStrings = AppStrings(
     lang = AppLang.EN,
-    appTitle = "Chronicle",
     appTitleUpper = "CHRONICLE LEDGER",
     demoBadge = "SAMPLE LEDGER",
     exitDemo = "Exit sample",
@@ -282,47 +301,27 @@ val enStrings = AppStrings(
     localLedger = "Local only",
     back = "Back",
     addTransactionCd = "Add transaction",
-    tabDashboard = "Overview",
+    tabDashboard = "Today",
     tabJournal = "Journal",
     tabCards = "Cards",
     tabSettings = "Settings",
-    todayLabel = "TODAY",
-    thisMonthLabel = "THIS MONTH",
     totalBill = "Full bill",
     myShare = "My share",
-    spendingRhythm = "Spending rhythm",
-    emptyChartHint = "Log your first expense or open the sample ledger to inspect charts.",
-    addTransaction = "Add entry",
     viewDemo = "Open sample",
-    walletsAndCards = "Wallets & cards",
-    seeAll = "View all",
     recentEntries = "Recent entries",
-    noEntriesYet = "New transactions will appear here.",
     netSpend = "NET SPEND",
     noCurrencyActivity = { "No $it transactions in this period." },
     txCount = { n -> if (n == 1) "1 entry" else "$n entries" },
     openDay = "Open day ›",
     viewMonth = "View month ›",
     byCategory = "By category",
-    ofBeforeRefund = { "Of $it before refunds" },
-    byPayment = "By card & cash",
-    beforeRefunds = "Expenses before refunds",
     showLess = "Show less",
     showMoreMethods = { "Show $it more" },
-    journalTitle = "Transaction log",
-    journalSubtitle = "LEDGER RECORDS",
-    dayTotal = "DAILY SPEND",
-    dayOwnTotal = "MY DAILY SHARE",
+    journalTitle = "Journal",
     journalEmpty = "No transactions recorded yet.",
     dayEmpty = "No transactions on this date.",
     transactionsCaps = "TRANSACTIONS",
     splitDay = "Split day",
-    monthSummaryTitle = "Monthly summary",
-    monthSummarySubtitle = "SPENDING BY DAY",
-    prevMonth = "Previous month",
-    nextMonth = "Next month",
-    totalSpendCaps = "TOTAL SPEND",
-    monthEmpty = "No transactions this month.",
     cardsTitle = "Wallets & cards",
     cardsSubtitle = "PAYMENT METHODS",
     addCard = "Add card",
@@ -350,7 +349,7 @@ val enStrings = AppStrings(
     languageTitle = "Language / Ngôn ngữ",
     languageHint = "Switch interface language instantly across every screen.",
     sheetsTitle = "Google Sheets",
-    sheetsConnectedHint = "Syncs automatically on launch and resume.",
+    sheetsConnectedHint = "Sends after each entry and pulls new ones when the app opens.",
     sheetsDisconnectedHint = "Not connected. Entries stay safely on device.",
     pendingChanges = { "$it pending changes" },
     connect = "Connect",
@@ -454,7 +453,6 @@ val enStrings = AppStrings(
 
 val viStrings = AppStrings(
     lang = AppLang.VI,
-    appTitle = "Sổ Ký Sự",
     appTitleUpper = "SỔ KÝ SỰ",
     demoBadge = "SỔ MẪU",
     exitDemo = "Thoát sổ mẫu",
@@ -463,47 +461,27 @@ val viStrings = AppStrings(
     localLedger = "Sổ cục bộ",
     back = "Quay lại",
     addTransactionCd = "Thêm giao dịch",
-    tabDashboard = "Tổng quan",
+    tabDashboard = "Hôm nay",
     tabJournal = "Nhật ký",
     tabCards = "Thẻ",
     tabSettings = "Cài đặt",
-    todayLabel = "HÔM NAY",
-    thisMonthLabel = "THÁNG NÀY",
     totalBill = "Tổng hóa đơn",
     myShare = "Phần mình chi",
-    spendingRhythm = "Nhịp chi tiêu",
-    emptyChartHint = "Thêm khoản chi đầu tiên hoặc mở sổ mẫu để xem biểu đồ.",
-    addTransaction = "Thêm giao dịch",
     viewDemo = "Xem sổ mẫu",
-    walletsAndCards = "Ví & thẻ",
-    seeAll = "Xem tất cả",
     recentEntries = "Ghi chép gần đây",
-    noEntriesYet = "Giao dịch mới sẽ xuất hiện ở đây.",
     netSpend = "CHI RÒNG",
     noCurrencyActivity = { "Chưa có giao dịch bằng $it trong kỳ này." },
     txCount = { "$it giao dịch" },
     openDay = "Mở ngày ›",
     viewMonth = "Xem tháng ›",
-    byCategory = "Chi theo danh mục",
-    ofBeforeRefund = { "Trong $it trước hoàn tiền" },
-    byPayment = "Chi qua thẻ & tiền mặt",
-    beforeRefunds = "Các khoản chi trước hoàn tiền",
+    byCategory = "Theo danh mục",
     showLess = "Thu gọn",
     showMoreMethods = { "Xem thêm $it phương thức" },
-    journalTitle = "Nhật ký giao dịch",
-    journalSubtitle = "GIAO DỊCH",
-    dayTotal = "TỔNG CHI TRONG NGÀY",
-    dayOwnTotal = "PHẦN MÌNH CHI",
+    journalTitle = "Nhật ký",
     journalEmpty = "Chưa có giao dịch trong nhật ký.",
     dayEmpty = "Chưa có giao dịch trong ngày này.",
     transactionsCaps = "CÁC GIAO DỊCH",
     splitDay = "Chia cả ngày",
-    monthSummaryTitle = "Tổng kết tháng",
-    monthSummarySubtitle = "CHI TIÊU THEO NGÀY",
-    prevMonth = "Tháng trước",
-    nextMonth = "Tháng sau",
-    totalSpendCaps = "TỔNG CHI",
-    monthEmpty = "Tháng này chưa có giao dịch.",
     cardsTitle = "Ví & thẻ",
     cardsSubtitle = "PHƯƠNG THỨC THANH TOÁN",
     addCard = "Thêm thẻ",
@@ -531,7 +509,7 @@ val viStrings = AppStrings(
     languageTitle = "Ngôn ngữ / Language",
     languageHint = "Đổi ngôn ngữ giao diện ngay lập tức trên mọi màn hình.",
     sheetsTitle = "Google Sheets",
-    sheetsConnectedHint = "Đồng bộ khi mở hoặc quay lại app.",
+    sheetsConnectedHint = "Tự gửi sau mỗi lần ghi và tải khoản mới khi mở app.",
     sheetsDisconnectedHint = "Chưa kết nối. Giao dịch được lưu trên thiết bị.",
     pendingChanges = { "$it thay đổi chờ gửi" },
     connect = "Kết nối",

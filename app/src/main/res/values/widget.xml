@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The palette of ui/Design.kt, for the parts a launcher draws without any app code. -->
+<resources>
+    <color name="widget_ink">#FF080A0C</color>
+    <color name="widget_panel">#FF141A1D</color>
+    <color name="widget_raised">#FF1C2528</color>
+    <color name="widget_outline">#FF394645</color>
+    <color name="widget_paper">#FFF5E9CE</color>
+    <color name="widget_muted">#FFAEAC9B</color>
+    <color name="widget_brass">#FFE8C576</color>
+    <color name="widget_brass_bright">#FFFAE6B5</color>
+    <color name="widget_carmine">#FFC6332D</color>
+    <color name="widget_carmine_deep">#FF741B19</color>
+    <color name="widget_jade">#FF75C9B0</color>
+    <color name="widget_jade_bright">#FFB2EEDB</color>
+    <color name="widget_press">#40FAE6B5</color>
+
+    <dimen name="widget_radius">18dp</dimen>
+
+    <style name="WidgetFill">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+    </style>
+    <!-- Heights in sp grow with the text size; the text itself shrinks before it is ever cut off. -->
+    <style name="WidgetTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">17sp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/widget_jade_bright</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">7dp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:autoSizeStepGranularity">0.5dp</item>
+    </style>
+    <style name="WidgetFigure">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/widget_paper</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
+        <item name="android:autoSizeMaxTextSize">38sp</item>
+        <item name="android:autoSizeStepGranularity">0.5dp</item>
+    </style>
+    <style name="WidgetButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
+        <item name="android:autoSizeMaxTextSize">15sp</item>
+        <item name="android:autoSizeStepGranularity">0.5dp</item>
+    </style>
+</resources>

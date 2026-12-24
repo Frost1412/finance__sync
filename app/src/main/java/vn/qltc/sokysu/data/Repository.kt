@@ -60,11 +60,16 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
             current.date == entry.date && current.merchant == entry.merchant
         writeEntry(entry.copy(
             cardId = cardId,
-            cardName = card?.name ?: if (cardId == CASH) "Tiền mặt" else entry.cardName,
+            cardName = card?.name ?: PayMethod.of(cardId)?.storedName ?: entry.cardName,
             split = retainSplit, myShare = if (retainSplit) current?.myShare else null,
             splitNote = if (retainSplit) current?.splitNote.orEmpty() else "",
         ))
+        refile(refunds, entry.category)
     }
+
+    /** A refund belongs to whatever the purchase was filed under, or category totals drift apart. */
+    private suspend fun refile(refunds: List<Entry>, category: String) =
+        refunds.filter { it.category != category }.forEach { writeEntry(it.copy(category = category)) }
 
     suspend fun void(entryId: String, deleted: Boolean) = database.withTransaction {
         val entry = dao.entry(entryId) ?: return@withTransaction
@@ -106,6 +111,26 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
                 )) { "Không thể đổi tiền tệ của thẻ đã có lịch sử" }
         }
         dao.upsert(card.copy(aliases = names.joinToString("\n"), sync = PENDING, revision = newId()))
+    }
+
+    suspend fun recategorize(entryId: String, category: String) = database.withTransaction {
+        val entry = dao.entry(entryId) ?: error("Không tìm thấy giao dịch")
+        require(entry.active && category.isNotBlank()) { "Giao dịch đã bị hủy hoặc xóa" }
+        if (entry.category != category) writeEntry(entry.copy(category = category))
+        refile(dao.refunds(entryId), category)
+    }
+
+    suspend fun saveGoal(goal: Goal) {
+        currencyCode(goal.currency)
+        require(goal.amount > 0) { "Hạn mức phải lớn hơn 0" }
+        dao.upsert(goal)
+    }
+
+    suspend fun removeGoal(goal: Goal) = dao.deleteGoal(goal.currency, goal.category)
+
+    suspend fun closeDay(day: LocalDate, today: LocalDate = LocalDate.now()) {
+        require(day == today || day == today.minusDays(1)) { "Chỉ chốt được hôm nay hoặc hôm qua" }
+        dao.upsert(DayCheck(day.toString()))
     }
 
     suspend fun assign(entryId: String, cardId: String) = database.withTransaction {
@@ -219,8 +244,15 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
                     }
                 }
                 config.saveCursor(received.cursor)
-                log("PULL", SYNCED, preview = "${received.entries.size} giao dịch")
-                if (failed == 0) "Đã đồng bộ" else "$failed bản ghi chờ gửi lại"
+                val unread = received.skipped
+                log("PULL", if (unread.isEmpty()) SYNCED else FAILED, preview = "${received.entries.size} giao dịch",
+                    message = if (unread.isEmpty()) "" else
+                        "Không đọc được ${unread.size} dòng trên Sheets: ${unread.take(3).joinToString()}")
+                when {
+                    failed > 0 -> "$failed bản ghi chờ gửi lại"
+                    unread.isNotEmpty() -> "Đã đồng bộ, bỏ qua ${unread.size} dòng lỗi"
+                    else -> "Đã đồng bộ"
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 val message = syncError(error)
@@ -237,36 +269,13 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
         }
     }
 
-    suspend fun seed() = database.withTransaction {
+    suspend fun seed(today: LocalDate = LocalDate.now()) = database.withTransaction {
         if (dao.allCards().isNotEmpty() || dao.allEntries().isNotEmpty()) return@withTransaction
-        val cards = listOf(
-            WalletCard(id = "demo-revolut", name = "Revolut", currency = "EUR", initial = 34_000),
-            WalletCard(id = "demo-visa", name = "Visa Credit", currency = "EUR", type = "POSTPAID", color = "#E69A79"),
-        )
-        cards.forEach { dao.upsert(it.copy(sync = SYNCED)) }
-        val today = LocalDate.now()
-        fun sample(day: Int, time: String, merchant: String, cents: Long, category: String, cardIndex: Int, share: Long? = null): Entry {
-            val card = cards.getOrNull(cardIndex)
-            return Entry(
-                date = today.minusDays(day.toLong()).toString(), time = time, merchant = merchant,
-                amount = cents, currency = "EUR", cardId = card?.id ?: CASH, cardName = card?.name ?: "Tiền mặt",
-                category = category, split = share != null, myShare = share, sync = SYNCED,
-            ).let { entry ->
-                if (share == null) entry else entry.copy(splitNote = splitSummary(listOf(entry), listOf(share, cents - share)))
-            }
-        }
-        listOf(
-            sample(0, "18:42", "Trattoria Aurora", 4650, "Ăn uống", 0, 1550),
-            sample(0, "12:04", "REWE City", 2890, "Siêu thị", 1),
-            sample(0, "08:15", "Café am Markt", 520, "Ăn uống", -1),
-            sample(1, "19:56", "Deutsche Bahn", 3840, "Di chuyển", 1),
-            sample(2, "17:25", "Edeka", 6250, "Siêu thị", 0),
-            sample(4, "20:11", "Kino im Hof", 1500, "Giải trí", 1),
-            sample(5, "12:00", "IKEA", 12495, "Mua sắm", 1),
-            sample(7, "17:10", "Lidl", 4194, "Siêu thị", 0),
-            sample(10, "16:00", "Vodafone", 2999, "Hóa đơn", 1),
-            sample(12, "18:33", "Pizza Passo", 1380, "Ăn uống", 0),
-        ).forEach { dao.upsert(it) }
+        val sample = sampleLedger(today)
+        sample.cards.forEach { dao.upsert(it) }
+        sample.entries.forEach { dao.upsert(it) }
+        sample.goals.forEach { dao.upsert(it) }
+        sample.checks.forEach { dao.upsert(it) }
     }
 }
 

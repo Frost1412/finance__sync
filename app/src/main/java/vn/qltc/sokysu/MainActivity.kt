@@ -2,6 +2,7 @@ package vn.qltc.sokysu
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -12,25 +13,43 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.ConnectionStore
 import vn.qltc.sokysu.data.Entry
+import vn.qltc.sokysu.data.Exchange
+import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.LedgerDatabase
+import vn.qltc.sokysu.data.LedgerIndex
+import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Repository
-import vn.qltc.sokysu.data.SYNCED
 import vn.qltc.sokysu.data.SyncLog
 import vn.qltc.sokysu.data.Topup
 import vn.qltc.sokysu.data.WalletCard
+import vn.qltc.sokysu.data.exchange
+import vn.qltc.sokysu.data.overviewOf
 import vn.qltc.sokysu.ui.AppLang
+import vn.qltc.sokysu.ui.GuideStore
 import vn.qltc.sokysu.ui.LedgerApp
+import vn.qltc.sokysu.ui.stringsFor
+import vn.qltc.sokysu.widget.LedgerWidget
+import vn.qltc.sokysu.widget.WidgetAction
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
@@ -39,26 +58,40 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        Reminder.schedule(this)
+        LedgerWidget.watch(this)
+        // A restored activity still carries the intent it was first opened with.
+        if (savedInstanceState == null) model.request(intent)
         setContent { LedgerApp(model) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        model.request(intent)
     }
 
     override fun onResume() {
         super.onResume()
         model.resume()
+        Reminder.clear(this)
     }
 }
 
 data class Snapshot(
     val demo: Boolean = false,
-    val entries: List<Entry> = emptyList(),
-    val cards: List<WalletCard> = emptyList(),
-    val topups: List<Topup> = emptyList(),
+    /** Compared by identity, so noticing a change never walks through a long ledger on the main thread. */
+    val index: LedgerIndex = LedgerIndex.EMPTY,
     val logs: List<SyncLog> = emptyList(),
+    val goals: List<Goal> = emptyList(),
+    val checks: List<String> = emptyList(),
+    val exchange: Exchange = Exchange(),
     val loaded: Boolean = false,
 ) {
-    val activeEntries get() = entries.filter(Entry::active)
-    val pending get() = entries.count { it.sync != SYNCED } + cards.count { it.sync != SYNCED } +
-        topups.count { it.sync != SYNCED }
+    val entries: List<Entry> get() = index.entries
+    val cards: List<WalletCard> get() = index.cards
+    val topups: List<Topup> get() = index.topups
+    val activeEntries: List<Entry> get() = index.active
+    val pending get() = index.pending
 }
 
 data class SyncState(val connected: Boolean = false, val running: Boolean = false, val message: String = "")
@@ -66,31 +99,50 @@ data class SyncState(val connected: Boolean = false, val running: Boolean = fals
 @OptIn(ExperimentalCoroutinesApi::class)
 class LedgerModel(application: Application) : AndroidViewModel(application) {
     private val live = Repository(
-        Room.databaseBuilder(application, LedgerDatabase::class.java, "ledger.db").build(),
+        LedgerDatabase.open(application),
         ConnectionStore(application),
     )
     private val sample by lazy {
         Repository(Room.inMemoryDatabaseBuilder(application, LedgerDatabase::class.java).build())
     }
+    val guide = GuideStore(application)
     private val demoMode = MutableStateFlow(false)
     private val current get() = if (demoMode.value) sample else live
+    private val _today = MutableStateFlow(LocalDate.now())
+    val today = _today.asStateFlow()
+    /** The previous snapshot stays in place while the next one is worked out. */
     val snapshot = demoMode.flatMapLatest { demo ->
         val dao = (if (demo) sample else live).dao
-        combine(dao.entries(), dao.cards(), dao.topups(), dao.logs()) { entries, cards, topups, logs ->
-            Snapshot(demo, entries, cards, topups, logs, loaded = true)
+        // Room repeats a query whenever its table is written, even if every row came out the same.
+        val index = combine(
+            dao.entries().distinctUntilChanged(), dao.cards().distinctUntilChanged(), dao.topups().distinctUntilChanged(), _today, ::LedgerIndex,
+        )
+        combine(index, dao.logs(), dao.goals(), dao.dayChecks(), dao.exchange()) { ledger, logs, goals, checks, exchange ->
+            Snapshot(demo, ledger, logs, goals, checks, exchange, loaded = true)
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, Snapshot())
-    private val prefs = application.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-    private val _language = MutableStateFlow(AppLang.fromCode(prefs.getString("language", AppLang.EN.code)))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, Snapshot())
+    private val prefs = application.getSharedPreferences(AppLang.PREFS, Context.MODE_PRIVATE)
+    private val _language = MutableStateFlow(AppLang.saved(application))
     val language = _language.asStateFlow()
 
     fun setLanguage(lang: AppLang) {
-        prefs.edit().putString("language", lang.code).apply()
+        prefs.edit().putString(AppLang.KEY, lang.code).apply()
         _language.value = lang
     }
 
-    private val _today = MutableStateFlow(LocalDate.now())
-    val today = _today.asStateFlow()
+    /** Every sync writes log lines; those change nothing the overview is made of. */
+    private val books = snapshot.filter { it.loaded }
+        .distinctUntilChanged { old, new -> old.index === new.index && old.goals == new.goals && old.checks == new.checks && old.exchange == new.exchange }
+    val overview: StateFlow<Overview?> = combine(books, _today, _language, ::Triple).mapLatest { (state, day, lang) ->
+        overviewOf(state.entries, state.cards, state.goals, state.checks, day, stringsFor(lang), state.exchange)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Waits here until the ledger is loaded; the screen that acts on it calls [answered]. */
+    private val _request = MutableStateFlow<WidgetAction?>(null)
+    val request = _request.asStateFlow()
+
+    fun request(intent: Intent?) { WidgetAction.of(intent)?.let { _request.value = it } }
+    fun answered() { _request.value = null }
+
     private val _sync = MutableStateFlow(SyncState())
     val sync = _sync.asStateFlow()
     private val _connection = MutableStateFlow<Connection?>(null)
@@ -134,5 +186,18 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         demoMode.value = false
     }
 
-    suspend fun <T> edit(action: suspend Repository.() -> T): T = current.action()
+    suspend fun <T> edit(action: suspend Repository.() -> T): T = current.action().also { if (!demoMode.value) sendSoon() }
+
+    private var sending: Job? = null
+
+    /** Sends a finished edit without waiting for the next app start; several quick edits share one request. */
+    private fun sendSoon() {
+        if (!_sync.value.connected) return
+        sending?.cancel()
+        sending = viewModelScope.launch {
+            delay(2_500)
+            _sync.first { !it.running }
+            if (snapshot.value.pending > 0) syncNow()
+        }
+    }
 }

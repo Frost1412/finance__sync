@@ -10,8 +10,10 @@ class DashboardTest {
         val week = dashboardPeriods(LocalDate.of(2028, 3, 2), DashboardRange.WEEK)
         assertEquals(listOf(25, 26, 27, 28, 29, 1, 2), week.map { it.start.dayOfMonth })
         val feb = dashboardPeriods(LocalDate.of(2028, 2, 1), DashboardRange.MONTH)
-        assertEquals(listOf(1, 8, 15, 22, 29), feb.map { it.start.dayOfMonth })
-        assertEquals(LocalDate.of(2028, 2, 29), feb.last().end)
+        assertEquals((1..29).toList(), feb.map { it.start.dayOfMonth })
+        val year = dashboardPeriods(LocalDate.of(2028, 5, 1), DashboardRange.YEAR)
+        assertEquals(12, year.size)
+        assertEquals(LocalDate.of(2028, 2, 29), year[1].end)
     }
 
     @Test

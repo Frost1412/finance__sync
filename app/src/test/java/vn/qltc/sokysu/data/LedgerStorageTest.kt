@@ -1,0 +1,148 @@
+package vn.qltc.sokysu.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
+class LedgerStorageTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** A database exactly as an installed app of that [version] left it, opened by the current one. */
+    private fun upgraded(version: Int, fill: (SQLiteDatabase) -> Unit): LedgerDatabase {
+        val name = "upgrade-$version.db"
+        val file = context.getDatabasePath(name).apply { parentFile!!.mkdirs() }
+        val schema = JSONObject(File("schemas/vn.qltc.sokysu.data.LedgerDatabase/$version.json").readText()).getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            val tables = schema.getJSONArray("entities")
+            repeat(tables.length()) {
+                val table = tables.getJSONObject(it)
+                old.execSQL(table.getString("createSql").replace("\${TABLE_NAME}", table.getString("tableName")))
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            repeat(setup.length()) { old.execSQL(setup.getString(it)) }
+            fill(old)
+            old.version = version
+        }
+        // Opening validates the migrated tables against the entities, so a wrong column fails here.
+        return Room.databaseBuilder(context, LedgerDatabase::class.java, name)
+            .addMigrations(LedgerDatabase.GOALS_AND_CHECKS, LedgerDatabase.RATES).allowMainThreadQueries().build().also { opened += it }
+    }
+
+    @Test
+    fun upgradeFromVersionOneKeepsEveryRow() = runBlocking {
+        val database = upgraded(1) { old ->
+            old.execSQL("INSERT INTO Transactions VALUES ('a','2026-12-24','18:42',4650,'EUR','Trattoria','','cash','Tiền mặt'," +
+                "'','Ăn uống','EXPENSE','ghi chú',1,'chia',1550,0,'','PENDING','r1')")
+            old.execSQL("INSERT INTO Cards VALUES ('c','Revolut','Apple','PREPAID',34000,'EUR','#79B9A6','SYNCED','r2')")
+        }
+        val entry = database.ledger().allEntries().single()
+        assertEquals(4650L to 1550L, entry.amount to entry.myShare)
+        assertEquals("ghi chú", entry.note)
+        assertEquals(PENDING, entry.sync)
+        assertEquals("Revolut", database.ledger().allCards().single().name)
+        val repository = Repository(database)
+        repository.saveGoal(Goal("EUR", amount = 65_000))
+        repository.saveGoal(Goal("EUR", amount = 70_000))
+        assertEquals(listOf(70_000L), database.ledger().goals().first().map(Goal::amount))
+        assertEquals(Exchange(), database.ledger().exchange().first())
+        repository.saveRate(euro)
+        assertEquals(listOf(euro), database.ledger().allRates())
+    }
+
+    @Test
+    fun upgradeFromVersionTwoKeepsLimitsAndClosedDays() = runBlocking {
+        val dao = upgraded(2) { old ->
+            old.execSQL("INSERT INTO Transactions VALUES ('a','2026-12-24','18:42',4650,'EUR','Trattoria','','cash','Tiền mặt'," +
+                "'','Ăn uống','EXPENSE','',0,'',NULL,0,'','SYNCED','r1')")
+            old.execSQL("INSERT INTO Goals VALUES ('EUR','',80000)")
+            old.execSQL("INSERT INTO DayChecks VALUES ('2026-12-23')")
+        }.ledger()
+        assertEquals("Trattoria", dao.allEntries().single().merchant)
+        assertEquals(listOf(Goal("EUR", amount = 80_000)), dao.goals().first())
+        assertEquals(listOf("2026-12-23"), dao.allDayChecks())
+        assertEquals(Exchange(), dao.exchange().first())
+    }
+
+    private val euro = Rate("EUR", "1", "VND", "27500.25", "2026-12-24")
+
+    @Test
+    fun ratesKeepEveryDigitAndOneRowPerCurrency() = runBlocking {
+        val repository = memory()
+        repository.saveRate(euro.copy(worth = "26000"))
+        repository.saveRate(euro)
+        repository.reportIn("eur")
+        assertEquals(Exchange(listOf(euro), "EUR"), repository.dao.exchange().first())
+        repository.saveRate(Rate("VND", "28000", "EUR", "1", "2026-12-25"))
+        assertEquals("Chiều mới thay chiều cũ", listOf("VND"), repository.dao.allRates().map(Rate::currency))
+        for (wrong in listOf(euro.copy(worth = "0"), euro.copy(against = "EUR"), euro.copy(currency = "XX"))) {
+            assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.saveRate(wrong) } }
+        }
+        assertEquals("Lần lưu lỗi không đụng tới tỷ giá đang có", 1, repository.dao.allRates().size)
+        repository.removeRate("VND", "EUR")
+        assertTrue(repository.dao.allRates().isEmpty())
+    }
+
+    @Test
+    fun booksCloseOnlyForTodayAndYesterday() = runBlocking {
+        val repository = memory()
+        val today = LocalDate.of(2026, 3, 1)
+        repository.closeDay(today, today)
+        repository.closeDay(today, today)
+        repository.closeDay(today.minusDays(1), today)
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.closeDay(today.minusDays(2), today) } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.closeDay(today.plusDays(1), today) } }
+        assertEquals(listOf("2026-02-28", "2026-03-01"), repository.dao.allDayChecks().sorted())
+    }
+
+    @Test
+    fun newCategoryFollowsLinkedRefundsAndQueuesBothForSync() = runBlocking {
+        val repository = memory()
+        repository.save(Entry(id = "buy", date = "2026-12-24", time = "10:00", amount = 1000, currency = "EUR",
+            merchant = "Kiosk", cardId = CASH))
+        repository.refund("buy", 300, "2026-12-24", "11:00")
+        repository.dao.allEntries().forEach { repository.dao.upsert(it.copy(sync = SYNCED)) }
+        repository.recategorize("buy", "Ăn uống")
+        val rows = repository.dao.allEntries()
+        assertEquals(setOf("Ăn uống"), rows.map(Entry::category).toSet())
+        assertTrue(rows.all { it.sync == PENDING })
+        repository.save(rows.single { it.id == "buy" }.copy(category = "Siêu thị"))
+        assertEquals(setOf("Siêu thị"), repository.dao.allEntries().map(Entry::category).toSet())
+        repository.void(rows.single { it.refundOf == "buy" }.id, deleted = true)
+        repository.void("buy", deleted = true)
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.recategorize("buy", "Mua sắm") } }
+        Unit
+    }
+
+    @Test
+    fun methodsWithoutACardKeepTheirStoredNameThroughEditsAndRefunds() = runBlocking {
+        val repository = memory()
+        repository.save(Entry(id = "qr", date = "2026-12-24", time = "10:00", amount = 1000, currency = "VND",
+            merchant = "Quán", cardId = PayMethod.TRANSFER.id, cardName = "Bank transfer"), cardUpdated = true)
+        repository.refund("qr", 400, "2026-12-24", "11:00")
+        assertEquals(setOf("transfer" to "Chuyển khoản"), repository.dao.allEntries().map { it.cardId to it.cardName }.toSet())
+    }
+
+    private val opened = mutableListOf<LedgerDatabase>()
+    private fun memory() = Repository(
+        Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).allowMainThreadQueries().build().also { opened += it },
+    )
+
+    @After
+    fun close() = opened.forEach(LedgerDatabase::close)
+}

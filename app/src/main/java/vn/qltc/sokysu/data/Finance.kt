@@ -9,6 +9,9 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Currency
 import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
 
 private val vietnamese = Locale.forLanguageTag("vi-VN")
 private val entryTime = DateTimeFormatter.ofPattern("HH:mm")
@@ -32,6 +35,7 @@ fun currencyCode(value: String): String {
 }
 
 private fun digits(currency: String): Int = Currency.getInstance(currency).defaultFractionDigits
+fun fractionDigits(currency: String): Int = digits(currency)
 fun decimal(amount: Long, currency: String): BigDecimal = BigDecimal.valueOf(amount, digits(currency))
 
 fun exactMinor(amount: BigDecimal, currency: String): Long {
@@ -45,13 +49,61 @@ fun moneyText(amount: Long, currency: String): String {
         minimumFractionDigits = digits(currency)
         maximumFractionDigits = digits(currency)
     }.format(decimal(amount, currency))
-    val unit = when (currency) {
-        "EUR" -> "€"
-        "USD" -> "$"
-        "VND" -> "₫"
-        else -> currency
+    return "$number ${unitSymbol(currency)}"
+}
+
+private fun unitSymbol(currency: String) = when (currency) {
+    "EUR" -> "€"
+    "USD" -> "$"
+    "VND" -> "₫"
+    else -> currency
+}
+
+/** What the currency button offers: the ones in use first, then common ones. Any other code goes through the full form. */
+fun currencyChoices(used: List<String>): List<String> =
+    (used + defaultCurrency + listOf("VND", "EUR", "USD", "GBP", "JPY", "KRW", "CNY", "THB", "SGD", "AUD")).distinct()
+
+const val BACKSPACE = "⌫"
+
+/** One keypad press on an amount written as "12,5". Presses that would break it are ignored. */
+fun typeAmount(text: String, key: String, currency: String): String {
+    val fraction = digits(currency)
+    return when {
+        key == BACKSPACE -> text.dropLast(1)
+        key == "," -> if (fraction == 0 || ',' in text) text else text.ifEmpty { "0" } + ","
+        ',' in text -> if (text.substringAfter(',').length + key.length > fraction) text else text + key
+        text.isEmpty() || text == "0" -> if (key.all { it == '0' }) text else key
+        text.length + key.length > 11 -> text
+        else -> text + key
     }
-    return "$number $unit"
+}
+
+fun typedAmount(amount: Long, currency: String): String = decimal(amount, currency).toPlainString().replace('.', ',')
+
+/** The typed amount as shown while typing: grouped, but with exactly the decimals entered so far. */
+fun typedText(text: String, currency: String): String {
+    val whole = text.substringBefore(',').ifEmpty { "0" }.reversed().chunked(3).joinToString(".").reversed()
+    return whole + (if (',' in text) "," + text.substringAfter(',') else "") + " " + unitSymbol(currency)
+}
+
+/** Axis labels only: "250", "12,5K", "3 tr". */
+fun compactMoney(amount: Long, currency: String): String {
+    val major = decimal(amount, currency).toDouble()
+    val (value, suffix) = when {
+        major >= 1e9 -> major / 1e9 to " tỷ"
+        major >= 1e6 -> major / 1e6 to " tr"
+        major >= 1e4 -> major / 1e3 to "K"
+        else -> major to ""
+    }
+    return NumberFormat.getNumberInstance(vietnamese).apply { maximumFractionDigits = 1 }.format(value) + suffix
+}
+
+/** Round axis step that covers [peak] in three or four intervals, never below one whole unit. */
+fun niceStep(peak: Long, currency: String): Long {
+    val raw = peak / 3.0
+    val base = 10.0.pow(floor(log10(raw.coerceAtLeast(1.0))))
+    val step = listOf(1.0, 2.0, 2.5, 5.0, 10.0).first { it * base >= raw.coerceAtLeast(1.0) } * base
+    return maxOf(step.toLong(), 10.0.pow(digits(currency)).toLong())
 }
 
 fun inferCurrency(raw: String): String? {
@@ -89,27 +141,45 @@ fun parseMoney(input: String, currency: String): Long {
     return exactMinor(BigDecimal(sign + groups.joinToString("") + fractionText), currency)
 }
 
-val categories = listOf("Ăn uống", "Siêu thị", "Di chuyển", "Mua sắm", "Hóa đơn", "Giải trí", "Khác")
+val categories = listOf(
+    "Ăn uống", "Siêu thị", "Di chuyển", "Mua sắm", "Hóa đơn", "Giải trí", "Nhà ở", "Sức khỏe", "Học tập", OTHER,
+)
 
-private fun searchText(text: String): String =
-    Normalizer.normalize(text.lowercase(Locale.ROOT).replace('đ', 'd'), Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
+val incomeCategories = listOf("Lương", "Thưởng", "Kinh doanh", "Được tặng", OTHER)
+
+/** Money earned or given. Refunds undo a purchase and top-ups only move money, so neither counts. */
+fun income(entries: List<Entry>): Map<String, Long> = totals(received(entries, Kind.INCOME))
+
+/** Entries of one incoming [kind] in full: a split only concerns spending. */
+fun received(entries: List<Entry>, kind: Kind): List<SpendingValue> =
+    entries.filter { it.active && it.effectiveKind == kind }.map { SpendingValue(it, it.amount) }
+
+private val accents = Regex("\\p{M}+")
+
+fun searchText(text: String): String {
+    val plain = text.lowercase(Locale.ROOT).replace('đ', 'd')
+    // Nothing to strip from plain ASCII, and long ledgers normalize thousands of names.
+    return if (plain.all { it < '\u0080' }) plain else Normalizer.normalize(plain, Normalizer.Form.NFD).replace(accents, "")
+}
 
 fun categorize(merchant: String): String {
     val name = searchText(merchant)
     val keywords = listOf(
-        "Ăn uống" to listOf("cafe", "coffee", "restaurant", "pizza", "tra sua", "quan an", "trattoria", "ristorante"),
-        "Siêu thị" to listOf("lidl", "aldi", "coop", "rewe", "conad", "market", "sieu thi", "edeka"),
+        "Ăn uống" to listOf("cafe", "coffee", "restaurant", "pizza", "tra sua", "quan an", "trattoria", "ristorante", "highlands", "phuc long", "nha hang"),
+        "Siêu thị" to listOf("lidl", "aldi", "coop", "rewe", "conad", "market", "sieu thi", "edeka", "winmart", "bach hoa"),
         "Di chuyển" to listOf("uber", "grab", "bahn", "metro", "trenitalia", "shell", "taxi"),
         "Giải trí" to listOf("steam", "netflix", "cinema", "spotify", "rap phim"),
         "Mua sắm" to listOf("amazon", "shopee", "ikea", "uniqlo"),
-        "Hóa đơn" to listOf("internet", "vodafone", "electric", "tien dien"),
+        "Hóa đơn" to listOf("internet", "vodafone", "electric", "tien dien", "tien nuoc"),
+        "Sức khỏe" to listOf("apotheke", "pharmac", "farmacia", "nha thuoc", "benh vien", "phong kham", "fitness"),
+        "Nhà ở" to listOf("miete", "tien nha", "tien phong"),
+        "Học tập" to listOf("udemy", "coursera", "nha sach", "hoc phi"),
     )
-    return keywords.firstOrNull { (_, terms) -> terms.any { it in name } }?.first ?: "Khác"
+    return keywords.firstOrNull { (_, terms) -> terms.any { it in name } }?.first ?: OTHER
 }
 
 fun resolveCard(entry: Entry, cards: List<WalletCard>): WalletCard? {
-    if (entry.cardId == CASH || entry.cardName == "Tiền mặt") return null
+    if (payMethod(entry) != null) return null
     val names = listOf(entry.cardRaw.trim(), entry.cardName.trim()).filter { it.isNotBlank() && it != UNKNOWN }
     return cards.firstOrNull { it.id == entry.cardId } ?: cards.singleOrNull { card ->
         card.currency == entry.currency && (listOf(card.name) + card.aliasList).any { value ->
@@ -124,7 +194,7 @@ fun balance(card: WalletCard, entries: List<Entry>, topups: List<Topup>): Long {
     val changes = linked.filter(Entry::active).sumOf { entry ->
         when (entry.effectiveKind) {
             Kind.EXPENSE -> -entry.amount
-            Kind.REFUND, Kind.TOPUP -> entry.amount
+            Kind.REFUND, Kind.TOPUP, Kind.INCOME -> entry.amount
             Kind.VOID -> 0L
         }
     }
@@ -134,7 +204,10 @@ fun balance(card: WalletCard, entries: List<Entry>, topups: List<Topup>): Long {
     return card.initial + changes + additions
 }
 
-data class SpendingValue(val entry: Entry, val amount: Long)
+/** [currency] is what [amount] is written in; it differs from the entry once a rate has been applied. */
+data class SpendingValue(val entry: Entry, val amount: Long, val currency: String = entry.currency) {
+    val isExpense get() = entry.effectiveKind == Kind.EXPENSE && amount > 0
+}
 
 fun spendingValues(entries: List<Entry>, own: Boolean, allEntries: List<Entry> = entries): List<SpendingValue> {
     val byId = if (own) allEntries.associateBy(Entry::id) else emptyMap()
@@ -143,15 +216,13 @@ fun spendingValues(entries: List<Entry>, own: Boolean, allEntries: List<Entry> =
         when (entry.effectiveKind) {
             Kind.EXPENSE -> SpendingValue(entry, if (own) entry.myShare ?: entry.amount else entry.amount)
             Kind.REFUND -> SpendingValue(entry, -(shares[entry.id] ?: entry.amount))
-            Kind.TOPUP, Kind.VOID -> null
+            Kind.TOPUP, Kind.INCOME, Kind.VOID -> null
         }
     }
 }
 
 fun spending(entries: List<Entry>, own: Boolean, allEntries: List<Entry> = entries): Map<String, Long> =
-    spendingValues(entries, own, allEntries)
-        .groupingBy { it.entry.currency }
-        .fold(0L) { total, value -> total + value.amount }
+    totals(spendingValues(entries, own, allEntries))
 
 private fun refundShares(entries: List<Entry>, byId: Map<String, Entry>): Map<String, Long> =
     entries.filter { it.active && it.effectiveKind == Kind.REFUND && byId[it.refundOf]?.myShare != null }
