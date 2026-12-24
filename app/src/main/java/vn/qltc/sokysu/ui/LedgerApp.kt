@@ -4,10 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,6 +48,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +64,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -119,7 +117,7 @@ private const val SETTINGS = "settings"
 fun LedgerApp(model: LedgerModel) = LedgerTheme {
     val lang by model.language.collectAsStateWithLifecycle()
     val s = remember(lang) { stringsFor(lang) }
-    CompositionLocalProvider(LocalStrings provides s) { LedgerContent(model, lang, s) }
+    CompositionLocalProvider(LocalStrings provides s) { AmbientStage { LedgerContent(model, lang, s) } }
 }
 
 @Composable
@@ -175,6 +173,9 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
 
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
     val covered = quick != null || closing != null || limit != null
+    val ambient = LocalAmbientMotion.current
+    // The back gesture and saved forms change the screen without a touch on it.
+    LaunchedEffect(tab, stack, covered) { ambient.wake() }
     Scaffold(
         // Hidden pages must not be reachable by a screen reader.
         modifier = if (covered) Modifier.clearAndSetSemantics {} else Modifier,
@@ -351,11 +352,7 @@ private fun HeaderRule() {
 @Composable
 private fun LedgerStatus(label: String, active: Boolean, syncing: Boolean, click: () -> Unit) {
     val tint = if (active) JadeBright else Muted
-    // Read only while drawing, so the glow redraws one dot instead of recomposing the header every frame.
-    val pulse = if (active) rememberInfiniteTransition(label = "StatusPulse").animateFloat(
-        initialValue = 0.4f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(if (syncing) 600 else 1600), RepeatMode.Reverse), label = "GlowAlpha",
-    ) else null
+    val ambient = LocalAmbientMotion.current
     val shape = SlantShape(7f)
     Box(
         Modifier.height(48.dp).tactileClickable(role = Role.Button, pressedScale = 0.94f, onClick = click),
@@ -369,8 +366,9 @@ private fun LedgerStatus(label: String, active: Boolean, syncing: Boolean, click
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Canvas(Modifier.size(8.dp)) {
-                val glow = pulse?.value ?: 0.7f
+            Canvas(Modifier.size(8.dp).graphicsLayer()) {
+                // Read only while drawing, so the glow redraws one dot instead of recomposing the header every frame.
+                val glow = if (active) 0.4f + 0.6f * ambient.swing(if (syncing) 600 else 1600) else 0.7f
                 if (active) drawCircle(tint.copy(alpha = 0.36f * glow))
                 drawCircle(tint.copy(alpha = if (active) 0.75f + 0.25f * glow else 0.8f), size.minDimension * .28f)
             }
