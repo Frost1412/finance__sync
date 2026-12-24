@@ -2,135 +2,178 @@
 
 **© 2026 Frost1412 · Bảo lưu mọi quyền.** [Thông báo bản quyền](LICENSE)
 
-Sổ chi tiêu cá nhân trên Android, viết bằng Kotlin, Jetpack Compose, Material 3 và Room. Bạn có thể nhập giao dịch ngoại tuyến, quản lý nhiều thẻ, chia hóa đơn và xem chi tiêu theo ngày hoặc tháng. Nếu thanh toán bằng Apple Pay trên iPhone, bạn có thể dùng Phím tắt để gửi giao dịch vào sổ.
+Sổ chi tiêu cá nhân chạy trên Android, viết bằng Kotlin, Jetpack Compose, Material 3 và Room. App hoạt động tốt ngay cả khi ngoại tuyến: bạn có thể ghi tay mọi khoản chi, theo dõi nhiều thẻ trả trước và trả sau, chia hóa đơn cùng bạn bè và xem nhịp chi tiêu theo ngày hoặc tháng. Nếu dùng iPhone để quẹt Apple Pay, bạn có thể nối thẳng giao dịch từ **Phím tắt** (*Shortcuts*) về Google Sheets để app Android tự kéo về.
 
-**[Tải APK chính thức](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Ảnh màn Tổng quan với dữ liệu mẫu](docs/tong-quan.webp) · [Ảnh biểu đồ chi tiết](docs/bieu-do.webp)
+**[Tải APK chính thức (v1.0.3)](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Hướng dẫn Apple Pay](#kết-nối-apple-pay-trên-iphone-với-sổ-android) · [Google Sheets & Apps Script](#1-tạo-google-sheet-và-mã-nhận-giao-dịch) · [Build từ mã nguồn](#build-và-ký-apk)
 
-## Cài ứng dụng Android
+<p align="center">
+  <img src="docs/tong-quan.webp" alt="Màn Tổng quan Sổ Ký Sự với dữ liệu mẫu" width="280" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/bieu-do.webp" alt="Biểu đồ chi tiêu theo danh mục và phương thức thanh toán" width="280" />
+</p>
 
-Bản phát hành chính thức là APK release đã ký, dành cho Android 8.0 trở lên.
+*(Ảnh chụp từ chế độ **Sổ mẫu** ngay trong app, toàn bộ số liệu là dữ liệu minh họa.)*
 
-1. Tải `so-ky-su.apk` từ link ở đầu trang. Mở tệp từ thông báo tải xuống hoặc thư mục **Tải xuống** trong ứng dụng **Tệp**. Nếu tải trên máy tính, bạn cũng có thể chép APK vào thư mục này trên điện thoại.
-2. Nếu Android yêu cầu cấp quyền, mở **Cài đặt** từ hộp thoại đó, bật **Cho phép từ nguồn này** cho ứng dụng đang mở APK, rồi quay lại. Tên tùy chọn có thể khác theo hãng điện thoại. [Hướng dẫn cài APK của Google](https://support.google.com/pixelphone/answer/7391672)
-3. Chọn **Cài đặt → Mở**. Bạn có thể bắt đầu ghi giao dịch ngay hoặc bấm **Xem sổ mẫu** để thử. Sổ mẫu dùng dữ liệu riêng trong bộ nhớ của phiên chạy.
+---
 
-### Chuyển từ bản thử nghiệm 1.0 sang bản chính thức
+## Vì sao làm sổ này?
 
-Bản thử nghiệm 1.0 và bản chính thức có chữ ký khác nhau, nên Android yêu cầu gỡ bản thử nghiệm trước khi cài bản chính thức. **Gỡ ứng dụng sẽ xóa dữ liệu đang lưu trên điện thoại.** Nếu bản thử nghiệm có giao dịch thật, hãy kết nối Google Sheets trên bản đó, bấm **Đồng bộ ngay**, kiểm tra thay đổi chờ gửi đã hết và dữ liệu đã có trong Sheets. Sau đó gỡ bản thử nghiệm, cài bản chính thức và kết nối lại cùng URL và token để tải dữ liệu về. Các lần cập nhật giữa những bản chính thức dùng cùng khóa ký có thể cài đè. [Tài liệu chữ ký ứng dụng Android](https://developer.android.com/studio/publish/app-signing)
+Mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, không phải gửi dữ liệu tài chính cá nhân cho máy chủ lạ. Toàn bộ giao dịch nằm ngay trên điện thoại và trong Google Sheet thuộc quyền sở hữu của chính bạn. Khi dùng song song **iPhone (Apple Pay)** và **Android**, chỉ cần một Web App Google Apps Script vài trăm dòng là hai máy nói chuyện được với nhau mà không cần thuê server.
 
-### Cài qua USB bằng ADB
+---
 
-1. Cài Android SDK Platform-Tools và mở PowerShell trong thư mục chứa APK phát hành. Nếu chạy lệnh từ thư mục khác, dùng đường dẫn đầy đủ đến APK.
-2. Trên điện thoại, bật **Gỡ lỗi USB** trong **Tùy chọn nhà phát triển**. Cắm cáp USB có truyền dữ liệu, mở khóa điện thoại và xác nhận yêu cầu tin cậy máy tính. [Hướng dẫn ADB của Android](https://developer.android.com/tools/adb)
-3. Chạy `adb devices` để kiểm tra điện thoại có trạng thái `device`. Chạy lệnh cài và chờ kết quả `Success`.
+## Giao diện & tính năng hiện có
+
+- **Tổng quan (Fantasy HUD đồng – ngọc – đỏ son):** Hiển thị chi ròng hôm nay và trong tháng theo từng loại tiền tệ. Biểu đồ **Nhịp chi tiêu** cho phép chọn từng ngày (chế độ 7 ngày) hoặc từng khoảng trong tháng để xem chi tiết và mở thẳng nhật ký ngày đó. Vòng **Chi theo danh mục** có 24 vạch la bàn, chạm vào từng cung hoặc chip để xem tỷ trọng trước hoàn tiền. Thanh **Chi qua thẻ & tiền mặt** gom nhóm theo từng phương thức thanh toán và mở thẳng chi tiết thẻ. Bạn có thể chuyển nhanh giữa **Tổng hóa đơn** và **Phần mình chi** ngay đầu màn hình.
+- **Nhật ký giao dịch:** Nhập tay, sửa, ghi nhận hoàn tiền (có kiểm tra số dư còn có thể hoàn), hủy hoặc xóa mềm giao dịch. Hỗ trợ chia đều hoặc chia tùy chỉnh cho một hóa đơn hay cả ngày (cùng tiền tệ), kèm nút copy tóm tắt để gửi cho bạn bè.
+- **Ví & thẻ:** Phân biệt thẻ **trả trước** (có nạp tiền, đối soát khớp số dư, thanh năng lượng 10 vạch hiển thị số dư còn lại so với số dư ban đầu) và thẻ **trả sau** (hiển thị chi ròng tháng hiện tại). Mỗi thẻ lưu **bí danh Wallet** để tự nhận diện giao dịch gửi từ Apple Pay.
+- **Đồng bộ hai chiều qua Google Sheets:** App tự đẩy các thay đổi đang chờ và kéo giao dịch mới về khi mở hoặc quay lại màn hình, có tab **Nhật ký đồng bộ** ghi rõ thời điểm, chiều `PUSH`/`PULL` và trạng thái thành công hay lỗi. Tiền tệ luôn được tổng hợp tách biệt (`EUR`, `VND`, `USD`...), không tự quy đổi gộp.
+- **Sổ mẫu độc lập:** Bấm **Xem sổ mẫu** ngay ở màn chính hoặc trong **Cài đặt** để thử toàn bộ biểu đồ, chia hóa đơn và thẻ trên cơ sở dữ liệu riêng trong bộ nhớ, không đụng vào sổ thật.
+
+---
+
+## Cài đặt ứng dụng Android
+
+Bản phát hành chính thức là APK release đã ký, hỗ trợ **Android 8.0 (API 26)** trở lên.
+
+### Cách 1: Cài trực tiếp trên điện thoại
+
+1. Tải `so-ky-su.apk` từ [link tải ở đầu trang](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk).
+2. Mở tệp vừa tải từ thanh thông báo hoặc thư mục **Tải xuống** trong ứng dụng **Tệp**. Nếu tải trên máy tính, chép APK vào điện thoại trước rồi mở.
+3. Khi Android hỏi quyền cài từ nguồn ngoài, chọn **Cài đặt**, bật **Cho phép từ nguồn này** cho trình duyệt hoặc ứng dụng quản lý tệp đang mở APK, rồi quay lại. ([Hướng dẫn cài APK của Google](https://support.google.com/pixelphone/answer/7391672))
+4. Bấm **Cài đặt → Mở**. Bạn có thể ghi giao dịch ngoại tuyến ngay hoặc mở **Xem sổ mẫu** để trải nghiệm trước.
+
+### Cách 2: Cài qua USB bằng ADB
+
+Dành cho khi bạn muốn cập nhật nhanh từ máy tính mà không cần chép tay file APK.
+
+1. Cài Android SDK Platform-Tools và mở PowerShell tại thư mục chứa `so-ky-su.apk`.
+2. Trên điện thoại, bật **Gỡ lỗi USB** trong **Tùy chọn nhà phát triển**, cắm cáp USB truyền dữ liệu, mở khóa máy và chấp nhận hộp thoại tin cậy máy tính. ([Hướng dẫn ADB của Android](https://developer.android.com/tools/adb))
+3. Chạy hai lệnh dưới đây và chờ kết quả `Success`:
 
 ```powershell
 adb devices
 adb install -r ".\so-ky-su.apk"
 ```
 
+### Lưu ý khi chuyển từ bản thử nghiệm 1.0 sang bản chính thức
+
+Bản thử nghiệm 1.0 và bản chính thức dùng khóa ký khác nhau nên Android bắt gỡ bản cũ trước khi cài bản mới. **Gỡ ứng dụng sẽ xóa toàn bộ dữ liệu đang nằm cục bộ trên điện thoại.** Nếu bản thử nghiệm đang có giao dịch thật, hãy kết nối Google Sheets trên bản cũ, bấm **Đồng bộ ngay**, kiểm tra mục thay đổi chờ gửi đã về `0` và dữ liệu đã có đủ trong Sheet. Sau đó mới gỡ bản thử nghiệm, cài bản chính thức và nhập lại cùng URL `/exec` và token để tải sổ về.
+
+Từ các bản chính thức trở đi (cùng khóa ký), bạn có thể cài đè trực tiếp bằng file APK hoặc `adb install -r` mà không mất dữ liệu. ([Tài liệu chữ ký ứng dụng Android](https://developer.android.com/studio/publish/app-signing))
+
+---
+
 ## Kết nối Apple Pay trên iPhone với sổ Android
 
-**iPhone và Apple Wallet → Phím tắt → Google Apps Script → Google Sheets → Sổ Ký Sự trên Android**
+Luồng dữ liệu đi theo một đường thẳng:
 
-Cần một thẻ thanh toán đã thêm vào Apple Wallet trên iPhone, một Google Sheet bạn có quyền chỉnh sửa và ứng dụng Android. Phím tắt này xử lý các lần chạm thanh toán mới được Wallet phát hiện trên thẻ đã chọn. Giao dịch nhập tay vẫn lưu trên Android khi ngoại tuyến. [Tài liệu trigger Transaction của Apple](https://support.apple.com/en-mide/guide/shortcuts/apd65c67538a/ios)
+```text
+iPhone (Apple Wallet) → Phím tắt (Automation) → Google Apps Script → Google Sheets → Sổ Ký Sự (Android)
+```
 
-Kho mã cũng có [mẫu nguồn phím tắt](ios/So-Ky-Su-Apple-Pay.cherri) để tự biên dịch và ký. Mẫu hỏi URL và token khi nhập trên thiết bị. [Tài liệu ký phím tắt của Apple](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac)
+Bạn cần một thẻ đã thêm vào Apple Wallet, một Google Sheet trống của riêng bạn và ứng dụng Android. Tự động hóa chỉ chạy cho các lần thanh toán chạm mới được Wallet phát hiện; các khoản chi khác bạn vẫn nhập tay trên Android bình thường. ([Tài liệu trigger Transaction của Apple](https://support.apple.com/en-mide/guide/shortcuts/apd65c67538a/ios))
 
-### 1. Tạo Google Sheet và địa chỉ nhận giao dịch
+*(Kho mã có kèm [mẫu nguồn Cherri](ios/So-Ky-Su-Apple-Pay.cherri) nếu bạn muốn tự biên dịch và ký trên máy Mac. Do Apple chặn nhập tệp `.shortcut` chưa có chữ ký số, nếu chỉ có iPhone và Windows thì cách nhanh nhất là dựng trực tiếp một tác vụ `Get Contents of URL` theo hướng dẫn dưới đây — mất khoảng 2 phút và làm đúng một lần. [Tài liệu ký phím tắt của Apple](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac))*
 
-1. Tạo một Google Sheet trống. Trong URL của Sheet, sao chép chuỗi nằm giữa `/d/` và `/edit`. Đây là ID của bảng tính.
-2. Trong Sheet, chọn **Tiện ích mở rộng → Apps Script** (**Extensions → Apps Script**). Mở tệp `Code.gs` trong trình soạn thảo, dán nội dung từ [Code.gs của dự án](apps-script/Code.gs) và lưu.
-3. Trong **Project Settings → Script properties**, thêm từng dòng bên dưới. Token là khóa dùng chung giữa Apps Script, iPhone và Android. Hãy tạo một chuỗi ngẫu nhiên dài ít nhất 16 ký tự và giữ riêng.
+### 1. Tạo Google Sheet và mã nhận giao dịch
+
+1. Tạo một Google Sheet trống. Trên thanh địa chỉ, chép đoạn ký tự nằm giữa `/d/` và `/edit` — đó là `SPREADSHEET_ID`.
+2. Trong Sheet, mở **Extensions → Apps Script** (**Tiện ích mở rộng → Apps Script**). Dán toàn bộ nội dung từ [apps-script/Code.gs](apps-script/Code.gs) vào tệp `Code.gs` rồi lưu (`Ctrl+S`).
+3. Vào **Project Settings** (biểu tượng bánh răng ở cột trái) → kéo xuống **Script properties**, thêm 4 biến sau. `API_TOKEN` là khóa bí mật dùng chung giữa Apps Script, iPhone và Android — hãy tự tạo một chuỗi ngẫu nhiên dài tối thiểu 16 ký tự.
 
    | Tên | Giá trị |
    | --- | --- |
-   | `SPREADSHEET_ID` | ID bảng tính đã sao chép ở bước 1 |
-   | `API_TOKEN` | Token ngẫu nhiên của bạn |
+   | `SPREADSHEET_ID` | ID bảng tính đã chép ở bước 1 |
+   | `API_TOKEN` | Token ngẫu nhiên riêng của bạn |
    | `TIME_ZONE` | Ví dụ `Europe/Berlin`, `Europe/Rome` hoặc `Asia/Ho_Chi_Minh` |
-   | `DEFAULT_CURRENCY` | Ví dụ `EUR` hoặc `VND`. Dùng khi yêu cầu thiếu mã tiền tệ và số tiền không có đơn vị nhận diện được |
+   | `DEFAULT_CURRENCY` | Ví dụ `EUR` hoặc `VND`. Dùng khi yêu cầu thiếu mã tiền tệ và số tiền không kèm đơn vị |
 
-4. Quay lại **Editor**, chọn hàm `setupLedger` trong thanh công cụ và bấm **Run**. Khi Google hỏi, cấp cho script của bạn quyền cần thiết để thao tác với bảng tính. Trở lại Sheet và kiểm tra có ba tab `Transactions`, `Cards` và `CardTopups`.
-5. Chọn **Deploy → New deployment → Web app**. Đặt **Execute as → Me** và **Who has access → Anyone**, rồi bấm **Deploy**. Cấu hình này cho phép Phím tắt gọi bằng token mà không cần phiên đăng nhập Google. Nếu tài khoản Google Workspace ẩn mục **Anyone**, hãy kiểm tra chính sách của tổ chức hoặc dùng một tài khoản cá nhân được phép triển khai.
-6. Sao chép **Web app URL** kết thúc bằng `/exec`. Dùng cùng URL này trên iPhone và Android. Khi thay mã Apps Script, vào **Deploy → Manage deployments**, chỉnh deployment hiện tại và tạo **New version** để giữ URL đã cấu hình. [Tài liệu Web Apps của Google](https://developers.google.com/apps-script/guides/web)
+4. Quay lại **Editor**, chọn hàm `setupLedger` ở thanh công cụ rồi bấm **Run**. Cấp quyền khi Google hỏi. Hàm này sẽ tự tạo ba tab dữ liệu (`Transactions`, `Cards`, `CardTopups`), áp sẵn định dạng tiêu đề tối – chữ vàng đồng, bật bộ lọc, định dạng có điều kiện, xóa `Sheet1` trống và dựng thêm tab **`Tổng quan`** có công thức tự động.
+5. Bấm **Deploy → New deployment → Web app**. Chọn **Execute as → Me** và **Who has access → Anyone**, rồi bấm **Deploy**. Chép lại **Web app URL** kết thúc bằng `/exec` (không dùng *Deployment ID* ở dòng trên).
+   *(Lưu ý: về sau khi cập nhật `Code.gs`, hãy vào **Deploy → Manage deployments** → sửa bản triển khai hiện tại sang **New version** để giữ nguyên URL đã dán trên iPhone và Android. [Tài liệu Web Apps của Google](https://developers.google.com/apps-script/guides/web))*
 
-### 2. Thử gửi giao dịch từ iPhone trước khi bật tự động hóa
+### 2. Chạy thử một giao dịch từ iPhone (tùy chọn)
 
-Thử bằng một phím tắt chạy tay để kiểm tra token và quyền Web App mà không cần thanh toán.
+Nếu muốn kiểm tra đường truyền, token và quyền Web App trước khi thanh toán thật, tạo một phím tắt chạy tay tạm trong tab **Shortcuts** tên **Thử gửi vào Sổ Ký Sự**:
 
-1. Mở **Phím tắt** (**Shortcuts**) trên iPhone, vào tab **Phím tắt**, bấm **+** và đặt tên **Thử gửi vào Sổ Ký Sự**.
-2. Thêm tác vụ **Lấy nội dung của URL** (**Get Contents of URL**) và dán URL `/exec`. Mở phần tuỳ chọn của tác vụ, chọn **Method → POST** và **Request Body → JSON**. [Tài liệu yêu cầu API trong Phím tắt](https://support.apple.com/en-lamr/guide/shortcuts/apd58d46713f/ios)
-3. Trong JSON, bấm **Add new field** cho từng khóa. Dùng kiểu **Text** cho mọi dòng trừ `amount`, dùng kiểu **Number** cho dòng đó. Bảng dưới dùng giao dịch thử €1,50. Nếu muốn thử bằng VND, đặt `currency` là `VND` và `amount` là `1500`.
+1. Thêm tác vụ **Get Contents of URL** (**Lấy nội dung của URL**), dán URL `/exec`, mở tùy chọn chọn **Method → `POST`** và **Request Body → `JSON`**. ([Tài liệu gọi API trong Phím tắt](https://support.apple.com/en-lamr/guide/shortcuts/apd58d46713f/ios))
+2. Thêm các trường bên dưới (dùng **Text** cho mọi dòng trừ `amount` dùng **Number**):
 
    | Khóa JSON | Kiểu | Giá trị thử |
    | --- | --- | --- |
-   | `token` | Text | Token `API_TOKEN` thật trong Script properties |
+   | `token` | Text | `API_TOKEN` thật (không kèm dấu ngoặc kép) |
    | `id` | Text | `ios-test-001` |
-   | `amount` | Number | `1.50` |
-   | `currency` | Text | `EUR` |
+   | `amount` | Number | `1.50` *(hoặc `1500` nếu thử VND)* |
+   | `currency` | Text | `EUR` *(hoặc `VND`)* |
    | `merchant` | Text | `Thử kết nối iPhone` |
-   | `card_raw` | Text | Tên thẻ bạn thấy trong Apple Wallet |
+   | `card_raw` | Text | Tên thẻ trong Apple Wallet |
    | `tx_type` | Text | `EXPENSE` |
 
-4. Thêm **Hiển thị kết quả** (**Show Result**) sau tác vụ gửi. Chọn đầu ra của **Get Contents of URL** làm nội dung hiển thị. Bấm **▶** và cho phép phím tắt kết nối tới Google nếu iOS hỏi.
-5. Kết quả thành công có `status: ok` và `id: ios-test-001`. Kiểm tra tab `Transactions` trong Sheet có một dòng mang ID đó. Chạy lại với cùng `id` sẽ cập nhật dòng hiện tại. Bạn có thể xóa giao dịch thử từ **Nhật ký** trên Android sau khi hoàn tất đồng bộ.
+3. Thêm tác vụ **Show Result** (**Hiển thị kết quả**) ngay bên dưới rồi bấm **▶**. Khi kết quả trả về `status: ok` và `id: ios-test-001`, mở tab `Transactions` trong Sheet sẽ thấy dòng vừa gửi. Chạy lại cùng `id` sẽ cập nhật đè lên dòng cũ thay vì tạo trùng.
 
-### 3. Tạo automation Apple Pay trên iPhone
+### 3. Bật tự động hóa Apple Pay trên iPhone
 
-1. Trong **Phím tắt → Tự động hóa** (**Shortcuts → Automation**), bấm **+**. Chọn **Transaction** (**Giao dịch**) hoặc **Wallet** (**Ví**) tùy phiên bản iOS. Tìm mục **When I Tap** và chọn thẻ Wallet cần ghi nhận. Chọn **Run Immediately** (**Chạy ngay**) nếu iOS hiển thị tùy chọn này, rồi bấm **Next**. Nếu giao diện của bạn thêm trigger từ trình chỉnh sửa phím tắt, tạo phím tắt mới rồi mở **Edit → Automation** và chọn cùng trigger. [Tài liệu trigger của Apple](https://support.apple.com/en-mide/guide/shortcuts/apd65c67538a/ios) · [Cách thêm automation trong Phím tắt](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios)
-2. Chọn **New Blank Automation** (**Tự động hóa trống mới**) hoặc **Create New Shortcut** (**Tạo phím tắt mới**). Thêm **Get Contents of URL** với cùng URL `/exec`, **POST** và **JSON** như ở bước thử. Tạo các trường theo bảng automation bên dưới.
-3. Để đưa dữ liệu Wallet vào một trường JSON, chạm ô **giá trị** của trường đó, bấm **Select Variable**, rồi chọn **Shortcut Input**. Chạm lại vào bong bóng màu xanh **Shortcut Input** vừa chèn và chọn đúng thuộc tính được ghi trong bảng, chẳng hạn **Amount**. Lặp lại cho từng trường động. [Cách chèn biến trong Phím tắt](https://support.apple.com/guide/shortcuts/use-variables-apdd02c2780c/ios) · [Cách chọn thuộc tính trong biến](https://support.apple.com/guide/shortcuts/apda36b9018b/ios)
+1. Mở **Shortcuts → Automation** (**Phím tắt → Tự động hóa**) → bấm **+**.
+2. Chọn **Transaction** (**Giao dịch**) hoặc **Wallet** (**Ví**) tùy phiên bản iOS. Chọn thẻ (*Any Card* hoặc từng thẻ cụ thể), bật **Run Immediately** (**Chạy ngay**) để tự gửi ngầm không hỏi xác nhận mỗi lần chạm, rồi bấm **Next**. ([Tài liệu trigger của Apple](https://support.apple.com/en-mide/guide/shortcuts/apd65c67538a/ios) · [Cách thêm automation](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios))
+3. Chọn **New Blank Automation** → thêm tác vụ **Get Contents of URL** → dán URL `/exec`, đặt **Method → `POST`** và **Request Body → `JSON`**.
+4. Với từng trường động, chạm vào ô giá trị → **Select Variable** → chọn **Shortcut Input**, sau đó chạm lại vào bong bóng xanh **Shortcut Input** vừa chèn để chọn đúng thuộc tính bên dưới. ([Dùng biến trong Phím tắt](https://support.apple.com/guide/shortcuts/use-variables-apdd02c2780c/ios) · [Chọn thuộc tính biến](https://support.apple.com/guide/shortcuts/apda36b9018b/ios))
 
-   | Khóa JSON | Giá trị trong automation |
-   | --- | --- |
-   | `token` | Nhập token thật dưới dạng **Text** |
-   | `tx_type` | Nhập `EXPENSE` dưới dạng **Text** |
-   | `amount` | Dùng **Shortcut Input → Amount** (hoặc **Type: Currency Amount → Currency Amount** trên các bản iOS mới). API nhận số hoặc chuỗi tiền hợp lệ như `€12,50` |
-   | `merchant` | Dùng **Shortcut Input → Merchant**. Có thể chọn **Name** nếu iOS chỉ hiện tên giao dịch. Khi bỏ trống, tên hiển thị là **Apple Pay** |
-   | `card_raw` | Dùng **Shortcut Input → Card or Pass** (hoặc **Type: Payment Method → Name** nếu không thấy *Card or Pass*). Nếu vẫn không trả tên đọc được, nhập tên thẻ trực tiếp và dùng một automation riêng cho thẻ đó |
-   | `currency` | Trên các bản iOS mới, dùng **Shortcut Input → Type: Currency Amount → Currency Code** để tự gửi đúng `EUR`, `VND`, `USD`… ngay cả khi chọn *Any Card*. Nếu automation chỉ dùng một loại tiền, có thể nhập mã cố định; hoặc bỏ trống để Apps Script tự đoán từ ký hiệu tiền tệ trong `amount` |
+   | Khóa JSON | Kiểu | Giá trị trong automation |
+   | --- | --- | --- |
+   | `token` | Text | `API_TOKEN` thật của bạn |
+   | `tx_type` | Text | `EXPENSE` |
+   | `amount` | Number *(hoặc Text nếu Number không cho chèn biến)* | **Shortcut Input → Amount** *(trên iOS mới: `Type: Currency Amount → Currency Amount`)*. `Code.gs` tự đọc được cả số thuần lẫn chuỗi như `€12,50` hay `50.000 ₫` |
+   | `merchant` | Text | **Shortcut Input → Merchant** *(hoặc **Name** nếu không hiện *Merchant*)* |
+   | `card_raw` | Text | **Shortcut Input → Card or Pass** *(nếu không thấy, chọn `Type: Payment Method → Name`; trường hợp vẫn không lấy được tên đọc được thì gõ thẳng tên thẻ và tách riêng 1 automation cho mỗi thẻ)* |
+   | `currency` | Text | Trên iOS mới: **Shortcut Input → `Type: Currency Amount` → `Currency Code`** để tự gửi đúng `EUR`, `VND`, `USD`... ngay cả khi chọn *Any Card*. Nếu mỗi automation chỉ dùng 1 tiền tệ, bạn có thể ghi cứng mã tiền; hoặc xóa dòng `currency` để `Code.gs` tự đoán từ ký hiệu trong `amount` |
 
-   Nếu chọn **Amount**, **Merchant** hoặc **Card or Pass** mà bong bóng vẫn ghi **Shortcut Input**, hãy chạm lại và xác nhận đúng thuộc tính đang được đánh dấu. Nếu kiểu **Number** của trường `amount` không cho chèn giá trị Wallet trên máy của bạn, chọn **Text** và vẫn chèn thuộc tính **Amount**. [Ví dụ cộng đồng về ba trường Wallet](https://cuentamo.com/en/manual/apple-pay/)
+   *Lưu ý:* Không thêm trường `id` cố định vào tự động hóa thật — khi bỏ trống `id`, Apps Script tự sinh UUID riêng cho mỗi lần chạm. Có thể bỏ qua `date` và `time` để script tự ghi theo `TIME_ZONE`. Nếu dùng **Number** ở `amount` mà bong bóng vẫn hiển thị chữ `Shortcut Input`, hãy chạm lại xác nhận đã tích ✓ `Currency Amount` / `Amount`; nếu khi quẹt thật không thấy dòng mới, đổi kiểu dòng đó sang **Text** rồi gắn lại biến. ([Tham khảo thêm từ cộng đồng](https://cuentamo.com/en/manual/apple-pay/))
 
-4. Bỏ trường `id` thử `ios-test-001` khỏi automation. Khi thiếu `id`, Apps Script cấp UUID riêng cho mỗi yêu cầu. Chỉ gửi `id` nếu bạn có mã ổn định của chính giao dịch đó và muốn gửi lại thay vì tạo thêm dòng. Có thể bỏ `date` và `time` để Apps Script ghi thời điểm nhận theo `TIME_ZONE`.
-5. Lưu automation. Nếu chỉ dùng một loại tiền và Wallet cho chọn nhiều thẻ, bạn có thể dùng chung automation khi `card_raw` lấy được tên từng thẻ. Tránh đặt hai automation trùng thẻ và điều kiện vì một lần chạm có thể gửi hai yêu cầu.
-6. Ở lần thanh toán chạm tiếp theo bằng iPhone với thẻ đã chọn, kiểm tra `Transactions` có dòng mới, đúng `amount`, `currency`, `merchant` và `card_raw`. Nút **▶** trong màn chỉnh automation chỉ chạy thử tác vụ và có thể chưa có **Shortcut Input** từ Wallet. Dùng phím tắt chạy tay ở bước 2 để kiểm tra riêng đường truyền.
+5. Bấm **`<`** hoặc **Done** để lưu. Tránh tạo hai automation trùng thẻ vì một lần chạm sẽ gửi hai yêu cầu. Nút **▶** trong màn chỉnh automation không có dữ liệu Wallet thật nên cần kiểm tra bằng một lần quẹt thật (hoặc phím tắt thử ở bước 2).
 
-### 4. Đưa giao dịch về Android
+### 4. Kết nối Android và gán bí danh thẻ
 
-1. Trong **Sổ Ký Sự → Cài đặt → Kết nối**, nhập URL `/exec` và token giống trên iPhone. Bấm **Lưu kết nối**.
-2. Vào **Cài đặt → Đồng bộ ngay**, sau đó vào **Nhật ký** để tìm giao dịch thử và giao dịch mới. App cũng tự đồng bộ khi mở hoặc quay lại.
-3. Vào **Thẻ → Thêm thẻ**, chọn loại thẻ, mã tiền tệ và thêm tên Apple Wallet vào mục **Bí danh Wallet** nếu tên khác tên bạn đặt. Có thể mở giao dịch chưa nhận diện trong **Nhật ký** và chọn **Gán vào thẻ** để lưu bí danh.
-4. Sau khi các bước trên hoạt động, mở giao dịch thử trong **Nhật ký**, chọn **Xóa khỏi sổ** và đồng bộ lại. Các yêu cầu sửa hoặc xóa được ghi qua app hoặc API để đồng bộ trạng thái giữa hai bên.
+1. Trên Android, mở **Sổ Ký Sự → Cài đặt → Kết nối**, nhập cùng URL `/exec` và `API_TOKEN`, rồi bấm **Lưu kết nối**.
+2. Bấm **Đồng bộ ngay**, sang **Nhật ký** kiểm tra giao dịch thử hoặc giao dịch Apple Pay mới.
+3. Vào **Thẻ → Thêm thẻ**, đặt tên, chọn loại thẻ (**Trả trước** / **Trả sau**), chọn đúng mã tiền tệ và điền tên thẻ Apple Wallet trả về vào mục **Bí danh Wallet**. Hoặc mở thẳng giao dịch chưa nhận diện trong **Nhật ký** rồi bấm **Gán vào thẻ** để lưu bí danh nhanh.
+4. Nếu có chạy giao dịch thử `ios-test-001`, mở nó trong **Nhật ký → Xóa khỏi sổ** và đồng bộ lại.
 
-### Xử lý sự cố
+### Xử lý sự cố thường gặp
 
 | Dấu hiệu | Cách kiểm tra |
 | --- | --- |
-| Kết quả có `code: 401` | Kiểm tra `token` nằm trong body JSON, trùng hệt `API_TOKEN` trong Script properties và không có dấu ngoặc kép nhập kèm vào giá trị |
-| Kết quả là trang đăng nhập Google thay vì JSON | Kiểm tra URL dùng `/exec`, Web App chạy dưới tài khoản bạn và quyền truy cập là **Anyone** |
-| Phím tắt chạy tay ghi được, lần thanh toán thật không ghi | Kiểm tra automation đã bật, đúng thẻ và đúng điều kiện **When I Tap**. Mở lại biến ở dòng `amount` để chắc chắn đã chọn **Amount** |
-| Có dòng trên Sheets nhưng Android chưa hiện | Kiểm tra URL/token trong **Cài đặt**, bấm **Đồng bộ ngay** và xem **Nhật ký đồng bộ**. Đảm bảo đang ở sổ chính |
-| Số tiền hoặc tiền tệ sai | Kiểm tra **Amount** và mã `currency`. Với nhiều tiền tệ, đối chiếu mã tiền của giao dịch thực trước khi đặt giá trị cố định |
-| Thẻ hiện chưa xác định | Đối chiếu `card_raw` trên Sheets với bí danh Wallet. Mã tiền của thẻ trong app cần khớp giao dịch |
-| Có bản ghi trùng | Kiểm tra automation có bị tạo hai lần hoặc chạy lại sau khi Sheet đã ghi. Khi gửi lại qua API, giữ cùng `id` của giao dịch |
+| Phản hồi có `code: 401` | Kiểm tra `token` nằm trong body JSON, trùng khớp từng ký tự với `API_TOKEN` trong Script properties và không bị dính dấu ngoặc kép |
+| Trả về trang đăng nhập Google thay vì JSON | Đảm bảo URL kết thúc bằng `/exec`, Web App đặt **Execute as: Me** và **Who has access: Anyone** |
+| Chạy tay được nhưng quẹt Apple Pay không ghi | Kiểm tra automation đã bật đúng điều kiện *When I Tap* và chạm lại bong bóng xanh ở `amount` xem đã chọn `Amount` / `Currency Amount` |
+| Có dòng trên Sheets nhưng Android chưa hiện | Kiểm tra URL/token ở **Cài đặt**, bấm **Đồng bộ ngay**, xem **Nhật ký đồng bộ** và chắc chắn đang không ở **Sổ mẫu** |
+| Sai số tiền hoặc nhầm `VND` thành `EUR` | Đừng ghi cứng `currency = EUR` nếu bạn quẹt cả `VND` — dùng **`Currency Code`** hoặc xóa dòng `currency` để script tự đoán; kiểm tra lại `amount` |
+| Thẻ hiện chưa xác định | Đối chiếu cột `card_raw` trong tab `Transactions` với mục **Bí danh Wallet** của thẻ (mã tiền tệ của thẻ phải khớp giao dịch) |
+| Giao dịch bị nhân đôi | Kiểm tra xem có vô tình tạo 2 automation trùng thẻ hay không; nếu gửi lại qua API thì giữ nguyên `id` |
 
-## Những gì app đang hỗ trợ
+---
 
-- **Tổng quan** hiển thị chi ròng hôm nay và trong tháng. Biểu đồ **Nhịp chi tiêu** cho chọn từng ngày hoặc từng khoảng 7 ngày trong tháng để xem số tiền và mở nhật ký. Biểu đồ danh mục và phương thức thanh toán cho thấy tỷ trọng các khoản chi trước hoàn tiền. Bộ lọc hỗ trợ 7 ngày hoặc tháng hiện tại, từng loại tiền và chế độ tổng hóa đơn hoặc phần mình chi.
-- **Nhật ký** hỗ trợ nhập tay, sửa, hoàn tiền, hủy và xóa giao dịch. Bạn có thể chia đều hoặc nhập phần tùy chỉnh cho một hóa đơn hay nhiều hóa đơn cùng ngày và cùng tiền tệ.
-- **Ví & thẻ** quản lý thẻ trả trước và trả sau. Với thẻ trả trước, bạn có thể nạp tiền và đối soát số dư. Với thẻ trả sau, app hiển thị chi ròng tháng hiện tại.
-- **Đồng bộ** tự gửi các thay đổi đang chờ và tải dữ liệu mới về Android. Số tiền được tổng hợp riêng theo từng tiền tệ.
+## Cấu trúc kho mã
 
-## Cấu hình riêng và bản quyền
+```text
+app/                Ứng dụng Android (Kotlin, Jetpack Compose, Material 3, Room)
+  src/main/java/vn/qltc/sokysu/
+    data/           Room database, repository, đồng bộ Sheets và logic thống kê
+    ui/             Hệ thống thiết kế Fantasy HUD (Design.kt), màn hình, biểu đồ, form
+  src/test/         Unit test cho tính toán tài chính và biểu đồ dashboard
+apps-script/
+  Code.gs           Web App Google Apps Script (doGet, doPost, setupLedger, styleLedger)
+  Code.test.cjs     Unit test chạy bằng Node.js cho chuẩn hóa dữ liệu và bảo mật token
+ios/
+  So-Ky-Su-Apple-Pay.cherri   Mã nguồn phím tắt mẫu (không chứa cấu hình cá nhân)
+docs/               Ảnh chụp màn hình chế độ Sổ mẫu dùng trong README
+```
 
-Mỗi người dùng cấu hình URL Apps Script và token trong ứng dụng, cùng quyền truy cập của Google Sheet mình sở hữu. Token, khóa ký Android, cấu hình cá nhân và dữ liệu giao dịch được lưu ngoài kho mã công khai.
+---
 
-Các thành phần bên thứ ba tiếp tục tuân theo giấy phép riêng. Kho công khai cho phép xem và fork theo điều khoản GitHub. Việc tái sử dụng phần sở hữu của dự án tuân theo thông báo bản quyền. [Thông báo bản quyền](LICENSE) · [Tài liệu GitHub về giấy phép kho mã](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
+## Build và kiểm thử từ mã nguồn
 
-## Build và ký APK
-
-Cần JDK 21, Android SDK 35 và Android Build Tools 35.0.0. Mở thư mục gốc bằng Android Studio hoặc chạy trên PowerShell. Nếu SDK ở vị trí khác, đặt `ANDROID_HOME` tương ứng.
+Yêu cầu **JDK 21**, **Android SDK 35** và **Android Build Tools 35.0.0** (và Node.js để chạy test Apps Script).
 
 ```powershell
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
@@ -138,12 +181,28 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 node --test apps-script/Code.test.cjs
 ```
 
-`assembleRelease` tạo `app/build/outputs/apk/release/app-release-unsigned.apk`. Người phát hành dùng khóa riêng của dự án để ký APK bằng `apksigner`. Giữ keystore và mật khẩu ở nơi lưu trữ riêng để các bản sau có thể cài đè. Khi chỉ cần bản cài phát triển cục bộ, `:app:assembleDebug` tạo `app/build/outputs/apk/debug/app-debug.apk`. [Tài liệu apksigner](https://developer.android.com/tools/apksigner)
+Lệnh build tạo `app/build/outputs/apk/release/app-release-unsigned.apk`. Ký bằng `apksigner` với keystore riêng của bạn để các bản cập nhật về sau cài đè được lên nhau (giữ keystore và mật khẩu ngoài kho mã công khai). Nếu chỉ cần bản chạy thử cục bộ, dùng `:app:assembleDebug` để tạo `app-debug.apk`. ([Tài liệu apksigner](https://developer.android.com/tools/apksigner))
+
+---
+
+## Quyền riêng tư và bản quyền
+
+Kho mã này chỉ chứa mã nguồn và tài sản giao diện chung. URL Apps Script, `API_TOKEN`, ID Google Sheet, khóa ký Android và toàn bộ dữ liệu giao dịch đều được lưu cục bộ ngoài GitHub. Bạn tự kiểm soát bảng tính Google và tài khoản của mình.
+
+Các thư viện và font bên thứ ba giữ nguyên giấy phép gốc. Kho công khai cho phép xem và fork theo điều khoản của GitHub; mọi việc sao chép, chỉnh sửa hoặc phân phối lại phần mã, tranh minh họa và tài nguyên gốc của **Sổ Ký Sự** cần tuân theo [thông báo bản quyền](LICENSE). ([Tài liệu GitHub về giấy phép kho mã](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository))
+
+---
 
 ## Hướng mỹ thuật
 
-Sổ Ký Sự dùng chữ serif Playfair Display, khung góc vát, màu son và xanh ngọc, họa tiết thiên văn và chuyển trang ngắn. Các tiêu đề và con số dùng tiếng Việt. Tranh bìa đặt tâm sáng về bên phải để tên sổ và ngày dễ đọc trên nền tối. Nguồn tham khảo về cách kết hợp hội họa, typography và chuyển động. [Buổi nói chuyện của Koji Ise tại GDC](https://gdcvault.com/play/1035332/From-Persona-to-Metaphor-ReFantazio), [ATLUS Exclusive Showcase](https://www.youtube.com/watch?v=AMO-eAwvvuY&t=1002s)
+Giao diện **Sổ Ký Sự** lấy cảm hứng từ cách dàn trang sách cổ và menu RPG tối màu: phông serif **Playfair Display**, nền obsidian – xanh ngọc trầm, điểm nhấn vàng đồng và đỏ son, khung vát góc kép có ngàm *filigree*, họa tiết la bàn thiên văn và chuyển động nhấn lò xo ngắn. Nguồn tham khảo về cách phối hội họa, typography và nhịp chuyển động: [Buổi nói chuyện của Koji Ise tại GDC](https://gdcvault.com/play/1035332/From-Persona-to-Metaphor-ReFantazio) và [ATLUS Exclusive Showcase](https://www.youtube.com/watch?v=AMO-eAwvvuY&t=1002s).
 
-Tranh bìa được tạo bằng công cụ ImageGen tích hợp và lưu tại [astral_ledger.webp](app/src/main/res/drawable-nodpi/astral_ledger.webp). Giấy phép font ở [PlayfairDisplay-OFL.txt](app/src/main/assets/licenses/PlayfairDisplay-OFL.txt).
+- Tranh bìa: [astral_ledger.webp](app/src/main/res/drawable-nodpi/astral_ledger.webp) (tạo bằng công cụ ImageGen tích hợp, prompt gốc lưu bên dưới để tham khảo).
+- Giấy phép font: [PlayfairDisplay-OFL.txt](app/src/main/assets/licenses/PlayfairDisplay-OFL.txt).
+
+<details>
+<summary>Xem prompt gốc của tranh bìa</summary>
 
 > Original landscape hero illustration for a Vietnamese fantasy personal-finance journal mobile application, rendered as dramatic Renaissance oil painting with dry-brushed graphic ink and screenprinted texture. Storm-black charcoal left half, nearly empty for an app title overlay. On the right half, one enormous meticulously engraved antique brass armillary sphere like a celestial compass, suspended above a dark mountainous city of original Gothic spires, carmine clouds and deep desaturated teal painted sky. Thin concentric chart marks and four point stars, distressed gold leaf, diagonal light and flowing rough red brush marks. Charcoal-to-black edges, premium dramatic art direction, rich tactile brush texture, architectural scale. Keep the armillary readable at phone size, primarily at x=72%, the background at left very dark. 3:2 landscape framing. No characters, text, letters, logos, UI or watermark.
+
+</details>
