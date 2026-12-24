@@ -13,6 +13,8 @@ import java.net.ConnectException
 import java.time.LocalDate
 import java.time.LocalTime
 
+private const val DELETED_CARDS = "deleted_cards"
+
 class Repository(private val database: LedgerDatabase, private val config: ConnectionStore? = null) {
     val dao = database.ledger()
     private val syncLock = Mutex()
@@ -111,6 +113,19 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
                 )) { "Không thể đổi tiền tệ của thẻ đã có lịch sử" }
         }
         dao.upsert(card.copy(aliases = names.joinToString("\n"), sync = PENDING, revision = newId()))
+    }
+
+    suspend fun deleteCard(cardId: String) = database.withTransaction {
+        val card = dao.card(cardId) ?: return@withTransaction
+        val cards = dao.allCards()
+        val hasEntries = dao.allEntries().any { it.active && resolveCard(it, cards)?.id == card.id }
+        val hasTopups = dao.allTopups().any { !it.voided && it.cardId == card.id }
+        require(!hasEntries && !hasTopups) { "Không thể xóa thẻ đã có giao dịch hoặc lịch sử nạp tiền" }
+        dao.deleteCard(card.id)
+        if (config?.linked == true) {
+            val queued = (dao.preferenceValue(DELETED_CARDS).orEmpty().lineSequence().filter(String::isNotBlank) + card.id).distinct()
+            dao.upsert(Preference(DELETED_CARDS, queued.joinToString("\n")))
+        }
     }
 
     suspend fun recategorize(entryId: String, category: String) = database.withTransaction {
@@ -232,11 +247,34 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
             dao.pendingTopups().forEach { topup ->
                 upload("topup", topup.json()) { dao.topupStatus(topup.id, topup.revision, it) }
             }
+            val queuedDeletes = dao.preferenceValue(DELETED_CARDS).orEmpty().lineSequence().filter(String::isNotBlank).toList()
+            val remainingDeletes = mutableListOf<String>()
+            queuedDeletes.forEach { cardId ->
+                if (unavailable) {
+                    remainingDeletes += cardId
+                } else {
+                    try {
+                        client.push("delete_card", org.json.JSONObject().put("card_id", cardId))
+                        pushed++
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        failed++
+                        remainingDeletes += cardId
+                        log("PUSH", FAILED, syncError(error), "delete_card")
+                        unavailable = error is UnknownHostException || error is ConnectException ||
+                            error is SocketTimeoutException || error is SheetsFailure && error.code != 400
+                    }
+                }
+            }
+            if (queuedDeletes.isNotEmpty()) {
+                dao.upsert(Preference(DELETED_CARDS, remainingDeletes.joinToString("\n")))
+            }
+            val blockedCards = remainingDeletes.toSet()
             if (pushed > 0) log("PUSH", SYNCED, preview = "$pushed bản ghi")
             try {
                 val received = client.pull(config.cursor())
                 database.withTransaction {
-                    received.cards.forEach { if (dao.card(it.id)?.sync in listOf(null, SYNCED)) dao.upsert(it) }
+                    received.cards.forEach { if (it.id !in blockedCards && dao.card(it.id)?.sync in listOf(null, SYNCED)) dao.upsert(it) }
                     received.entries.forEach { if (dao.entry(it.id)?.sync in listOf(null, SYNCED)) dao.upsert(it) }
                     received.topups.forEach { topup ->
                         if (dao.topup(topup.id)?.sync in listOf(null, SYNCED) &&

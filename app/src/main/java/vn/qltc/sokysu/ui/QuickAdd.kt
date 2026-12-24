@@ -156,7 +156,7 @@ fun QuickAdd(
         MomentPicker(moment.ifEmpty { null }?.let(LocalDateTime::parse)) { moment = it?.toString().orEmpty() }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
         ) {
             if (guided || !state.demo) QuickHint(model.guide, guided, typed = amount.isNotEmpty())
             CategoryGrid(category, if (incoming) incomeCategories else categories) { chosen = it; focus.clearFocus() }

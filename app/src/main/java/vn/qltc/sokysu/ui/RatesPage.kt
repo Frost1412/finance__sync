@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -23,7 +24,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.math.BigDecimal
+import java.math.RoundingMode
+import java.net.URI
 import java.time.LocalDate
+import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.BACKSPACE
@@ -86,9 +94,48 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
     var text by rememberSaveable { mutableStateOf(typed?.let { typedRate(if (turned) it.per else it.times) }.orEmpty()) }
     /** A saved rate is replaced by the next digit instead of growing by it. */
     var replace by rememberSaveable { mutableStateOf(typed != null) }
+    var fetching by remember { mutableStateOf(false) }
+    var fetchNote by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val one = if (turned) report else foreign
     val other = if (turned) foreign else report
     val draft = rateValue(text)?.let { rateOf(one, other, it, foreign, today) }
+
+    fun fetchLiveRate() {
+        if (fetching) return
+        fetching = true
+        fetchNote = ""
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val endpoint = URI("https://open.er-api.com/v6/latest/${one.uppercase()}").toURL()
+                    val conn = (endpoint.openConnection() as HttpsURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        instanceFollowRedirects = false
+                    }
+                    try {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        val json = JSONObject(body)
+                        check(json.optString("result") == "success") { "bad-response" }
+                        val value = json.getJSONObject("rates").getDouble(other.uppercase())
+                        check(value > 0.0 && value.isFinite()) { "bad-rate" }
+                        BigDecimal.valueOf(value).setScale(if (value >= 100) 2 else 4, RoundingMode.HALF_UP)
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+            }.onSuccess { fetched ->
+                text = typedRate(fetched)
+                replace = false
+                fetchNote = s.pick("Đã lấy tỷ giá tham khảo. Bấm Lưu để áp dụng.", "Fetched live reference rate. Tap Save to apply.")
+            }.onFailure {
+                fetchNote = s.pick("Không lấy được tỷ giá trực tuyến. Hãy nhập tay.", "Could not fetch live rate. Enter it manually.")
+            }
+            fetching = false
+        }
+    }
     Overlay({ if (!work.busy) close() }) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction("close", s.close) { if (!work.busy) close() }
@@ -108,6 +155,14 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action(
+                    if (fetching) s.pick("Đang lấy...", "Fetching...") else s.pick("Lấy tỷ giá tham khảo", "Fetch live rate"),
+                    primary = false,
+                    onClick = ::fetchLiveRate,
+                )
+            }
+            if (fetchNote.isNotBlank()) Quiet(fetchNote)
             val worth = if (recent == null || draft == null) null else Exchange(listOf(draft)).quote(foreign, report)?.convert(recent.amount)
             if (recent != null && worth != null) LedgerPanel(accent = Jade) {
                 Quiet(s.pick("Thử với khoản gần nhất: ${recent.merchant}", "Try it on your latest entry: ${recent.merchant}"))

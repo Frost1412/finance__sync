@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import vn.qltc.sokysu.data.LedgerDatabase
+import vn.qltc.sokysu.data.recurring
+import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.streak
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.stringsFor
@@ -51,18 +53,32 @@ object Reminder {
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     suspend fun notifyIfOpen(context: Context, today: LocalDate = LocalDate.now()) {
-        val checks = LedgerDatabase.open(context).ledger().allDayChecks()
-        if (today.toString() in checks || !allowed(context)) return
+        if (!allowed(context)) return
+        val dao = LedgerDatabase.open(context).ledger()
+        val checks = dao.allDayChecks()
+        val isClosed = today.toString() in checks
+        val dueSoon = recurring(spendingValues(dao.allEntries(), own = true), today)
+            .filter { it.next in today..today.plusDays(2) }
+            .sortedBy { it.next }
+        if (isClosed && dueSoon.isEmpty()) return
         val manager = context.getSystemService(NotificationManager::class.java)
         val run = streak(checks, today).current
         // No amounts: this can show on a locked screen.
         val s = stringsFor(AppLang.saved(context))
-        val text = if (run > 0) s.pick("Một phút để giữ chuỗi $run ngày.", "One minute to keep your $run-day streak.")
-        else s.pick("Một phút xem lại các khoản hôm nay.", "One minute to review today.")
+        val billHint = dueSoon.firstOrNull()?.let { bill ->
+            val more = if (dueSoon.size > 1) s.pick(" (+${dueSoon.size - 1})", " (+${dueSoon.size - 1})") else ""
+            s.pick("Sắp đến hạn: ${bill.name}$more.", "Due soon: ${bill.name}$more.")
+        }
+        val title = if (isClosed) s.pick("Hóa đơn sắp đến hạn", "Upcoming bill") else s.pick("Chốt sổ hôm nay", "Close today")
+        val text = when {
+            isClosed && billHint != null -> billHint
+            run > 0 -> s.pick("Một phút để giữ chuỗi $run ngày.", "One minute to keep your $run-day streak.") + (billHint?.let { " $it" }.orEmpty())
+            else -> s.pick("Một phút xem lại các khoản hôm nay.", "One minute to review today.") + (billHint?.let { " $it" }.orEmpty())
+        }
         manager.createNotificationChannel(NotificationChannel(CHANNEL, s.pick("Nhắc chốt sổ", "Evening reminder"), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         manager.notify(1, android.app.Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_flame).setContentTitle(s.pick("Chốt sổ hôm nay", "Close today")).setContentText(text)
+            .setSmallIcon(R.drawable.ic_flame).setContentTitle(title).setContentText(text)
             .setContentIntent(open).setAutoCancel(true).build())
     }
 

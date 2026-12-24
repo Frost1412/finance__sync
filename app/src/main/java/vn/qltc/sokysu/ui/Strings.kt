@@ -205,9 +205,12 @@ data class AppStrings(
     fun shortWeekday(day: DayOfWeek): String =
         pick(if (day == DayOfWeek.SUNDAY) "CN" else "T${day.value + 1}", day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH))
 
-    /** Repository messages are written in Vietnamese, so English falls back to a general one. */
-    fun saveError(failure: Exception): String =
-        failure.message?.takeIf { lang == AppLang.VI && it.any { char -> char in 'À'..'ỹ' } } ?: genericSaveError
+    /** Repository messages are written in Vietnamese; map known messages clearly in English. */
+    fun saveError(failure: Exception): String {
+        val msg = failure.message ?: return genericSaveError
+        if (lang == AppLang.VI && msg.any { char -> char in 'À'..'ỹ' }) return msg
+        return englishValidation[msg] ?: msg.takeIf { it.isNotBlank() && it.none { char -> char in 'À'..'ỹ' } } ?: genericSaveError
+    }
 
     fun formatCoverDate(today: LocalDate): String {
         val pattern = if (lang == AppLang.VI) "EEEE, dd.MM.yyyy" else "EEEE, MMM dd, yyyy"
@@ -612,3 +615,28 @@ val viStrings = AppStrings(
 )
 
 fun stringsFor(lang: AppLang): AppStrings = if (lang == AppLang.VI) viStrings else enStrings
+
+private val englishValidation = mapOf(
+    "Nhập API token có ít nhất 16 ký tự" to "Enter an API token with at least 16 characters.",
+    "Số tiền phải lớn hơn 0" to "Amount must be greater than 0.",
+    "Giao dịch đã bị hủy hoặc xóa" to "This entry was voided or deleted.",
+    "Tiền tệ giao dịch phải khớp với thẻ" to "Entry currency must match the selected card.",
+    "Giao dịch đã có hoàn tiền liên kết" to "This entry already has linked refunds.",
+    "Giá trị hoàn tiền vượt quá giao dịch gốc hoặc phương thức thanh toán đã thay đổi" to "Refund exceeds original entry or payment method changed.",
+    "Chọn thẻ trả trước để nạp tiền" to "Choose a prepaid card to record a top-up.",
+    "Hủy các giao dịch hoàn tiền liên kết trước" to "Void linked refunds first.",
+    "Không tìm thấy giao dịch" to "Entry not found.",
+    "Số tiền hoàn vượt quá phần có thể hoàn" to "Refund amount exceeds what can still be refunded.",
+    "Nhập tên thẻ hợp lệ" to "Enter a valid card name.",
+    "Tên hoặc bí danh đã được dùng cho một thẻ cùng tiền tệ" to "That name or alias is already used by another card in this currency.",
+    "Không thể đổi tiền tệ của thẻ đã có lịch sử" to "Cannot change the currency of a card that already has history.",
+    "Không thể xóa thẻ đã có giao dịch hoặc lịch sử nạp tiền" to "Cannot delete a card that already has entries or top-ups.",
+    "Hạn mức phải lớn hơn 0" to "Limit must be greater than 0.",
+    "Chỉ chốt được hôm nay hoặc hôm qua" to "Only today or yesterday can be closed.",
+    "Không tìm thấy thẻ" to "Card not found.",
+    "Chọn thẻ trả trước và nhập số tiền dương" to "Choose a prepaid card and enter a positive amount.",
+    "Giao dịch đã biến mất" to "Entry no longer exists.",
+    "Chọn hóa đơn chi tiêu cùng ngày và tiền tệ" to "Choose expense entries from the same day and currency.",
+    "Tổng các phần phải bằng tổng hóa đơn" to "Shares must add up to the bill total.",
+    "Tỷ giá phải lớn hơn 0" to "Exchange rate must be greater than 0.",
+)

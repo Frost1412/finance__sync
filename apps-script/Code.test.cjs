@@ -20,6 +20,7 @@ function harness() {
     return {
       getLastRow: () => data.length,
       setFrozenRows() {},
+      deleteRow: (row) => data.splice(row - 1, 1),
       getParent: () => ({getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh'}),
       data,
       getRange(row, column, height, width) {
@@ -167,4 +168,16 @@ test('validates malformed amounts, dates and shares without writing rows', () =>
   assert.equal(api.post({amount: 12, currency: 'ABC'}).code, 400);
   assert.equal(api.post({amount: 12, my_share: 13}).code, 400);
   assert.equal(api.get().transactions.length, 0);
+});
+
+test('deletes a card row idempotently', () => {
+  const api = harness();
+  assert.equal(api.post({
+    kind: 'card',
+    record: {card_id: 'mistake-1', card_name: 'Temp', card_type: 'PREPAID', currency: 'EUR', initial_balance: 0},
+  }).status, 'ok');
+  assert.equal(api.get().cards.length, 1);
+  assert.equal(api.post({kind: 'delete_card', record: {card_id: 'mistake-1'}}).deleted, true);
+  assert.equal(api.post({kind: 'delete_card', record: {card_id: 'mistake-1'}}).deleted, false);
+  assert.equal(api.get().cards.length, 0);
 });

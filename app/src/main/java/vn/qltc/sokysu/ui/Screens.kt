@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +50,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
+import vn.qltc.sokysu.data.exportBackupJson
+import vn.qltc.sokysu.data.exportCsv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vn.qltc.sokysu.Reminder
@@ -420,11 +424,12 @@ fun LazyListScope.settings(
             Link(s.manageCards, cards)
         }
     }
+    if (!state.demo) item("export") { ExportPanel(state, Modifier.metaphorEntrance("set-export", delayMs = 120)) }
     item("demo") {
         LedgerPanel(Modifier.metaphorEntrance("set-demo", delayMs = 140), accent = Antique) {
             Headline(s.demoTitle, size = 22)
             Quiet(s.demoHint)
-            Action(if (state.demo) s.exitDemo else s.openDemo, onClick = if (state.demo) exitDemo else demo)
+            Action(if (state.demo) s.exitDemo else s.openDemo, primary = state.demo, onClick = if (state.demo) exitDemo else demo)
         }
     }
     if (!state.demo) {
@@ -462,16 +467,80 @@ private fun ReminderPanel(modifier: Modifier) {
         Headline(s.pick("Nhắc chốt sổ", "Evening reminder"), size = 22)
         Quiet(when {
             refused -> s.pick("Android đang chặn thông báo. Bật lại trong Cài đặt của máy → Ứng dụng → Sổ Ký Sự → Thông báo.",
-                "Android is blocking notifications. Allow them in system Settings → Apps → Sổ Ký Sự → Notifications.")
-            time == null -> s.pick("Một thông báo mỗi tối, bỏ qua nếu bạn đã chốt sổ. Không hiện số tiền trên màn hình khóa.",
-                "One notification each evening, skipped once the day is closed. No amounts on the lock screen.")
-            else -> s.pick("Nhắc khoảng $time mỗi ngày, bỏ qua nếu bạn đã chốt sổ.", "Around $time every day, skipped once the day is closed.")
+                "Android is blocking notifications. Allow them in system Settings → Apps → Chronicle → Notifications.")
+            time == null -> s.pick("Một thông báo mỗi tối nếu bạn chưa chốt sổ hoặc có hóa đơn sắp đến hạn. Không hiện số tiền trên màn hình khóa.",
+                "One notification each evening if today is open or a bill is due soon. No amounts on the lock screen.")
+            else -> s.pick("Nhắc khoảng $time mỗi ngày khi chưa chốt sổ hoặc có hóa đơn sắp đến hạn.",
+                "Around $time every day when today is open or a bill is due soon.")
         })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action(if (time == null) s.pick("Bật nhắc", "Turn on") else s.pick("Đổi giờ", "Change time"), primary = time == null) {
                 if (Reminder.allowed(context)) choose() else ask.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             if (time != null) Link(s.pick("Tắt nhắc", "Turn off"), { save(null) }, color = Rose)
+        }
+    }
+}
+
+@Composable
+private fun ExportPanel(state: Snapshot, modifier: Modifier) {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+
+    fun write(uri: android.net.Uri?, build: () -> String, okLabel: String) {
+        if (uri == null) return
+        scope.launch {
+            runCatching {
+                val payload = withContext(Dispatchers.Default) { build() }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(payload.toByteArray(Charsets.UTF_8))
+                    } ?: error("Cannot open file")
+                }
+            }.onSuccess {
+                failed = false
+                status = okLabel
+            }.onFailure {
+                failed = true
+                status = s.pick("Không thể xuất tệp. Hãy thử chọn thư mục khác.", "Could not export the file. Try another location.")
+            }
+        }
+    }
+
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        write(
+            uri,
+            { exportCsv(state.entries, state.cards) },
+            s.pick("Đã xuất tệp CSV (${state.activeEntries.size} giao dịch).", "CSV exported (${state.activeEntries.size} entries)."),
+        )
+    }
+    val jsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        write(
+            uri,
+            { exportBackupJson(state.entries, state.cards, state.topups, state.goals, state.checks, state.exchange) },
+            s.pick("Đã lưu bản sao lưu JSON đầy đủ.", "Full JSON backup saved."),
+        )
+    }
+
+    LedgerPanel(modifier, accent = Jade) {
+        Headline(s.pick("Sao lưu & xuất dữ liệu", "Backup & export"), size = 22)
+        Quiet(s.pick(
+            "Lưu bảng CSV (mở được bằng Excel) hoặc bản sao lưu JSON cục bộ ngay trên máy. Không cần cấp quyền bộ nhớ.",
+            "Save a CSV spreadsheet or a full local JSON backup on this device. No storage permission required.",
+        ))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Action(s.pick("Xuất CSV", "Export CSV"), primary = false) {
+                csvLauncher.launch("so-ky-su-${LocalDate.now()}.csv")
+            }
+            Action(s.pick("Sao lưu JSON", "Backup JSON"), primary = false) {
+                jsonLauncher.launch("so-ky-su-backup-${LocalDate.now()}.json")
+            }
+        }
+        if (status.isNotBlank()) {
+            Text(status, color = if (failed) Rose else JadeBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

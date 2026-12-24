@@ -458,7 +458,7 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
 }
 
 @Composable
-fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
+fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit, deleted: () -> Unit = close) {
     val s = LocalStrings.current
     val work = formWork()
     var name by rememberSaveable { mutableStateOf(card?.name.orEmpty()) }
@@ -466,6 +466,7 @@ fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
     var currency by rememberSaveable { mutableStateOf(card?.currency ?: defaultCurrency) }
     var type by rememberSaveable { mutableStateOf(card?.type ?: CardType.PREPAID.name) }
     var initial by rememberSaveable { mutableStateOf(card?.let { typedAmount(it.initial, it.currency) } ?: "0") }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val colors = listOf("#75C9B0" to s.colorJade, "#E69A79" to s.colorCopper, "#E8C576" to s.colorGold, "#AAA2D9" to s.colorViolet)
     var color by rememberSaveable { mutableStateOf(card?.color ?: colors.first().first) }
     Form(if (card == null) s.addCardTitle else s.editCardTitle, work, close) {
@@ -483,6 +484,29 @@ fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
                     .copy(name = name.trim(), aliases = aliases, currency = unit, type = type, initial = opening, color = color)
                 model.edit { saveCard(value) }
                 close()
+            }
+        }
+        if (card != null) {
+            Link(
+                if (confirmDelete) s.pick("Xác nhận xóa thẻ", "Confirm delete card") else s.pick("Xóa thẻ", "Delete card"),
+                {
+                    if (!confirmDelete) {
+                        confirmDelete = true
+                    } else {
+                        work.submit {
+                            model.edit { deleteCard(card.id) }
+                            deleted()
+                        }
+                    }
+                },
+                Modifier.padding(top = 6.dp),
+                color = Rose,
+            )
+            if (confirmDelete) {
+                Quiet(s.pick(
+                    "Bấm lần nữa để xóa. Chỉ xóa được thẻ chưa có giao dịch hoặc lịch sử nạp tiền.",
+                    "Tap again to delete. Only cards without entries or top-ups can be deleted.",
+                ))
             }
         }
     }

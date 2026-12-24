@@ -138,6 +138,22 @@ class LedgerStorageTest {
         assertEquals(setOf("transfer" to "Chuyển khoản"), repository.dao.allEntries().map { it.cardId to it.cardName }.toSet())
     }
 
+    @Test
+    fun deletesUnusedCardsAndProtectsCardsWithHistory() = runBlocking {
+        val repository = memory()
+        val unused = WalletCard(id = "c-unused", name = "Mistake", currency = "EUR")
+        val used = WalletCard(id = "c-used", name = "Main", currency = "EUR")
+        repository.saveCard(unused)
+        repository.saveCard(used)
+        repository.save(Entry(id = "e1", date = "2026-12-25", time = "09:00", amount = 500, currency = "EUR",
+            merchant = "Cafe", cardId = used.id), cardUpdated = true)
+        repository.deleteCard(unused.id)
+        assertEquals(listOf(used.id), repository.dao.allCards().map(WalletCard::id))
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.deleteCard(used.id) } }
+        assertEquals(listOf(used.id), repository.dao.allCards().map(WalletCard::id))
+        Unit
+    }
+
     private val opened = mutableListOf<LedgerDatabase>()
     private fun memory() = Repository(
         Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).allowMainThreadQueries().build().also { opened += it },

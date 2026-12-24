@@ -155,6 +155,8 @@ interface LedgerDao {
     @Query("SELECT * FROM Rates") suspend fun allRates(): List<Rate>
     @Query("DELETE FROM Rates") suspend fun clearRates()
     @Query("SELECT value FROM Preferences WHERE name = :name") fun preference(name: String): Flow<String?>
+    @Query("SELECT value FROM Preferences WHERE name = :name") suspend fun preferenceValue(name: String): String?
+    @Query("DELETE FROM Cards WHERE id = :id") suspend fun deleteCard(id: String)
     @Transaction suspend fun quote(rate: Rate) = replaceRates(requoted(allRates(), rate))
     @Transaction suspend fun unquote(currency: String, report: String) = replaceRates(unquoted(allRates(), currency, report))
     @Transaction suspend fun replaceRates(rates: List<Rate>) {

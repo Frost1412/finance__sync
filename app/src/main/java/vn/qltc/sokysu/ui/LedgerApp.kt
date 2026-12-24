@@ -263,7 +263,9 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                             else -> modal = Sheet.Connection
                         }
                     }
-                    IconAction("settings", s.tabSettings) { push(SETTINGS) }
+                    if (stack.lastOrNull() != SETTINGS) {
+                        IconAction("settings", s.tabSettings) { push(SETTINGS) }
+                    }
                 }
                 val view = overview
                 val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString(), lang.code).joinToString("/")
@@ -362,7 +364,10 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                     { modal = Sheet.Split(listOf(entry.id)) }, { modal = Sheet.Refund(entry.id) }, ::notice)
             }
             is Sheet.Split -> SplitForm(model, state.activeEntries.filter { it.id in sheet.ids }, ::close, ::notice)
-            is Sheet.Card -> CardForm(model, sheet.card, ::close)
+            is Sheet.Card -> CardForm(model, sheet.card, ::close, deleted = {
+                close()
+                sheet.card?.let { removed -> if (stack.lastOrNull() == CARD + removed.id) stack = stack.dropLast(1) }
+            })
             is Sheet.Fund -> state.cards.find { it.id == sheet.cardId }?.let { FundForm(model, state, it, sheet.reconcile, ::close) }
             is Sheet.Refund -> state.activeEntries.find { it.id == sheet.entryId }?.let { RefundForm(model, state, it, ::close) }
             Sheet.Connection -> ConnectionForm(model, connection, ::close)

@@ -194,6 +194,7 @@ class WidgetTest {
     private fun View.seen(): Boolean = generateSequence(this) { it.parent as? View }.all { it.visibility == View.VISIBLE }
 
     @Test
+    @Suppress("DEPRECATION")
     fun placedWidgetFollowsTheRealLedgerAndSettings() = runBlocking {
         app.getSharedPreferences(AppLang.PREFS, 0).edit().putString(AppLang.KEY, AppLang.EN.code).commit()
         val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
@@ -229,6 +230,7 @@ class WidgetTest {
 
     /** Nothing watches the ledger here, so only the broadcast itself can bring the new amount in. */
     @Test
+    @Suppress("DEPRECATION")
     fun rebootClockChangesAndMidnightRedrawWithoutTheApp() = runBlocking {
         place()
         LedgerWidget.refresh(app)

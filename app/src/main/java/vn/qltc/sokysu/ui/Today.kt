@@ -150,6 +150,12 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, s: AppStrin
                 }
                 Caption(label, if (budget.over || budget.leftToday < 0) Rose else JadeBright)
                 Figure(budget.text(amount))
+                if (!budget.over && budget.leftToday < 0) {
+                    Quiet(s.pick(
+                        "Đã chi ${budget.text(budget.spentToday)} · nhịp ${budget.text(budget.allowance)}/ngày",
+                        "Spent ${budget.text(budget.spentToday)} · ${budget.text(budget.allowance)}/day pace",
+                    ))
+                }
                 BudgetBar(budget, Modifier.padding(top = 4.dp))
                 Text(
                     "${budget.text(budget.spent)} / ${moneyText(budget.limit, view.currency)} · " +
@@ -179,7 +185,7 @@ private fun otherSpending(view: Overview, s: AppStrings): String? {
 @Composable
 fun BudgetBar(budget: BudgetStatus, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
-    val color = when { budget.over -> Rose; budget.tight -> Antique; else -> Jade }
+    val color = when { budget.over -> Rose; budget.tight || budget.leftToday < 0 -> AntiqueBright; else -> Jade }
     val used = (budget.used * 100).toInt()
     val elapsed = (budget.elapsed * 100).toInt()
     Canvas(modifier.fillMaxWidth().height(14.dp).semantics {
