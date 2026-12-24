@@ -352,12 +352,14 @@ function records(table, name) {
   const count = table.getLastRow() - 1;
   if (count < 1) return [];
   const columns = SCHEMA[name];
+  // Dates typed by hand arrive as Date objects in the time zone of the spreadsheet, not of the script.
+  const zone = table.getParent().getSpreadsheetTimeZone();
   return table.getRange(2, 1, count, columns.length).getValues()
     .map((row, index) => ({row, index}))
     .filter(({row}) => row[0] !== '')
     .map(({row, index}) => ({
       _sheet_row: index + 2,
-      ...Object.fromEntries(columns.map((key, position) => [key, decodeCell(row[position], key)])),
+      ...Object.fromEntries(columns.map((key, position) => [key, decodeCell(row[position], key, zone)])),
     }));
 }
 
@@ -379,8 +381,12 @@ function putRow(table, name, record, previous) {
   })]);
 }
 
-function decodeCell(value, key) {
-  if (value instanceof Date) return value.toISOString();
+function decodeCell(value, key, zone) {
+  if (Object.prototype.toString.call(value) === '[object Date]') {
+    if (key === 'date') return Utilities.formatDate(value, zone, 'yyyy-MM-dd');
+    if (key === 'time') return Utilities.formatDate(value, zone, 'HH:mm');
+    return value.toISOString();
+  }
   if (key === 'aliases') return value || '[]';
   return value;
 }
@@ -430,12 +436,15 @@ function transaction(raw, props) {
 function categoryFor(merchant) {
   const name = merchant.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/\p{M}+/gu, '');
   const groups = [
-    ['Ăn uống', /cafe|coffee|restaurant|pizza|tra sua|quan an|trattoria|ristorante/],
-    ['Siêu thị', /lidl|aldi|coop|rewe|conad|market|sieu thi|edeka/],
+    ['Ăn uống', /cafe|coffee|restaurant|pizza|tra sua|quan an|trattoria|ristorante|highlands|phuc long|nha hang/],
+    ['Siêu thị', /lidl|aldi|coop|rewe|conad|market|sieu thi|edeka|winmart|bach hoa/],
     ['Di chuyển', /uber|grab|bahn|metro|trenitalia|shell|taxi/],
     ['Giải trí', /steam|netflix|cinema|spotify|rap phim/],
     ['Mua sắm', /amazon|shopee|ikea|uniqlo/],
-    ['Hóa đơn', /internet|vodafone|electric|tien dien/],
+    ['Hóa đơn', /internet|vodafone|electric|tien dien|tien nuoc/],
+    ['Sức khỏe', /apotheke|pharmac|farmacia|nha thuoc|benh vien|phong kham|fitness/],
+    ['Nhà ở', /miete|tien nha|tien phong/],
+    ['Học tập', /udemy|coursera|nha sach|hoc phi/],
   ];
   const match = groups.find(([, words]) => words.test(name));
   return match ? match[0] : 'Khác';

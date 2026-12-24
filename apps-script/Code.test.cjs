@@ -3,6 +3,12 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
+function formatDate(value, timeZone, format) {
+  return format === 'HH:mm'
+    ? new Intl.DateTimeFormat('en-GB', {timeZone, hour: '2-digit', minute: '2-digit'}).format(value)
+    : new Intl.DateTimeFormat('sv-SE', {timeZone}).format(value);
+}
+
 function harness() {
   const token = 'sample-token-for-tests';
   const properties = new Map([
@@ -14,6 +20,8 @@ function harness() {
     return {
       getLastRow: () => data.length,
       setFrozenRows() {},
+      getParent: () => ({getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh'}),
+      data,
       getRange(row, column, height, width) {
         return {
           setNumberFormats() {},
@@ -55,7 +63,7 @@ function harness() {
       }),
       flush() {},
     },
-    Utilities: {getUuid: () => 'shortcut-generated-id', formatDate: (_, zone, format) => format === 'HH:mm' ? '08:15' : '2026-12-24'},
+    Utilities: {getUuid: () => 'shortcut-generated-id', formatDate},
     ContentService: {createTextOutput: (text) => ({setMimeType: () => text}), MimeType: {JSON: 'JSON'}},
   });
   vm.runInContext(source, context);
@@ -93,6 +101,18 @@ test('normalizes Apple Pay and retries update the same ID with an incremental cu
   assert.equal(api.get().transactions.length, 1);
 });
 
+test('guesses the same categories as the Android app', () => {
+  const api = harness();
+  // Keep in step with FinanceTest.merchantKeywordsMatchTheSheetScript.
+  const expected = {
+    'Phúc Long Nguyễn Huệ': 'Ăn uống', 'WinMart+': 'Siêu thị', 'Grab': 'Di chuyển', 'Tiền nước tháng 12': 'Hóa đơn',
+    'Nhà thuốc Long Châu': 'Sức khỏe', 'Tiền nhà': 'Nhà ở', 'Nhà sách Fahasa': 'Học tập', 'Kiosk': 'Khác',
+  };
+  Object.keys(expected).forEach((merchant, i) => api.post({id: `row-${i}`, amount: 10, currency: 'EUR', merchant}));
+  const actual = Object.fromEntries(api.get().transactions.map((row) => [row.merchant, row.category]));
+  assert.deepEqual(actual, expected);
+});
+
 test('mirrors topups idempotently and carries deletion through the pull response', () => {
   const api = harness();
   const record = {id: 'topup-1', card_id: 'card-1', tx_type: 'TOPUP', currency: 'EUR', amount: 25};
@@ -104,6 +124,18 @@ test('mirrors topups idempotently and carries deletion through the pull response
   const after = api.get(before.server_time);
   assert.equal(after.topups[0].voided, true);
   assert.equal(after.transactions[0].deleted, true);
+});
+
+test('reads dates typed by hand in the time zone of the spreadsheet', () => {
+  const api = harness();
+  assert.equal(api.post({id: 'row-1', amount: 12, currency: 'EUR', date: '2026-12-24', time: '10:00'}).status, 'ok');
+  const row = api.sheets.get('Transactions').data[1];
+  row[1] = new Date('2026-12-19T17:00:00Z'); // Midnight on 20 December in Vietnam.
+  row[2] = new Date('2026-12-20T01:15:00Z');
+  const [entry] = api.get().transactions;
+  assert.equal(entry.date, '2026-12-20');
+  assert.equal(entry.time, '08:15');
+  assert.equal(api.post({id: 'row-1', note: 'vẫn sửa được'}).status, 'ok');
 });
 
 test('validates malformed amounts, dates and shares without writing rows', () => {
