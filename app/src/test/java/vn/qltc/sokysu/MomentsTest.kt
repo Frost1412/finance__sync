@@ -78,7 +78,7 @@ abstract class MomentsShots(private val name: String) : AppShots() {
     }
 
     private fun confirm() {
-        nodes().last { SemanticsActions.OnClick in it.config && "chốt sổ" in it.words() }.config[SemanticsActions.OnClick].action!!()
+        soon({ missing("chốt sổ") }) { nodes().lastOrNull { SemanticsActions.OnClick in it.config && "chốt sổ" in it.words() } }.config[SemanticsActions.OnClick].action!!()
     }
 
     /** Waits for other threads without letting the clock of the screen run on for long. */

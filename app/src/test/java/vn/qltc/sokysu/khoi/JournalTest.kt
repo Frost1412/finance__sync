@@ -96,9 +96,9 @@ class JournalTest : AppShots() {
     private fun Snapshot.named(name: String) = entries.first { it.merchant == name }
 
     /** Of several things with the same words the one drawn last lies on top. */
-    private fun top(text: String, exact: Boolean = false): SemanticsNode = nodes().lastOrNull { node ->
+    private fun top(text: String, exact: Boolean = false): SemanticsNode = soon({ missing(text) }) { fresh(); nodes().lastOrNull { node ->
         SemanticsActions.OnClick in node.config && SemanticsProperties.Disabled !in node.config && (if (exact) node.plain() == text else text in node.plain())
-    } ?: error("Không có nút “$text”. Đang có: " + nodes().filter { SemanticsActions.OnClick in it.config }.joinToString(" | ") { it.words() })
+    } }
 
     /** Lists fill in when they are measured, and here nothing asks for that until a picture is taken. */
     @OptIn(ExperimentalComposeUiApi::class)
@@ -113,7 +113,7 @@ class JournalTest : AppShots() {
 
     private fun fill(field: String, text: String) {
         fresh()
-        nodes().last { SemanticsActions.SetText in it.config && field in it.words() }.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
+        soon({ "Không có ô “$field”" }) { fresh(); nodes().lastOrNull { SemanticsActions.SetText in it.config && field in it.words() } }.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
         settle(200)
         fresh()
     }
@@ -405,13 +405,13 @@ class JournalTest : AppShots() {
         // Two partial refunds, then one too many.
         wait { finds("REWE City") }
         tap("REWE City 28,90 €")
-        repeat(2) {
+        repeat(2) { time ->
             wait { finds("Hoàn tiền") }
             tap("Hoàn tiền")
-            fill("Số tiền hoàn", if (it == 0) "10" else "50")
-            if (it == 0) shot("app-hoan")
+            fill("Số tiền hoàn", if (time == 0) "10" else "50")
+            if (time == 0) shot("app-hoan")
             tap("Lưu khoản hoàn")
-            wait { now().entries.any { it.effectiveKind == Kind.REFUND } }
+            wait { now().entries.any { it.effectiveKind == Kind.REFUND } && (time == 1 || !finds("Lưu khoản hoàn")) }
         }
         assertEquals(1_000L, now().entries.single { it.effectiveKind == Kind.REFUND }.amount)
         assertTrue(finds("Số tiền hoàn vượt quá phần có thể hoàn") && finds("18,90 €"))

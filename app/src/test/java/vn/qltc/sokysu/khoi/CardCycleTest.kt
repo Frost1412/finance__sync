@@ -17,7 +17,7 @@ import vn.qltc.sokysu.ui.AppLang
 
 class CardCycleTest : AppShots() {
     private fun tap(text: String) {
-        nodes().last { SemanticsActions.OnClick in it.config && it.words().trim() == text }.config[SemanticsActions.OnClick].action!!()
+        soon({ missing(text) }) { nodes().lastOrNull { SemanticsActions.OnClick in it.config && it.words().trim() == text } }.config[SemanticsActions.OnClick].action!!()
         settle()
     }
 
@@ -30,7 +30,7 @@ class CardCycleTest : AppShots() {
         shot("cycle-day")
         tap("26")
         press("Lưu thẻ")
-        await { model.snapshot.value.resetRules.values.any { it.day == 26 } }
+        await { model.snapshot.value.resetRules.values.any { it.day == 26 } && !sees("Lưu thẻ") }
         val card = model.snapshot.value.cards.first { it.name == "Du lịch" }
         press("Du lịch")
         press("Reset số dư")

@@ -91,7 +91,7 @@ class CardsSettingsTest : AppShots() {
 
     /** The nth thing that says exactly [text]; the sheets lie over the screen, so theirs come last. */
     private fun tap(text: String) {
-        nodes().last { SemanticsActions.OnClick in it.config && it.words() == text }.config[SemanticsActions.OnClick].action!!()
+        soon({ missing(text) }) { nodes().lastOrNull { SemanticsActions.OnClick in it.config && it.words() == text } }.config[SemanticsActions.OnClick].action!!()
         settle()
     }
 
@@ -201,7 +201,7 @@ class CardsSettingsTest : AppShots() {
         type("Số dư ban đầu", "150,5")
         type("Bí danh Wallet", "Visa 77")
         press("Lưu thẻ")
-        await { state().cards.any { it.name == "Du lịch" } }
+        await { state().cards.any { it.name == "Du lịch" } && !sees("Lưu thẻ") }
         val added = state().cards.first { it.name == "Du lịch" }
         assertEquals(listOf("CHF", "15050", "#AAA2D9", "Visa 77", "PREPAID"), listOf(added.currency, "${added.initial}", added.color, added.aliases, added.type))
 
@@ -214,20 +214,20 @@ class CardsSettingsTest : AppShots() {
         shot("app-loi-ten-the")
         type("Tên thẻ", "Du lịch hè")
         press("Lưu thẻ")
-        await { state().cards.any { it.name == "Du lịch hè" } }
+        await { state().cards.any { it.name == "Du lịch hè" } && !sees("Lưu thẻ") }
 
         open("Nạp tiền")
         "120,5".forEach { tap("$it") }
         type("Ghi chú", "Từ lương")
         press("Ghi nhận tiền nạp")
-        await { state().entries.any { it.cardId == added.id } }
+        await { state().entries.any { it.cardId == added.id } && !sees("Ghi nhận tiền nạp") }
         val topup = state().entries.first { it.cardId == added.id }
         assertEquals(listOf("TOPUP", "12050", "Từ lương"), listOf(topup.kind, "${topup.amount}", topup.note))
         open("Khớp số dư")
         assertTrue(sees("271,00\u00a0CHF"))
         tap("9"); tap("0")
         press("Lưu kết quả đối soát")
-        await { state().index.book(state().cards.first { it.id == added.id }).figure == 9_000L }
+        await { state().index.book(state().cards.first { it.id == added.id }).figure == 9_000L && !sees("Lưu kết quả đối soát") }
         open("Nạp, khớp")
         assertTrue(sees("Nạp tiền · Từ lương")); assertTrue(sees("−181,00\u00a0CHF"))
         shot("app-the-moi")
