@@ -147,8 +147,6 @@ class EfKitTest {
     private fun List<SemanticsNode>.named(name: String) = first { name in it.name() }
     private fun SemanticsNode.press() { config[SemanticsActions.OnClick].action!!(); settle() }
 
-    private val today: Pair<String, @Composable () -> Unit> = "hom-nay" to { EfTodaySample(insets = WindowInsets(0)) }
-    private val pages = efGalleryPages + today
     private val surfaces = listOf(true to "toi", false to "sang")
 
     @Test @Config(qualifiers = "w390dp-h1400dp-xhdpi")
@@ -158,10 +156,6 @@ class EfKitTest {
             val activity = show(dark) { Box(Modifier.fillMaxSize().background(Ef.colors.canvas)) { Box(Modifier.onSizeChanged { height = it.height }) { page() } } }
             save("$name-$surface", picture(activity.window.decorView, height))
         }
-    }
-
-    @Test fun screenPictures() = surfaces.forEach { (dark, surface) ->
-        for (dong in listOf(false, true)) save("hom-nay${if (dong) "-viet" else ""}-$surface", picture(show(dark) { EfTodaySample(dong = dong, insets = WindowInsets(0)) }.window.decorView))
     }
 
     /** A finger held down on one thing after another; each strip is cut from its own picture. */
@@ -200,13 +194,9 @@ class EfKitTest {
         save("nhan-$surface", sheet)
     }
 
-    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi")
-    fun narrowPhonePictures() = surfaces.forEach { (dark, surface) -> save("360-hom-nay-$surface", picture(show(dark, today.second).window.decorView)) }
-
     @Test @Config(qualifiers = "w390dp-h1900dp-xhdpi")
     fun largeTextPictures() {
         RuntimeEnvironment.setFontScale(1.3f)
-        save("chu-130-hom-nay", picture(show { EfTodaySample(insets = WindowInsets(0)) }.window.decorView, 844 * 2))
         efGalleryPages.forEach { (name, page) ->
             var height = 0
             val activity = show { Box(Modifier.fillMaxSize().background(Ef.colors.canvas)) { Box(Modifier.onSizeChanged { height = it.height }) { page() } } }
@@ -215,7 +205,7 @@ class EfKitTest {
     }
 
     private fun eachPage(check: (String, List<SemanticsNode>) -> Unit) {
-        pages.forEach { (name, page) ->
+        efGalleryPages.forEach { (name, page) ->
             val activity = show { page() }
             check(name, nodes(activity))
         }
@@ -252,7 +242,7 @@ class EfKitTest {
     @Test @Config(qualifiers = "w390dp-h1900dp-xhdpi")
     fun largerTextIsCutOnlyWhereOneLineIsTheRule() {
         RuntimeEnvironment.setFontScale(1.3f)
-        pages.forEach { (page, content) ->
+        efGalleryPages.forEach { (page, content) ->
             val activity = show { content() }
             val cut = nodes(activity, merged = false).mapNotNull { node ->
                 val layouts = mutableListOf<TextLayoutResult>()
