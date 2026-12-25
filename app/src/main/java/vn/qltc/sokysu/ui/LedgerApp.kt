@@ -1,5 +1,26 @@
 package vn.qltc.sokysu.ui
 
+import vn.qltc.sokysu.ui.ef.efHatch
+import vn.qltc.sokysu.ui.ef.EfType
+import vn.qltc.sokysu.ui.ef.EfToasts
+import vn.qltc.sokysu.ui.ef.EfToastHost
+import vn.qltc.sokysu.ui.ef.EfTheme
+import vn.qltc.sokysu.ui.ef.EfTab
+import vn.qltc.sokysu.ui.ef.EfSurface
+import vn.qltc.sokysu.ui.ef.EfStrings
+import vn.qltc.sokysu.ui.ef.EfScreen
+import vn.qltc.sokysu.ui.ef.EfNavBar
+import vn.qltc.sokysu.ui.ef.EfMotion
+import vn.qltc.sokysu.ui.ef.EfMood
+import vn.qltc.sokysu.ui.ef.EfIcons
+import vn.qltc.sokysu.ui.ef.EfHeaderButton
+import vn.qltc.sokysu.ui.ef.EfHeader
+import vn.qltc.sokysu.ui.ef.EfFill
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.clickable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -89,8 +110,8 @@ import vn.qltc.sokysu.data.reportIn
 import vn.qltc.sokysu.data.startingIn
 import vn.qltc.sokysu.widget.WidgetAction
 
-private enum class Tab(val icon: String) {
-    TODAY("dashboard"), JOURNAL("journal"), ANALYSIS("chart"), CARDS("cards");
+private enum class Tab(val icon: ImageVector) {
+    TODAY(EfIcons.Home), JOURNAL(EfIcons.Bill), ANALYSIS(EfIcons.Chart), CARDS(EfIcons.CreditCard);
 
     fun label(s: AppStrings) = when (this) {
         TODAY -> s.tabDashboard
@@ -118,10 +139,12 @@ private const val GOALS = "goals"
 private const val SETTINGS = "settings"
 
 @Composable
-fun LedgerApp(model: LedgerModel) = LedgerTheme {
+fun LedgerApp(model: LedgerModel) {
     val lang by model.language.collectAsStateWithLifecycle()
     val s = remember(lang) { stringsFor(lang) }
-    CompositionLocalProvider(LocalStrings provides s) { AmbientStage { LedgerContent(model, lang, s) } }
+    EfTheme(isSystemInDarkTheme(), if (lang == AppLang.EN) EfStrings.English else EfStrings.Vietnamese) {
+        CompositionLocalProvider(LocalStrings provides s) { LedgerContent(model, lang, s) }
+    }
 }
 
 @Composable
@@ -134,7 +157,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     val sync by model.sync.collectAsStateWithLifecycle()
     val connection by model.connection.collectAsStateWithLifecycle()
     val asked by model.request.collectAsStateWithLifecycle()
-    val snack = remember { SnackbarHostState() }
+    val toasts = remember { EfToasts() }
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     /** Pages opened on top of the tab, newest last. */
@@ -152,7 +175,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     fun go(target: Tab) { tab = target; stack = emptyList() }
     fun push(page: String) { if (stack.lastOrNull() != page) stack = stack + page }
     fun back() { if (stack.isNotEmpty()) stack = stack.dropLast(1) else tab = Tab.TODAY }
-    fun notice(message: String) { scope.launch { snack.showSnackbar(message) } }
+    fun notice(message: String) { scope.launch { toasts.show(message, EfMood.Success) } }
     fun openDay(value: String) = push(DAY + value)
     fun openJournal(value: JournalFilter) { filter = value; go(Tab.JOURNAL) }
     fun add(date: String = today.toString(), template: Entry? = null) { quick = QuickRequest(date, template) }
@@ -182,12 +205,10 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         quick = null
         if (closing != null || guide != null) return
         scope.launch {
-            snack.currentSnackbarData?.dismiss()
-            val answer = snack.showSnackbar(
-                s.pick("Đã lưu", "Saved") + " ${moneyText(entry.amount, entry.currency)} · ${s.categoryLabel(entry.category)}",
-                s.pick("Hoàn tác", "Undo"), duration = SnackbarDuration.Short,
+            val undo = toasts.show(
+                s.pick("Đã lưu", "Saved") + " ${moneyText(entry.amount, entry.currency)} · ${s.categoryLabel(entry.category)}", EfMood.Success, s.pick("Hoàn tác", "Undo"),
             )
-            if (answer == SnackbarResult.ActionPerformed) model.edit { void(entry.id, deleted = true) }
+            if (undo) model.edit { void(entry.id, deleted = true) }
         }
     }
 
@@ -211,125 +232,64 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
     val covered = quick != null || closing != null || limit != null || rate != null || guide != null
-    val ambient = LocalAmbientMotion.current
-    // The back gesture and saved forms change the screen without a touch on it.
-    LaunchedEffect(tab, stack, covered) { ambient.wake() }
-    Scaffold(
+    val journal = JournalActions(
+        { filter = it }, ::openDay, { modal = Sheet.Detail(it) }, { modal = Sheet.Split(it) }, { if (it == null) add() else add(it) },
+    )
+    val cards = CardActions(
+        { modal = Sheet.Card() }, { push(CARD + it) }, { modal = Sheet.Card(it) }, { card, reconcile -> modal = Sheet.Fund(card.id, reconcile) },
+        { modal = Sheet.Detail(it) }, { push(SETTINGS) }, { openJournal(JournalFilter(open = true)) },
+    )
+    val tabs = Tab.entries.map { EfTab(it.label(s), it.icon) }
+    EfScreen(
         // Hidden pages must not be reachable by a screen reader.
-        modifier = if (covered) Modifier.clearAndSetSemantics {} else Modifier,
-        containerColor = Ink, contentColor = Paper, contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = {
-            SnackbarHost(snack, Modifier.padding(bottom = 14.dp)) {
-                Snackbar(it, shape = Cut(8f), containerColor = PanelRaised, contentColor = Paper, actionColor = JadeBright)
-            }
-        },
+        if (covered) Modifier.clearAndSetSemantics {} else Modifier,
         bottomBar = {
-            Box(Modifier.fillMaxWidth().background(InkDeep).navigationBarsPadding(), contentAlignment = Alignment.Center) {
-                Navigation(tab, s, onTab = { if (it == Tab.JOURNAL && tab != it) filter = JournalFilter(); go(it) }, add = { add() })
-            }
+            if (state.demo) DemoStrip(s, ::exitDemo)
+            EfNavBar(tabs, tab.ordinal, { index ->
+                val next = Tab.entries[index]
+                if (next == Tab.JOURNAL && tab != next) filter = JournalFilter()
+                go(next)
+            }, EfTab(s.pick("Ghi", "Log"), EfIcons.Plus), { add() })
         },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            if (!covered) MetaphorBackdrop(Modifier.fillMaxSize())
-            Column(Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().displayCutoutPadding()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(InkDeep.copy(alpha = 0.95f), Ink.copy(alpha = 0.72f))))
-                        .padding(start = 16.dp, end = 8.dp)
-                        .height(58.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (stack.isNotEmpty()) {
-                        IconAction("back", s.back) { back() }
-                    } else {
-                        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                            BrassCompassTicks(Antique, radiusFactor = 0.48f, tickCount = 12, modifier = Modifier.matchParentSize())
-                            Sigil("dashboard", AntiqueBright, Modifier.size(16.dp))
-                        }
-                        Spacer(Modifier.size(9.dp))
-                    }
-                    Caption(if (state.demo) s.demoBadge else s.appTitleUpper, AntiqueBright, Modifier.weight(1f))
-                    val label = when {
-                        state.demo -> s.exitDemo
-                        sync.running && sync.connected -> s.syncing
-                        sync.connected -> s.syncedStatus
-                        else -> s.localLedger
-                    }
-                    LedgerStatus(label, state.demo || sync.connected, syncing = sync.running && sync.connected) {
-                        when {
-                            state.demo -> exitDemo()
-                            sync.connected -> model.syncNow()
-                            else -> modal = Sheet.Connection
-                        }
-                    }
-                    IconAction("settings", s.tabSettings) { push(SETTINGS) }
-                }
-                val view = overview
-                val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString(), lang.code).joinToString("/")
-                Box(Modifier.fillMaxWidth().height(5.dp)) {
-                    HeaderRule()
-                    RouteSlashEffect(route, Modifier.matchParentSize())
-                }
-                val pageState = rememberSaveableStateHolder()
-                if (state.loaded && view != null && guide == null) AnimatedContent(
-                    targetState = route,
-                    transitionSpec = {
-                        val forward = targetState >= initialState
-                        (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { if (forward) it / 8 else -it / 8 } +
-                            fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { if (forward) -it / 10 else it / 10 } +
-                                fadeOut(tween(150)))
-                    },
-                    label = "MetaphorPageTransition",
-                ) { page ->
-                    pageState.SaveableStateProvider(page) {
-                        val (tabName, top) = page.split("/")
-                        val card = state.cards.find { CARD + it.id == top }
-                        when {
-                            top.startsWith(DAY) -> JournalPage(
-                                state, today, top.removePrefix(DAY), own, JournalFilter(), {}, ::openDay, { modal = Sheet.Detail(it) },
-                                { modal = Sheet.Split(it) }, view.exchange, { add(top.removePrefix(DAY)) },
-                            )
-                            card != null -> PageList {
-                                cardDetail(
-                                    state, card, today, s, edit = { modal = Sheet.Card(card) },
-                                    fund = { modal = Sheet.Fund(card.id, it) }, open = { modal = Sheet.Detail(it) },
-                                )
-                            }
-                            top == GOALS -> PageList { goalsPage(view, s, { rate = it }) { limit = it } }
-                            top == SETTINGS -> PageList {
-                                settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, {
-                                    currencySettings(view, s, { scope.launch { model.edit { reportIn(it) } } }) { rate = it }
-                                }) { go(Tab.CARDS) }
-                            }
-                            tabName == Tab.JOURNAL.name -> JournalPage(
-                                state, today, null, own, filter, { filter = it }, ::openDay, { modal = Sheet.Detail(it) },
-                                { modal = Sheet.Split(it) }, view.exchange, { add() },
-                            )
-                            tabName == Tab.ANALYSIS.name -> Column {
-                                if (!state.demo && view.currencies.isNotEmpty()) OneTimeHint(
-                                    model.guide, Hint.ANALYSIS, s.pick("Chạm một danh mục hay nơi chi để xem các khoản phía sau.", "Tap a category or place to see the entries behind it."),
-                                    Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-                                )
-                                AnalysisPage(
-                                    state, view, today, own, { own = it },
-                                    AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal) { rate = it },
-                                )
-                            }
-                            tabName == Tab.CARDS.name -> PageList { cardsScreen(state, s, { modal = Sheet.Card() }, { push(CARD + it) }) }
-                            else -> PageList {
-                                todayPage(state, view, today, s, TodayActions(
-                                    goals = { if (state.goals.isEmpty()) limit = Goal(view.currency, amount = 0) else push(GOALS) },
-                                    closeDay = { closing = it }, add = { add() }, repeat = { add(template = it) }, insight = ::follow,
-                                    analysis = { go(Tab.ANALYSIS) }, journal = { openJournal(JournalFilter()) },
-                                    entry = { modal = Sheet.Detail(it) }, demo = ::showDemo, guide = ::showGuide, sync = sync,
-                                ))
-                            }
-                        }
+    ) {
+        val view = overview
+        val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString(), lang.code).joinToString("/")
+        val pageState = rememberSaveableStateHolder()
+        Box(Modifier.fillMaxSize().statusBarsPadding().displayCutoutPadding(), contentAlignment = Alignment.TopCenter) {
+            if (state.loaded && view != null && guide == null) AnimatedContent(
+                targetState = route, modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
+                // The old page is cut at once, the new one comes in quickly.
+                transitionSpec = { fadeIn(tween(180)) + slideInHorizontally(tween(240, easing = EfMotion.EaseOut)) { it / 14 } togetherWith fadeOut(tween(1)) },
+                label = "Page",
+            ) { page ->
+                pageState.SaveableStateProvider(page) {
+                    val (tabName, top) = page.split("/")
+                    val card = state.cards.find { CARD + it.id == top }
+                    when {
+                        top.startsWith(DAY) -> DayScreen(state, view, today, top.removePrefix(DAY), own, journal, ::back)
+                        card != null -> CardScreen(state, card, today, cards, ::back)
+                        top == GOALS -> GoalsScreen(view, { rate = it }, { limit = it }, ::back)
+                        top == SETTINGS -> SettingsScreen(state, view, sync, connection, lang, SettingsActions(
+                            model::setLanguage, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, { go(Tab.CARDS) },
+                            { scope.launch { model.edit { reportIn(it) } } }, { rate = it },
+                        ), ::back)
+                        tabName == Tab.JOURNAL.name -> JournalScreen(state, view, today, own, filter, journal)
+                        tabName == Tab.ANALYSIS.name -> AnalysisScreen(
+                            state, view, today, own, { own = it }, model.guide,
+                            AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal) { rate = it },
+                        )
+                        tabName == Tab.CARDS.name -> CardsScreen(state, today, cards)
+                        else -> TodayScreen(state, view, today, TodayActions(
+                            goals = { if (state.goals.isEmpty()) limit = Goal(view.currency, amount = 0) else push(GOALS) },
+                            closeDay = { closing = it }, add = { add() }, repeat = { add(template = it) }, insight = ::follow,
+                            analysis = { go(Tab.ANALYSIS) }, journal = { openJournal(JournalFilter()) },
+                            entry = { modal = Sheet.Detail(it) }, demo = ::showDemo, guide = ::showGuide, sync = sync,
+                            settings = { push(SETTINGS) }, syncNow = { if (sync.connected) model.syncNow() else modal = Sheet.Connection },
+                        ))
                     }
                 }
             }
+            EfToastHost(toasts, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
         }
     }
 
@@ -383,6 +343,27 @@ private fun <T : Any> Rising(value: T?, content: @Composable (T) -> Unit) {
     ) { last.value?.let { content(it) } }
 }
 
+/** Shows for as long as the sample ledger is open, so nobody takes its numbers for their own. */
+@Composable
+private fun DemoStrip(s: AppStrings, exit: () -> Unit) = EfSurface(dark = true) {
+    Row(
+        Modifier.fillMaxWidth().background(EfFill.band).efHatch(EfFill.accent.copy(alpha = .16f)).padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(s.demoBadge, Modifier.weight(1f), color = EfFill.accent, style = EfType.section, maxLines = 1)
+        Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = exit).padding(horizontal = 12.dp), Alignment.Center) {
+            Text(s.exitDemo, color = EfFill.white, style = EfType.section, maxLines = 1)
+        }
+    }
+}
+
+/** A page of the old design under the new header, until it is rebuilt. */
+@Composable
+fun OldPage(title: String, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+    EfHeader(title, leading = back?.let { { EfHeaderButton(EfIcons.ArrowLeft, LocalStrings.current.back, it) } })
+    LedgerTheme { AmbientStage { Column(Modifier.fillMaxSize().background(Ink), content = content) } }
+}
+
 @Composable
 fun PageList(content: LazyListScope.() -> Unit) = LazyColumn(
     modifier = Modifier.fillMaxSize(), state = rememberLazyListState(),
@@ -390,130 +371,6 @@ fun PageList(content: LazyListScope.() -> Unit) = LazyColumn(
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 30.dp),
     content = content,
 )
-
-@Composable
-private fun HeaderRule() {
-    Canvas(Modifier.fillMaxWidth().height(5.dp)) {
-        val y = size.height / 2f
-        drawLine(
-            Brush.horizontalGradient(listOf(Color.Transparent, Carmine.copy(alpha = 0.7f), AntiqueBright.copy(alpha = 0.92f), Carmine.copy(alpha = 0.7f), Color.Transparent)),
-            Offset(0f, y), Offset(size.width, y), 1.1.dp.toPx(),
-        )
-        drawDiamond(Offset(size.width / 2f, y), 2.7.dp.toPx(), AntiqueBright)
-    }
-}
-
-@Composable
-private fun LedgerStatus(label: String, active: Boolean, syncing: Boolean, click: () -> Unit) {
-    val tint = if (active) JadeBright else Muted
-    val ambient = LocalAmbientMotion.current
-    val shape = SlantShape(7f)
-    Box(
-        Modifier.height(48.dp).tactileClickable(role = Role.Button, pressedScale = 0.94f, onClick = click),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            Modifier
-                .background(Brush.horizontalGradient(listOf(PanelRaised, tint.copy(alpha = if (active) 0.16f else 0.06f))), shape)
-                .border(1.dp, tint.copy(alpha = if (active) 0.55f else 0.30f), shape)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Canvas(Modifier.size(8.dp).graphicsLayer()) {
-                // Read only while drawing, so the glow redraws one dot instead of recomposing the header every frame.
-                val glow = if (active) 0.4f + 0.6f * ambient.swing(if (syncing) 600 else 1600) else 0.7f
-                if (active) drawCircle(tint.copy(alpha = 0.36f * glow))
-                drawCircle(tint.copy(alpha = if (active) 0.75f + 0.25f * glow else 0.8f), size.minDimension * .28f)
-            }
-            Text(label, color = tint, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.25.sp)
-        }
-    }
-}
-
-@Composable
-private fun Navigation(selected: Tab, s: AppStrings, onTab: (Tab) -> Unit, add: () -> Unit) {
-    Box(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Panel.copy(alpha = 0.96f), InkDeep)))) {
-            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-                drawLine(
-                    Brush.horizontalGradient(listOf(OutlineInk.copy(alpha = 0.45f), Carmine.copy(alpha = 0.8f), AntiqueBright, Carmine.copy(alpha = 0.8f), OutlineInk.copy(alpha = 0.45f))),
-                    Offset(0f, 1.dp.toPx()), Offset(size.width, 1.dp.toPx()), 1.3.dp.toPx(),
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TabItem(Tab.TODAY, selected, s, Modifier.weight(1f), onTab)
-                TabItem(Tab.JOURNAL, selected, s, Modifier.weight(1f), onTab)
-                Spacer(Modifier.width(72.dp))
-                TabItem(Tab.ANALYSIS, selected, s, Modifier.weight(1f), onTab)
-                TabItem(Tab.CARDS, selected, s, Modifier.weight(1f), onTab)
-            }
-        }
-        // Floating Royal Seal Diamond "+" Crest with rotating halo
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-17).dp)
-                .size(68.dp)
-                .semantics { contentDescription = s.addTransactionCd }
-                .tactileClickable(role = Role.Button, pressedScale = 0.88f, onClick = add),
-            contentAlignment = Alignment.Center,
-        ) {
-            RotatingSealHalo(Modifier.matchParentSize())
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .shadow(10.dp, DiamondShape(), ambientColor = CarmineBright, spotColor = AntiqueBright)
-                    .clip(DiamondShape())
-                    .background(Brush.linearGradient(listOf(Rose, CarmineBright, CarmineDeep)))
-                    .border(1.4.dp, AntiqueBright, DiamondShape()),
-                contentAlignment = Alignment.Center,
-            ) {
-                Sigil("add", Paper, Modifier.size(23.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabItem(tab: Tab, selected: Tab, s: AppStrings, modifier: Modifier, onClick: (Tab) -> Unit) {
-    val current = tab == selected
-    val color = if (current) AntiqueBright else Muted
-    Box(
-        modifier
-            .clip(Cut(8f))
-            .background(
-                if (current) Brush.verticalGradient(listOf(Carmine.copy(alpha = 0.24f), Jade.copy(alpha = 0.08f), Color.Transparent))
-                else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-            )
-            .selectable(current, role = Role.Tab, onClick = { onClick(tab) })
-            .padding(top = 6.dp, bottom = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Box(Modifier.height(6.dp), contentAlignment = Alignment.Center) {
-                if (current) {
-                    Canvas(Modifier.size(width = 28.dp, height = 6.dp)) {
-                        val y = size.height / 2f
-                        drawLine(CarmineBright.copy(alpha = 0.85f), Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx())
-                        drawDiamond(Offset(size.width / 2f, y), 3.dp.toPx(), AntiqueBright)
-                    }
-                }
-            }
-            Sigil(tab.icon, color, Modifier.size(20.dp))
-            Text(
-                tab.label(s), color = if (current) Paper else Muted,
-                // Four fixed slots cannot grow with the text size; the icon and the page title still do their part.
-                fontSize = with(LocalDensity.current) { 12.dp.toSp() }, maxLines = 1, softWrap = false,
-                fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
-            )
-        }
-    }
-}
 
 @Composable
 fun IconAction(icon: String, label: String, onClick: () -> Unit) {

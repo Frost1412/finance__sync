@@ -1,5 +1,6 @@
 package vn.qltc.sokysu.ui
 
+import vn.qltc.sokysu.data.Overview
 import android.Manifest
 import android.app.TimePickerDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -195,97 +196,6 @@ private fun JournalFilters(index: LedgerIndex, filter: JournalFilter, change: (J
     }
 }
 
-fun LazyListScope.cardsScreen(state: Snapshot, s: AppStrings, add: () -> Unit, open: (String) -> Unit) {
-    pageTitle(s.cardsTitle, s.cardsSubtitle)
-    item {
-        Action(s.addCard, onClick = add)
-        if (state.cards.isEmpty()) Quiet(s.cardsEmptyHint, Modifier.padding(top = 10.dp))
-    }
-    val unknown = state.index.unassigned
-    if (unknown > 0) item {
-        LedgerPanel(accent = Rose) { Quiet(s.unassignedWarning(unknown)) }
-    }
-    items(state.cards, key = WalletCard::id) { card ->
-        CardTile(card, state, s, Modifier.fillMaxWidth().metaphorEntrance("card-${card.id}")) { open(card.id) }
-    }
-}
-
-fun cardColor(card: WalletCard): Color =
-    runCatching { Color(android.graphics.Color.parseColor(card.color)) }.getOrDefault(Jade)
-
-@Composable
-private fun CardTile(card: WalletCard, state: Snapshot, s: AppStrings, modifier: Modifier, open: (() -> Unit)? = null) {
-    val color = cardColor(card)
-    val value = state.index.book(card).figure
-    val shape = Cut(18f)
-    val interactive = if (open == null) Modifier else Modifier.tactileClickable(role = Role.Button, pressedScale = 0.96f, onClick = open)
-    Box(
-        modifier
-            .then(interactive)
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(PanelRaised, color.copy(alpha = 0.28f), InkDeep.copy(alpha = 0.96f))))
-            .border(1.2.dp, color.copy(alpha = 0.78f), shape)
-            .foilShimmer(periodMs = 5600, shimmerColor = color, alpha = 0.16f)
-            .hudFiligree(accent = color, bracketLength = 11.dp, inset = 4.dp, cornerCut = 18.dp),
-    ) {
-        Canvas(Modifier.matchParentSize()) {
-            val center = Offset(size.width * 0.89f, size.height * 0.44f)
-            listOf(0.34f, 0.48f, 0.62f).forEachIndexed { i, factor ->
-                drawCircle(color.copy(alpha = if (i == 1) 0.36f else 0.20f), size.height * factor, center, style = Stroke(if (i == 1) 1.2.dp.toPx() else 0.8.dp.toPx()))
-            }
-            drawLine(color.copy(alpha = 0.38f), Offset(size.width * 0.72f, 0f), Offset(size.width * 0.9f, size.height), 1.dp.toPx())
-        }
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 19.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    Modifier.size(26.dp).background(color.copy(alpha = 0.18f), DiamondShape()).border(0.9.dp, color.copy(alpha = 0.75f), DiamondShape()),
-                    contentAlignment = Alignment.Center,
-                ) { Sigil("cards", color, Modifier.size(13.dp)) }
-                Caption(if (card.prepaid) s.prepaidCaps else s.postpaidCaps, color)
-            }
-            Headline(card.name, size = 23)
-            Quiet(if (card.prepaid) s.availableBalance else s.netThisMonth)
-            Headline(moneyText(value, card.currency), size = 25)
-            if (card.prepaid && card.initial > 0) {
-                val progress = (value.toDouble() / card.initial).coerceIn(0.0, 1.0).toFloat()
-                SegmentedEnergyBar(progress, color, Modifier.padding(top = 6.dp), segments = 10, height = 8.dp)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-fun LazyListScope.cardDetail(
-    state: Snapshot, card: WalletCard, today: LocalDate, s: AppStrings, edit: () -> Unit,
-    fund: (Boolean) -> Unit, open: (String) -> Unit,
-) {
-    pageTitle(card.name, if (card.prepaid) s.prepaidCaps else s.postpaidCaps)
-    item { CardTile(card, state, s, Modifier.fillMaxWidth()) }
-    item {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            if (card.prepaid) {
-                Action(s.topUp, onClick = { fund(false) })
-                Action(s.reconcile, primary = false, onClick = { fund(true) })
-            }
-            Action(s.editCard, primary = false, onClick = edit)
-        }
-    }
-    val book = state.index.book(card)
-    cardMonth(card, book.history, today, s)
-    val topups = book.topups
-    if (topups.isNotEmpty()) item { Column { Section(s.topupsSection) } }
-    items(topups, key = { "topup-" + it.id }) {
-        LedgerPanel(accent = Jade) {
-            Caption(if (it.adjustment) s.reconciliationCaps else s.topupCaps, JadeBright)
-            Headline(moneyText(it.amount, it.currency), size = 21)
-            Quiet(displayDate(it.date) + if (it.note.isBlank()) "" else " · " + it.note)
-        }
-    }
-    item { Column { Section(s.cardHistorySection) } }
-    if (book.history.isEmpty()) item { Quiet(s.cardNoHistory) }
-    items(book.history, key = Entry::id, contentType = { "entry" }) { TransactionRow(it, state.cards, s, showDate = true) { open(it.id) } }
-}
-
 @Composable
 fun TransactionRow(
     entry: Entry, cards: List<WalletCard>, s: AppStrings,
@@ -359,119 +269,20 @@ fun TransactionRow(
     }
 }
 
-fun LazyListScope.settings(
-    state: Snapshot, sync: SyncState, connection: Connection?, lang: AppLang, setLang: (AppLang) -> Unit, s: AppStrings,
-    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, currencies: LazyListScope.() -> Unit, cards: () -> Unit,
-) {
-    pageTitle(s.settingsTitle, s.settingsSubtitle)
-    // Prominent 1-tap Language switcher at top of Settings
-    item("language") {
-        LedgerPanel(Modifier.metaphorEntrance("set-lang", delayMs = 20), accent = AntiqueBright) {
-            Headline(s.languageTitle, size = 22)
-            Quiet(s.languageHint)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppLang.entries.forEach { option ->
-                    val selected = option == lang
-                    val shape = SlantShape(8f)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .tactileClickable(role = Role.RadioButton, pressedScale = 0.95f) { setLang(option) }
-                            .clip(shape)
-                            .background(
-                                if (selected) Brush.horizontalGradient(listOf(CarmineBright, Carmine, CarmineDeep))
-                                else Brush.horizontalGradient(listOf(PanelRaised, InkDeep))
-                            )
-                            .border(1.dp, if (selected) AntiqueBright else OutlineInk, shape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (selected) {
-                                Canvas(Modifier.size(7.dp)) { drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright) }
-                            }
-                            Text(option.nativeName, color = if (selected) Paper else Muted, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-    currencies()
-    item("reminder") { ReminderPanel(Modifier.metaphorEntrance("set-reminder", delayMs = 40)) }
-    item("widget") { WidgetPanel(Modifier.metaphorEntrance("set-widget", delayMs = 50)) }
-    if (!state.demo) item("sheets") {
-        LedgerPanel(Modifier.metaphorEntrance("set-sheets", delayMs = 60), accent = Jade) {
-            Headline(s.sheetsTitle, size = 22)
-            Quiet(if (connection != null) s.sheetsConnectedHint else s.sheetsDisconnectedHint)
-            if (state.pending > 0) Badge(s.pendingChanges(state.pending), Antique)
-            if (sync.message.isNotBlank()) Quiet(s.syncMessage(sync.message))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Action(if (connection == null) s.connect else s.editConnection, onClick = configure)
-                if (connection != null && !sync.running) Link(s.syncNow, syncNow)
-                if (sync.running) Quiet(s.syncingDots, Modifier.padding(8.dp))
-            }
-        }
-    }
-    item("methods") {
-        LedgerPanel(Modifier.metaphorEntrance("set-cards", delayMs = 100)) {
-            Headline(s.paymentMethodsTitle, size = 22)
-            Quiet(s.paymentMethodsHint)
-            Link(s.manageCards, cards)
-        }
-    }
-    item("demo") {
-        LedgerPanel(Modifier.metaphorEntrance("set-demo", delayMs = 140), accent = Antique) {
-            Headline(s.demoTitle, size = 22)
-            Quiet(s.demoHint)
-            Action(if (state.demo) s.exitDemo else s.openDemo, onClick = if (state.demo) exitDemo else demo)
-        }
-    }
-    if (!state.demo) {
-        item("guide") { GuidePanel(guide) }
-        item("log-hdr") { Column { Section(s.syncLogSection) } }
-        if (state.logs.isEmpty()) item("log-empty") { Quiet(s.syncLogEmpty) }
-        items(state.logs, key = { "log-" + it.id }) { log ->
-            LedgerPanel(accent = if (log.status == FAILED) Rose else Jade) {
-                val time = Instant.ofEpochMilli(log.timestamp).atZone(ZoneId.systemDefault())
-                    .format(DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm"))
-                Caption(if (log.direction == "PUSH") s.pushDirection else s.pullDirection, Antique)
-                Badge(if (log.status == SYNCED) s.successBadge else s.failedBadge, if (log.status == FAILED) Rose else Jade)
-                Quiet(listOf(time, log.preview, s.syncMessage(log.message)).filter(String::isNotBlank).joinToString(" · "))
-            }
-        }
-    }
-}
+class JournalActions(
+    val filter: (JournalFilter) -> Unit, val day: (String) -> Unit, val entry: (String) -> Unit, val split: (List<String>) -> Unit,
+    /** Opens quick add; null means now, a date means that day. */
+    val add: (String?) -> Unit,
+)
 
 @Composable
-private fun ReminderPanel(modifier: Modifier) {
-    val s = LocalStrings.current
-    val context = LocalContext.current
-    var time by remember { mutableStateOf(Reminder.time(context)) }
-    var refused by remember { mutableStateOf(false) }
-    fun save(value: LocalTime?) { Reminder.set(context, value); time = value }
-    fun choose() {
-        val start = time ?: LocalTime.of(21, 0)
-        TimePickerDialog(context, { _, hour, minute -> save(LocalTime.of(hour, minute)) }, start.hour, start.minute, true).show()
+fun JournalScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boolean, filter: JournalFilter, act: JournalActions) =
+    OldPage(LocalStrings.current.tabJournal) {
+        JournalPage(state, today, null, own, filter, act.filter, act.day, act.entry, act.split, view.exchange) { act.add(null) }
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        refused = !granted
-        if (granted) choose()
+
+@Composable
+fun DayScreen(state: Snapshot, view: Overview, today: LocalDate, date: String, own: Boolean, act: JournalActions, back: () -> Unit) =
+    OldPage(displayDate(date), back) {
+        JournalPage(state, today, date, own, JournalFilter(), {}, act.day, act.entry, act.split, view.exchange) { act.add(date) }
     }
-    LedgerPanel(modifier, accent = Antique) {
-        Headline(s.pick("Nhắc chốt sổ", "Evening reminder"), size = 22)
-        Quiet(when {
-            refused -> s.pick("Android đang chặn thông báo. Bật lại trong Cài đặt của máy → Ứng dụng → Sổ Ký Sự → Thông báo.",
-                "Android is blocking notifications. Allow them in system Settings → Apps → Sổ Ký Sự → Notifications.")
-            time == null -> s.pick("Một thông báo mỗi tối, bỏ qua nếu bạn đã chốt sổ. Không hiện số tiền trên màn hình khóa.",
-                "One notification each evening, skipped once the day is closed. No amounts on the lock screen.")
-            else -> s.pick("Nhắc khoảng $time mỗi ngày, bỏ qua nếu bạn đã chốt sổ.", "Around $time every day, skipped once the day is closed.")
-        })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Action(if (time == null) s.pick("Bật nhắc", "Turn on") else s.pick("Đổi giờ", "Change time"), primary = time == null) {
-                if (Reminder.allowed(context)) choose() else ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            if (time != null) Link(s.pick("Tắt nhắc", "Turn off"), { save(null) }, color = Rose)
-        }
-    }
-}

@@ -225,3 +225,9 @@ private fun Level(name: String, amount: String, selected: Boolean, click: () -> 
         Text(amount, color = Paper, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
+
+@Composable
+fun GoalsScreen(view: Overview, rate: (String) -> Unit, edit: (Goal) -> Unit, back: () -> Unit) {
+    val s = LocalStrings.current
+    OldPage(s.pick("Mục tiêu tháng", "Monthly goals"), back) { PageList { goalsPage(view, s, rate, edit) } }
+}

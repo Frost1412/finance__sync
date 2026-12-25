@@ -390,3 +390,14 @@ fun DataRow(title: String, detail: String?, value: String, open: (() -> Unit)? =
         if (open != null) Sigil("arrow", Muted, Modifier.size(13.dp))
     }
 }
+
+@Composable
+fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boolean, setOwn: (Boolean) -> Unit, guide: GuideStore, act: AnalysisActions) {
+    val s = LocalStrings.current
+    OldPage(s.pick("Phân tích", "Analysis")) {
+        if (!state.demo && view.currencies.isNotEmpty()) OneTimeHint(
+            guide, Hint.ANALYSIS, s.pick("Chạm một danh mục hay nơi chi để xem các khoản phía sau.", "Tap a category or place to see the entries behind it."),
+        )
+        AnalysisPage(state, view, today, own, setOwn, act)
+    }
+}

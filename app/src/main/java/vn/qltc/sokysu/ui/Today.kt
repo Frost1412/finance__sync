@@ -55,7 +55,14 @@ class TodayActions(
     val goals: () -> Unit, val closeDay: (LocalDate) -> Unit, val add: () -> Unit, val repeat: (Entry) -> Unit,
     val insight: (Insight) -> Unit, val analysis: () -> Unit, val journal: () -> Unit,
     val entry: (String) -> Unit, val demo: () -> Unit, val guide: () -> Unit, val sync: SyncState,
+    val settings: () -> Unit, val syncNow: () -> Unit,
 )
+
+@Composable
+fun TodayScreen(state: Snapshot, view: Overview, today: LocalDate, act: TodayActions) {
+    val s = LocalStrings.current
+    OldPage(s.pick("Hôm nay", "Today")) { PageList { todayPage(state, view, today, s, act) } }
+}
 
 /** One screen, one question: how is today going, and what is the next small step? */
 fun LazyListScope.todayPage(state: Snapshot, view: Overview, today: LocalDate, s: AppStrings, act: TodayActions) {
