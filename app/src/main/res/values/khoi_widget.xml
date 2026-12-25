@@ -81,4 +81,15 @@
         <item name="android:max">1000</item>
         <item name="android:importantForAccessibility">no</item>
     </style>
+    <style name="KhoiWidgetTitle" parent="WidgetTitle">
+        <item name="android:background">@color/khoi_slab</item>
+        <item name="android:textColor">@color/khoi_on_slab</item>
+        <item name="android:paddingHorizontal">5dp</item>
+    </style>
+    <style name="KhoiWidgetFigure" parent="WidgetFigure">
+        <item name="android:fontFamily">@font/harmonyos_sans_black</item>
+        <item name="android:textColor">@color/khoi_text</item>
+    </style>
+    <color name="khoi_warning">#A32A2C</color>
+    <color name="khoi_highlight">#806700</color>
 </resources>

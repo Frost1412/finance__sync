@@ -24,21 +24,21 @@ internal enum class WidgetKind(
             }
         }),
     QUICK(QuickWidget::class.java, R.drawable.widget_preview_quick, "Ghi nhanh", "Quick entry",
-        { context, data, size -> quickViews(context, data.shortcuts, size, data.s) }, listOf(SizeF(110f, 50f), SizeF(250f, 50f), SizeF(250f, 110f))),
+        { context, data, size -> Skin.saved(context).quickViews(context, data.shortcuts, size, data.s) }, listOf(SizeF(110f, 50f), SizeF(250f, 50f), SizeF(250f, 110f))),
     MONTH(MonthWidget::class.java, R.drawable.widget_preview_month, "Tháng này", "This month",
-        { context, data, size -> monthViews(context, monthFace(data), size) }),
+        { context, data, size -> Skin.saved(context).monthViews(context, monthFace(data), size) }),
     CATEGORIES(CategoriesWidget::class.java, R.drawable.widget_preview_categories, "Tiền đi đâu", "Where it goes",
-        { context, data, size -> listViews(context, categoriesFace(data), size, data.s) }),
+        { context, data, size -> Skin.saved(context).listViews(context, categoriesFace(data), size, data.s) }),
     CARDS(CardsWidget::class.java, R.drawable.widget_preview_cards, "Số dư thẻ", "Card balances",
-        { context, data, size -> listViews(context, cardsFace(data), size, data.s) }),
+        { context, data, size -> Skin.saved(context).listViews(context, cardsFace(data), size, data.s) }),
     STREAK(StreakWidget::class.java, R.drawable.widget_preview_streak, "Chuỗi chốt sổ", "Closing streak",
-        { context, data, size -> streakViews(context, data.view.streak, size, data.s) }),
+        { context, data, size -> Skin.saved(context).streakViews(context, data.view.streak, size, data.s) }),
     RECENT(RecentWidget::class.java, R.drawable.widget_preview_recent, "Khoản gần đây", "Latest entries",
-        { context, data, size -> listViews(context, recentFace(data), size, data.s) }),
+        { context, data, size -> Skin.saved(context).listViews(context, recentFace(data), size, data.s) }),
     UPCOMING(UpcomingWidget::class.java, R.drawable.widget_preview_upcoming, "Sắp đến hạn", "Coming up",
-        { context, data, size -> listViews(context, upcomingFace(data), size, data.s) }),
+        { context, data, size -> Skin.saved(context).listViews(context, upcomingFace(data), size, data.s) }),
     SAVINGS(SavingsWidget::class.java, R.drawable.widget_preview_savings, "Để dành", "Savings",
-        { context, data, size -> listViews(context, savingsFace(data), size, data.s) });
+        { context, data, size -> Skin.saved(context).listViews(context, savingsFace(data), size, data.s) });
 
     fun component(context: Context) = ComponentName(context, provider)
     fun title(s: AppStrings) = s.pick(vi, en)
