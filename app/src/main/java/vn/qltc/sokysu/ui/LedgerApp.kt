@@ -231,8 +231,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         }
     }
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
-    val covered = quick != null || closing != null || limit != null || rate != null || guide != null ||
-        modal is Sheet.Edit || modal is Sheet.Detail || modal is Sheet.Split || modal is Sheet.Refund
+    val covered = quick != null || closing != null || limit != null || rate != null || guide != null || modal != null && modal !is Sheet.Fund
     val journal = JournalActions(
         { filter = it }, ::openDay, { modal = Sheet.Detail(it) }, { modal = Sheet.Split(it) }, { if (it == null) add() else add(it) },
     )
@@ -314,8 +313,9 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
 
     fun close() { modal = null }
-    key(modal) {
-        when (val sheet = modal) {
+    // All but the card's money are pages. A refund lies on its entry, so going back and forth between them changes nothing behind.
+    Rising(modal.takeIf { it !is Sheet.Fund }) { sheet ->
+        key(sheet) { when (sheet) {
             is Sheet.Edit -> EntryForm(model, state, sheet.entry, ::close)
             is Sheet.Detail -> state.entries.find { it.id == sheet.id }?.let { entry ->
                 EntryDetail(model, state, entry, ::close, { modal = Sheet.Edit(entry) },
@@ -323,11 +323,13 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
             }
             is Sheet.Split -> SplitForm(model, state.activeEntries.filter { it.id in sheet.ids }, ::close, ::notice)
             is Sheet.Card -> CardForm(model, sheet.card, ::close)
-            is Sheet.Fund -> state.cards.find { it.id == sheet.cardId }?.let { FundForm(model, state, it, sheet.reconcile, ::close) }
             is Sheet.Refund -> state.activeEntries.find { it.id == sheet.entryId }?.let { RefundForm(model, state, it) { modal = Sheet.Detail(it.id) } }
             Sheet.Connection -> ConnectionForm(model, connection, ::close)
-            null -> Unit
-        }
+            is Sheet.Fund -> Unit
+        } }
+    }
+    (modal as? Sheet.Fund)?.let { sheet ->
+        state.cards.find { it.id == sheet.cardId }?.let { key(sheet) { FundForm(model, state, it, sheet.reconcile, ::close) } }
     }
     // Last, so a page that covers the screen does not cover the message it caused.
     Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = if (state.demo) 140.dp else 92.dp), Alignment.BottomCenter) { EfToastHost(toasts) }
