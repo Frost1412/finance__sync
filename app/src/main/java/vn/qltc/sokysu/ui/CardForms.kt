@@ -170,7 +170,7 @@ internal fun ControlBar(label: String, modifier: Modifier = Modifier, share: Flo
 
 /** How much of a form's bars the controls take: a little more once the text is large, or short words would break. */
 @Composable
-private fun controlShare() = if (largeText()) .64f else .57f
+private fun controlShare() = if (largeText()) .67f else .57f
 
 /** A field without a visible label of its own; [label] is read aloud. [slim] fits a [ControlBar] and still takes 48 dp to press. */
 @Composable
@@ -423,7 +423,7 @@ fun ConnectionForm(model: LedgerModel, connection: Connection?, close: () -> Uni
         if (connection != null) EfButton(
             s.disconnect, { work.submit { model.configure("", ""); close() } }, Modifier.weight(1f), tone = EfTone.Tertiary, size = EfSize.Large, enabled = !work.busy, line = false,
         )
-        EfButton(s.saveConnection, { work.submit { model.configure(url, token); close(); model.syncNow() } }, Modifier.weight(if (largeText()) 1.3f else 1f), EfIcons.Check, size = EfSize.Large, busy = work.busy)
+        EfButton(s.saveConnection, { work.submit { model.configure(url, token); close(); model.syncNow() } }, Modifier.weight(if (largeText()) 1.22f else 1f), EfIcons.Check, size = EfSize.Large, busy = work.busy)
     }) {
         SheetsPicture(connection != null)
         Text(s.endpointField, Modifier.padding(top = 20.dp, bottom = 4.dp).clearAndSetSemantics {}, style = EfType.uiStrong)

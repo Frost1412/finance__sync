@@ -1,7 +1,10 @@
 package vn.qltc.sokysu.ui
 
 import android.Manifest
+import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -21,6 +27,7 @@ import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Reminder
 import vn.qltc.sokysu.Snapshot
@@ -86,6 +93,9 @@ class CardsSettingsTest : AppShots() {
         nodes().last { SemanticsActions.OnClick in it.config && it.words() == text }.config[SemanticsActions.OnClick].action!!()
         settle()
     }
+
+    /** Lazy lists here are only measured when the screen is drawn, so a page has to be drawn before anything in it can be pressed. */
+    private fun open(text: String) { press(text); shot("app-luc-nay") }
 
     private fun album(tag: String, dark: Boolean, lang: AppLang = AppLang.VI) {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -177,7 +187,7 @@ class CardsSettingsTest : AppShots() {
         val state = { model.snapshot.value }
         press("Thẻ")
         shot("app-the")
-        press("Thêm thẻ")
+        open("Thêm thẻ")
         type("Tên thẻ", "Du lịch")
         press("Tím")
         tap("Mã tiền tệ")
@@ -193,8 +203,9 @@ class CardsSettingsTest : AppShots() {
         val added = state().cards.first { it.name == "Du lịch" }
         assertEquals(listOf("CHF", "15050", "#AAA2D9", "Visa 77", "PREPAID"), listOf(added.currency, "${added.initial}", added.color, added.aliases, added.type))
 
-        press("Du lịch")
-        press("Sửa thẻ")
+        shot("app-ba-the")
+        open("Du lịch")
+        open("Sửa thẻ")
         type("Tên thẻ", " ")
         press("Lưu thẻ")
         await { sees("Nhập tên thẻ hợp lệ") }
@@ -203,20 +214,20 @@ class CardsSettingsTest : AppShots() {
         press("Lưu thẻ")
         await { state().cards.any { it.name == "Du lịch hè" } }
 
-        press("Nạp tiền")
+        open("Nạp tiền")
         "120,5".forEach { tap("$it") }
         type("Ghi chú", "Từ lương")
         press("Ghi nhận tiền nạp")
         await { state().entries.any { it.cardId == added.id } }
         val topup = state().entries.first { it.cardId == added.id }
         assertEquals(listOf("TOPUP", "12050", "Từ lương"), listOf(topup.kind, "${topup.amount}", topup.note))
-        press("Khớp số dư")
-        assertTrue(sees("271,00 CHF"))
+        open("Khớp số dư")
+        assertTrue(sees("271,00\u00a0CHF"))
         tap("9"); tap("0")
         press("Lưu kết quả đối soát")
         await { state().index.book(state().cards.first { it.id == added.id }).figure == 9_000L }
-        press("Nạp, khớp")
-        assertTrue(sees("Nạp tiền · Từ lương")); assertTrue(sees("−181,00 CHF"))
+        open("Nạp, khớp")
+        assertTrue(sees("Nạp tiền · Từ lương")); assertTrue(sees("−181,00\u00a0CHF"))
         shot("app-the-moi")
     }
 
@@ -224,47 +235,83 @@ class CardsSettingsTest : AppShots() {
     fun settingsTakeEffect() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val model = showApp()
-        press("Thẻ")
-        press("Cài đặt")
+        open("Thẻ")
+        open("Cài đặt")
         assertNull(Reminder.time(app))
-        press("Nhắc chốt sổ")
+        open("Nhắc chốt sổ")
         assertEquals(LocalTime.of(21, 0), Reminder.time(app))
-        press("Giờ nhắc")
-        shot("app-gio-nhac")
-        press("20 giờ")
+        // Taken away behind the app's back, so only saving the time can bring the alarm back.
+        val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
+        assertEquals(1, alarms.scheduledAlarms.size)
+        Reminder.schedule(app, null)
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        open("Giờ nhắc")
         press("Dùng giờ này")
-        assertEquals(LocalTime.of(20, 0), Reminder.time(app))
+        assertEquals(LocalTime.of(21, 0), Reminder.time(app))
+        assertEquals("Lưu giờ thì đặt lại lịch nhắc", 1, alarms.scheduledAlarms.size)
+        assertFalse("Hộp giờ phải đóng lại", sees("Dùng giờ này"))
         press("Nhắc chốt sổ")
         assertNull(Reminder.time(app))
         tap("Ẩn")
         assertTrue(LedgerWidget.hidden(app))
 
         tap("Tiền tệ")
+        shot("app-tien")
         press("Đổi loại tiền")
         press("USD")
         await { model.overview.value?.currency == "USD" }
-        press("Chưa có tỷ giá")
+        shot("app-tien-usd")
+        open("Chưa có tỷ giá")
         "1,08".forEach { tap("$it") }
         assertTrue(sees("Thử với khoản gần nhất"))
         press("Lưu tỷ giá")
         await { model.overview.value?.exchange?.quote("EUR", "USD") != null }
-        assertEquals("1 EUR = 1,08 $", model.overview.value!!.exchange.quote("EUR", "USD")!!.text)
-        press("1 EUR = 1,08 $")
+        assertEquals("1 EUR = 1,08\u00a0$", model.overview.value!!.exchange.quote("EUR", "USD")!!.text)
+        shot("app-luc-nay")
+        open("1 EUR = 1,08\u00a0$")
         press("Đổi chiều")
         "0,9".forEach { tap("$it") }
         press("Lưu tỷ giá")
-        await { model.overview.value!!.exchange.quote("EUR", "USD")!!.text == "1 USD = 0,9 €" }
-        press("1 USD = 0,9 €")
+        await { model.overview.value!!.exchange.quote("EUR", "USD")!!.text == "1 USD = 0,9\u00a0€" }
+        shot("app-luc-nay")
+        open("1 USD = 0,9\u00a0€")
         press("Bỏ tỷ giá")
         await { model.overview.value!!.exchange.quote("EUR", "USD") == null }
 
         tap("Chung")
+        shot("app-luc-nay")
         press("English")
         assertEquals(AppLang.EN, model.language.value)
+        shot("app-luc-nay")
         tap("Ledger")
+        shot("app-luc-nay")
         press("Exit sample")
         await { !model.snapshot.value.demo && model.snapshot.value.loaded }
         assertFalse(sees("Exit sample"))
+    }
+
+    /** Reports a system keyboard of [height] dp to the window [view] belongs to. */
+    private fun keyboard(view: View, height: Int) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (height * view.resources.displayMetrics.density).toInt())).setVisible(WindowInsetsCompat.Type.ime(), true).build()
+        ViewCompat.dispatchApplyWindowInsets(view, insets)
+        settle(300)
+    }
+
+    @Test
+    fun savingStaysPossibleWhileTheKeyboardIsOpen() {
+        val model = LedgerModel(app)
+        fun foot(text: String) = nodes().last { SemanticsActions.OnClick in it.config && text in it.words() }.boundsInWindow.bottom
+        val activity = show { CardForm(model, revolut) {} }
+        keyboard(activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0), 300)
+        shot("ban-phim-the")
+        assertTrue("Nút lưu nằm dưới bàn phím", foot("Lưu thẻ") <= (844 - 300) * 2)
+        show { FundForm(model, ledger(), revolut, false) {} }
+        assertTrue(nodes().any { it.words() == "7" })
+        keyboard(ShadowDialog.getShownDialogs().last { it.isShowing }.window!!.decorView, 300)
+        shot("ban-phim-nap")
+        assertFalse("Hai bàn phím chồng nhau", nodes().any { it.words() == "7" })
+        assertTrue("Nút lưu nằm dưới bàn phím", foot("Ghi nhận") <= (844 - 300) * 2)
     }
 
     @Test

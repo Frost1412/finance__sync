@@ -294,7 +294,7 @@ internal fun CardFace(
         val corner = parts[3].measure(Constraints(maxWidth = (width * .75f).toInt()))
         val from = maxOf((if (compact) 74.dp else top).roundToPx(), typeTop + type.height + 16.dp.roundToPx())
         val tallest = from + (digits.toPx() * .8f + 4.dp.toPx() + 19.sp.toPx()).toInt()
-        val height = maxOf(least, tallest + if (whole != null) corner.height + 36.dp.roundToPx() else 14.dp.roundToPx())
+        val height = maxOf(least, tallest + if (whole != null) corner.height + 36.dp.roundToPx() else (if (share != null) 40 else 14).dp.roundToPx())
         if (whole != null) {
             val y = height - 32.dp.toPx() - corner.height
             val limit = width - side - corner.width - 10.dp.toPx()
@@ -309,7 +309,7 @@ internal fun CardFace(
             type.place(side, typeTop)
             number.place(left, from)
             val x = width - corner.width - if (compact) 14.dp.roundToPx() else side
-            val y = height - corner.height - (if (whole != null) 32 else if (compact) 10 else 14).dp.roundToPx()
+            val y = height - corner.height - (if (share != null) 32 else if (compact) 10 else 14).dp.roundToPx()
             // The code is only an ornament: the amount names its currency too.
             if (whole != null || y >= from + number.height || x >= left + number.width) corner.place(x, y)
         }

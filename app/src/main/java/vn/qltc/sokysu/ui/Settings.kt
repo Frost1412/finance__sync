@@ -229,7 +229,7 @@ private fun Money(view: Overview, report: (String) -> Unit, rate: (String) -> Un
     }
     val title = s.pick("Báo cáo tính bằng", "Reports are written in")
     Box(Modifier.padding(top = 12.dp).efBleed().fillMaxWidth().heightIn(min = 232.dp).efSlab(.7f, .46f)) {
-        LabelScale { EfNumber(view.currency, title.uppercase(), Modifier.padding(start = 28.dp, top = 32.dp), 88.dp) }
+        LabelScale(1f) { EfNumber(view.currency, title.uppercase(), Modifier.padding(start = 28.dp, top = 32.dp), 88.dp) }
         ListPill(
             s.pick("Đổi", "Change"), s.pick("Đổi loại tiền, đang là ${view.currency}", "Change currency, now ${view.currency}"),
             Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp).width(132.dp), muted = true,
