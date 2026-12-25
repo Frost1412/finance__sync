@@ -1,7 +1,5 @@
 package vn.qltc.sokysu.ui
 
-import android.view.HapticFeedbackConstants
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,8 +10,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,14 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,18 +37,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -75,7 +61,6 @@ import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.challenges
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.displayDate
-import vn.qltc.sokysu.data.fractionDigits
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.spendingValues
@@ -88,7 +73,6 @@ import vn.qltc.sokysu.ui.ef.Ef
 import vn.qltc.sokysu.ui.ef.EfAlert
 import vn.qltc.sokysu.ui.ef.EfBar
 import vn.qltc.sokysu.ui.ef.EfButton
-import vn.qltc.sokysu.ui.ef.EfChoiceSheet
 import vn.qltc.sokysu.ui.ef.EfEmpty
 import vn.qltc.sokysu.ui.ef.EfFill
 import vn.qltc.sokysu.ui.ef.EfFixedText
@@ -97,12 +81,9 @@ import vn.qltc.sokysu.ui.ef.EfGauge
 import vn.qltc.sokysu.ui.ef.EfHeader
 import vn.qltc.sokysu.ui.ef.EfHeaderButton
 import vn.qltc.sokysu.ui.ef.EfIcons
-import vn.qltc.sokysu.ui.ef.EfKeypad
 import vn.qltc.sokysu.ui.ef.EfMood
 import vn.qltc.sokysu.ui.ef.EfNumber
 import vn.qltc.sokysu.ui.ef.EfNumberTone
-import vn.qltc.sokysu.ui.ef.EfOption
-import vn.qltc.sokysu.ui.ef.EfScreen
 import vn.qltc.sokysu.ui.ef.EfSection
 import vn.qltc.sokysu.ui.ef.EfSheet
 import vn.qltc.sokysu.ui.ef.EfSize
@@ -271,7 +252,6 @@ private fun LimitBar(budget: BudgetStatus, title: String, icon: ImageVector?, se
 @Composable
 fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, today: LocalDate, close: () -> Unit) {
     val s = LocalStrings.current
-    val haptics = LocalView.current
     val work = formWork()
     val existing = goal.amount > 0
     var currency by rememberSaveable { mutableStateOf(goal.currency) }
@@ -290,106 +270,69 @@ fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, to
     val leave = { if (!work.busy) close() }
     val ready = amount.any { it in '1'..'9' }
     val low = LocalConfiguration.current.screenHeightDp < 780
-    BackHandler(onBack = leave)
-    EfScreen(
-        // Swallows touches so that nothing underneath reacts.
-        Modifier.pointerInput(Unit) {},
-        bottomBar = {
-            EfFooter {
-                EfButton(
-                    if (ready) s.pick("Lưu hạn mức", "Save limit") else s.pick("Nhập số tiền", "Enter an amount"), {
-                        work.submit {
-                            model.edit { saveGoal(Goal(currency, category, parseMoney(amount.trimEnd(','), currency))) }
-                            close()
-                        }
-                    }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, enabled = ready, busy = work.busy,
-                )
-            }
-        },
-    ) {
-        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().displayCutoutPadding()) {
-            EfHeader(
-                if (goal.overall) s.pick("Hạn mức tháng", "Monthly limit") else s.pick("Hạn mức danh mục", "Category limit"),
-                leading = { EfHeaderButton(EfIcons.Close, s.close, leave) }, below = 0.dp,
-            )
-            AmountPage(
-                if (low) 116.dp else 150.dp, Modifier.weight(1f),
-                amount = {
-                    BoxWithConstraints(Modifier.padding(horizontal = EfSpace.gutter)) {
-                        val flat = maxHeight < 150.dp
-                        SlabHero(
-                            0.dp, .76f, .54f, at = DpOffset(24.dp, if (flat) 12.dp else 20.dp), startWidth = .62f,
-                            end = {
-                                Icon(if (goal.overall) EfIcons.Target else efCategoryIcon(category), null, Modifier.padding(end = 4.dp).size(minOf(128.dp, maxHeight - 12.dp)), EfFill.ink)
-                            },
-                            foot = {
-                                // A limit is stored per currency, so an existing one keeps its own.
-                                if (existing) FootButton(s.pick("Bỏ hạn mức", "Remove"), onClick = { work.submit { model.edit { removeGoal(goal) }; close() } })
-                                else FootButton(s.pick("Loại tiền", "Currency"), currency, s.pick("Đổi loại tiền, đang là $currency", "Change currency, now $currency")) { choosing = true }
-                            },
-                        ) {
-                            EfNumber(
-                                typedText(amount, currency),
-                                s.pick("MỖI THÁNG", "A MONTH").let { if (goal.overall || !existing) it else "${s.categoryLabel(category).uppercase()} · $it" },
-                                size = if (flat) 60.dp else 92.dp, ink = if (amount.isEmpty()) Ef.colors.textMuted else Color.Unspecified,
-                            )
-                        }
-                    }
-                },
-                keys = {
-                    Column(Modifier.padding(horizontal = EfSpace.gutter, vertical = if (low) 8.dp else 12.dp), Arrangement.spacedBy(8.dp)) {
-                        if (work.error.isNotBlank()) EfAlert(work.error, EfMood.Danger)
-                        EfKeypad({ key ->
-                            haptics.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            amount = typeAmount(if (replace && key != BACKSPACE) "" else amount, key, currency)
-                            replace = false
-                        }, extra = if (fractionDigits(currency) == 0) "000" else ",")
-                    }
-                },
-            ) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = EfSpace.gutter)) {
-                    if (!goal.overall && !existing) CategoryTiles(category, if (low) 52.dp else 60.dp, Modifier.padding(top = 10.dp)) { category = it }
-                    EfSection(
-                        s.pick("Mức gợi ý", "Suggested levels"), action = usual?.let(money::full)?.let { s.pick("Thường chi $it", "Usually $it") }, above = if (low) 10.dp else 14.dp,
+    Overlay(leave) {
+        EfHeader(
+            if (goal.overall) s.pick("Hạn mức tháng", "Monthly limit") else s.pick("Hạn mức danh mục", "Category limit"),
+            leading = { EfHeaderButton(EfIcons.Close, s.close, leave) }, below = 0.dp,
+        )
+        UnderHero(if (low) 116.dp else 150.dp, Modifier.weight(1f), hero = {
+            BoxWithConstraints(Modifier.padding(horizontal = EfSpace.gutter), propagateMinConstraints = true) {
+                val flat = maxHeight < 150.dp
+                val picture = minOf(128.dp, maxHeight - 12.dp)
+                SlabHero(
+                    0.dp, .76f, .54f, at = DpOffset(24.dp, if (flat) 12.dp else 20.dp), startWidth = .62f,
+                    end = { Icon(if (goal.overall) EfIcons.Target else efCategoryIcon(category), null, Modifier.padding(end = 4.dp).size(picture), EfFill.ink) },
+                    foot = {
+                        // A limit is stored per currency, so an existing one keeps its own.
+                        if (existing) FootButton(s.pick("Bỏ hạn mức", "Remove")) { work.submit { model.edit { removeGoal(goal) }; close() } }
+                        else FootButton(s.pick("Loại tiền", "Currency"), currency, s.pick("Đổi loại tiền, đang là $currency", "Change currency, now $currency")) { choosing = true }
+                    },
+                ) {
+                    EfNumber(
+                        typedText(amount, currency), s.pick("MỖI THÁNG", "A MONTH").let { if (goal.overall || !existing) it else "${s.categoryLabel(category).uppercase()} · $it" },
+                        size = if (flat) 60.dp else 92.dp, ink = if (amount.isEmpty()) Ef.colors.textMuted else Color.Unspecified,
                     )
-                    if (usual == null) Box(
-                        Modifier.fillMaxWidth().heightIn(min = 82.dp).efHatch(Ef.colors.hatch).efRim(Ef.colors.barRim).padding(horizontal = 16.dp, vertical = 8.dp), Alignment.CenterStart,
-                    ) {
-                        Quietly(s.pick("Chưa đủ một tháng dữ liệu để gợi ý. Nhập con số bạn thấy hợp lý, đổi lúc nào cũng được.",
-                            "There is not a full month of data to suggest from yet. Enter what feels right, you can change it any time."))
-                    } else Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).selectableGroup(), Arrangement.spacedBy(8.dp)) {
-                        val names = listOf(s.pick("Nhẹ nhàng", "Gentle") to 5, s.pick("Vừa sức", "Steady") to 10, s.pick("Thử thách", "Bold") to 20)
-                        names.zip(challenges(usual, currency)).forEach { (level, value) ->
-                            val text = wholeAmount(value, currency)
-                            Level(level.first, Figures(currency).exact(value), s.pick("Bớt ${level.second}%", "${level.second}% less"), text == amount, low, Modifier.weight(1f)) { amount = text; replace = true }
-                        }
+                }
+            }
+        }) {
+            Column(Modifier.padding(horizontal = EfSpace.gutter)) {
+                if (!goal.overall && !existing) Box(Modifier.padding(top = 10.dp)) { CategoryGrid(category) { category = it } }
+                EfSection(s.pick("Mức gợi ý", "Suggested levels"), action = usual?.let(money::full)?.let { s.pick("Thường chi $it", "Usually $it") }, above = if (low) 10.dp else 14.dp)
+                if (usual == null) Box(
+                    Modifier.fillMaxWidth().heightIn(min = 82.dp).efHatch(Ef.colors.hatch).efRim(Ef.colors.barRim).padding(horizontal = 16.dp, vertical = 8.dp), Alignment.CenterStart,
+                ) {
+                    Quietly(s.pick("Chưa đủ một tháng dữ liệu để gợi ý. Nhập con số bạn thấy hợp lý, đổi lúc nào cũng được.",
+                        "There is not a full month of data to suggest from yet. Enter what feels right, you can change it any time."))
+                } else Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).selectableGroup(), Arrangement.spacedBy(8.dp)) {
+                    val names = listOf(s.pick("Nhẹ nhàng", "Gentle") to 5, s.pick("Vừa sức", "Steady") to 10, s.pick("Thử thách", "Bold") to 20)
+                    names.zip(challenges(usual, currency)).forEach { (level, value) ->
+                        val text = wholeAmount(value, currency)
+                        Level(level.first, Figures(currency).exact(value), s.pick("Bớt ${level.second}%", "${level.second}% less"), text == amount, low, Modifier.weight(1f)) { amount = text; replace = true }
                     }
                 }
             }
         }
-    }
-    if (choosing) EfChoiceSheet(
-        s.pick("Loại tiền", "Currency"),
-        currencyChoices(view.currencies).map { code -> EfOption(code, Currency.getInstance(code).getDisplayName(s.dateLocale).replaceFirstChar(Char::uppercase), lead = code) },
-        currency, { if (it != currency) { currency = it; amount = ""; replace = false }; choosing = false }, { choosing = false },
-    )
-}
-
-/** The keys keep their size at the foot and [middle] takes what it needs; [amount] gets the rest. Below [least] the middle scrolls instead. */
-@Composable
-private fun AmountPage(least: Dp, modifier: Modifier, amount: @Composable () -> Unit, keys: @Composable () -> Unit, middle: @Composable () -> Unit) =
-    Layout(listOf(amount, middle, keys), modifier) { (top, center, foot), constraints ->
-        val loose = constraints.copy(minHeight = 0)
-        val low = foot.first().measure(loose)
-        val room = (constraints.maxHeight - low.height).coerceAtLeast(0)
-        val rows = center.first().measure(loose.copy(maxHeight = (room - least.roundToPx()).coerceAtLeast(0)))
-        val figure = top.first().measure(Constraints.fixed(constraints.maxWidth, room - rows.height))
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            figure.place(0, 0)
-            rows.place(0, figure.height)
-            low.place(0, figure.height + rows.height)
+        if (work.error.isNotBlank()) EfAlert(work.error, EfMood.Danger, Modifier.padding(horizontal = EfSpace.gutter).padding(top = 8.dp))
+        Box(Modifier.padding(horizontal = EfSpace.gutter, vertical = if (low) 8.dp else 12.dp)) {
+            Keypad(currency) { key ->
+                amount = typeAmount(if (replace && key != BACKSPACE) "" else amount, key, currency)
+                replace = false
+            }
+        }
+        EfFooter {
+            EfButton(if (ready) s.pick("Lưu hạn mức", "Save limit") else s.pick("Nhập số tiền", "Enter an amount"), {
+                work.submit {
+                    model.edit { saveGoal(Goal(currency, category, parseMoney(amount.trimEnd(','), currency))) }
+                    close()
+                }
+            }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, enabled = ready, busy = work.busy)
         }
     }
+    if (choosing) CurrencySheet(currency, currencyChoices(view.currencies), { choosing = false }) {
+        if (it != currency) { currency = it; amount = ""; replace = false }
+        choosing = false
+    }
+}
 
 /** Below the amount: the currency it is in, or the way to drop the limit. */
 @Composable
@@ -403,36 +346,6 @@ private fun FootButton(text: String, value: String? = null, spoken: String = tex
     if (value != null) {
         Text(value, style = EfType.subtitle, maxLines = 1)
         Icon(EfIcons.CaretDown, null, Modifier.size(12.dp), colors.text)
-    }
-}
-
-/** Fewer, wider tiles on small phones or with large text, so no name is ever cut off. */
-@Composable
-private fun CategoryTiles(selected: String, height: Dp, modifier: Modifier, pick: (String) -> Unit) {
-    val s = LocalStrings.current
-    val colors = Ef.colors
-    val screen = LocalConfiguration.current
-    val columns = (screen.screenWidthDp / screen.fontScale / 68).toInt().coerceIn(3, 5)
-    Column(modifier.selectableGroup(), Arrangement.spacedBy(EfSpace.bars)) {
-        categories.chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(EfSpace.bars)) {
-                row.forEach { name ->
-                    val on = name == selected
-                    Column(
-                        Modifier.weight(1f).heightIn(min = height).background(if (on) colors.selected else colors.bar).efRim(if (on) colors.controlRim else colors.barRim)
-                            .selectable(on, null, null, role = Role.RadioButton) { pick(name) },
-                    ) {
-                        Box(Modifier.fillMaxWidth().height(height - 22.dp).background(if (on) EfFill.accent else colors.barLead), Alignment.Center) {
-                            Icon(efCategoryIcon(name), null, Modifier.size(22.dp), if (on) EfFill.ink else colors.text)
-                        }
-                        Box(Modifier.fillMaxWidth().heightIn(min = 22.dp), Alignment.Center) {
-                            Text(s.categoryLabel(name), color = if (on) colors.selectedText else colors.text, style = EfType.captionStrong, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
     }
 }
 

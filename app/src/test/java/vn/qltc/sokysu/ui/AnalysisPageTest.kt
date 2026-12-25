@@ -24,7 +24,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
-import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.DashboardRange
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
