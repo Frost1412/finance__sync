@@ -2,6 +2,7 @@ package vn.qltc.sokysu.data
 
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.UUID
 
 const val CARD_RESET_PREFIX = "card_reset:"
 
@@ -11,6 +12,21 @@ data class CardResetRule(
     val auto: Boolean = false,
     val lastReset: String = "",
 )
+
+private const val RESET_ID = "reset-"
+
+/** The same card and day give the same id on every device, so two phones resetting one cycle leave a single row. */
+fun resetId(cardId: String, date: String): String = RESET_ID + UUID.nameUUIDFromBytes("$cardId|$date".toByteArray())
+
+/**
+ * A reset is a line drawn under the days before its date. Its amount only undoes what that same day already
+ * held when the user reset by hand; a reset on the day of the cycle counts the whole day and stays at zero.
+ */
+val Topup.isReset: Boolean get() = adjustment && id.startsWith(RESET_ID)
+
+/** Date of the last reset of [card], or "" when it never had one. */
+fun cycleStart(card: WalletCard, topups: List<Topup>): String =
+    topups.filter { it.isReset && !it.voided && it.cardId == card.id && it.currency == card.currency }.maxOfOrNull(Topup::date).orEmpty()
 
 fun resetPrefKey(cardId: String): String = CARD_RESET_PREFIX + cardId
 

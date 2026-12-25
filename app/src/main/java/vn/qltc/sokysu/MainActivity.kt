@@ -166,6 +166,8 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             runCatching { live.autoResetDueCards(now) }
             RateSync.refreshIfStale(getApplication(), force = false)
+            runCatching { live.settleCharges() }
+            sendSoon()
         }
         syncNow()
     }

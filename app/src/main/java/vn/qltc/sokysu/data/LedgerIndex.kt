@@ -59,8 +59,10 @@ class LedgerIndex(
                 topups = topups.filter { it.cardId == card.id && !it.voided && it.id !in ids },
                 figure = if (card.prepaid) balance(card, rows, topups, exchange)
                 else {
-                    val monthRows = spendingValues(rows.filter { it.date.startsWith(month) }, own = false)
-                    exchange.unify(monthRows, card.currency).filter { it.currency == card.currency }.sumOf(SpendingValue::amount)
+                    val inCard = rows.filter { it.date.startsWith(month) }.mapNotNull { row ->
+                        entryInCardCurrency(row, card, exchange)?.let { row.copy(amount = it, currency = card.currency) }
+                    }
+                    spendingValues(inCard, own = false).sumOf(SpendingValue::amount)
                 },
             )
         }

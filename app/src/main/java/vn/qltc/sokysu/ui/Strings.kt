@@ -617,6 +617,7 @@ val viStrings = AppStrings(
 fun stringsFor(lang: AppLang): AppStrings = if (lang == AppLang.VI) viStrings else enStrings
 
 private val englishValidation = mapOf(
+    "Tệp không phải bản sao lưu Sổ Ký Sự hoặc đã bị hỏng" to "This is not a Chronicle backup, or the file is damaged.",
     "Nhập API token có ít nhất 16 ký tự" to "Enter an API token with at least 16 characters.",
     "Số tiền phải lớn hơn 0" to "Amount must be greater than 0.",
     "Giao dịch đã bị hủy hoặc xóa" to "This entry was voided or deleted.",

@@ -69,7 +69,7 @@ object RateSync {
         }
     }
 
-    /** Updates EUR <-> VND automatically when missing, older than [today], or when [force] is true. */
+    /** Updates EUR <-> VND when missing, older than [today], or when [force] is true. A rate the user typed is never replaced. */
     suspend fun refreshIfStale(
         context: Context,
         force: Boolean = false,
@@ -77,6 +77,7 @@ object RateSync {
     ): Boolean = withContext(Dispatchers.IO) {
         val dao = LedgerDatabase.open(context).ledger()
         val current = Exchange(dao.allRates()).quote("EUR", "VND")
+        if (current?.manual == true) return@withContext false
         if (!force && current != null && current.date >= today.toString()) return@withContext false
         runCatching {
             val value = fetchRate("EUR", "VND")

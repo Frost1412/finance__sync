@@ -57,8 +57,8 @@ fun LazyListScope.currencySettings(view: Overview, s: AppStrings, report: (Strin
         }
         others.forEach { RateRow(it, view.exchange, rate) }
         Quiet(s.pick(
-            "Cặp EUR ↔ VND tự động cập nhật ngầm mỗi ngày lúc ~03:30 sáng (và khi mở app nếu tỷ giá cũ). Bạn vẫn có thể sửa tay bất cứ lúc nào.",
-            "EUR ↔ VND auto-refreshes daily around 03:30 AM (and on app open if stale). You can still edit rates manually anytime.",
+            "Cặp EUR ↔ VND tự động cập nhật ngầm mỗi ngày lúc ~03:30 sáng (và khi mở app nếu tỷ giá cũ). Tỷ giá bạn tự nhập được giữ nguyên; muốn tự động lại thì bấm Lấy tỷ giá tham khảo rồi lưu.",
+            "EUR ↔ VND auto-refreshes daily around 03:30 AM (and on app open if stale). A rate you type stays as it is; to go back to automatic, fetch the live rate and save it.",
         ))
     }
 }
@@ -94,7 +94,9 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
     val scope = rememberCoroutineScope()
     val one = if (turned) report else foreign
     val other = if (turned) foreign else report
-    val draft = rateValue(text)?.let { rateOf(one, other, it, foreign, today) }
+    /** The figure as it came from the internet. Typing anything else makes the rate the user's own. */
+    var live by rememberSaveable { mutableStateOf(if (typed?.manual == false) text else "") }
+    val draft = rateValue(text)?.let { rateOf(one, other, it, foreign, today).copy(manual = text != live) }
 
     fun fetchLiveRate() {
         if (fetching) return
@@ -105,6 +107,7 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
                 RateSync.fetchRate(one, other)
             }.onSuccess { fetched ->
                 text = typedRate(fetched)
+                live = text
                 replace = false
                 fetchNote = s.pick("Đã lấy tỷ giá tham khảo. Bấm Lưu để áp dụng.", "Fetched live reference rate. Tap Save to apply.")
             }.onFailure {
@@ -125,6 +128,7 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
             IconAction("transfer", s.pick("Đổi chiều: 1 $other bằng bao nhiêu $one", "Turn around: what 1 $other is in $one")) {
                 turned = !turned
                 text = ""
+                live = ""
                 replace = false
             }
         }
@@ -146,8 +150,8 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
                 Figure(moneyText(recent.amount, foreign) + " " + APPROX + moneyText(worth, report), size = 20)
             }
             if (known != null && typed == null) Quiet("${known.text} · ${rateAge(known, s)}")
-            Quiet(s.pick("Tỷ giá này dùng cho mọi khoản $foreign, kể cả khoản cũ. Số tiền gốc trong sổ không đổi.",
-                "This rate applies to every $foreign entry, old ones included. The amounts in the ledger stay as they are."))
+            Quiet(s.pick("Tỷ giá này dùng cho mọi khoản $foreign, kể cả khoản cũ. Số tiền gốc và số đã trừ vào thẻ không đổi.",
+                "This rate applies to every $foreign entry, old ones included. Original amounts and what your cards were charged stay as they are."))
         }
         if (work.error.isNotBlank()) Text(work.error, color = Rose, fontWeight = FontWeight.SemiBold)
         Keypad(other, corner = ",") { key ->

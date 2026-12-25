@@ -309,7 +309,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                             }
                             top == GOALS -> PageList { goalsPage(view, s, { rate = it }) { limit = it } }
                             top == SETTINGS -> PageList {
-                                settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, {
+                                settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, { model.edit { restore(it) } }, {
                                     currencySettings(view, s, { scope.launch { model.edit { reportIn(it) } } }) { rate = it }
                                 }) { go(Tab.CARDS) }
                             }
