@@ -4,15 +4,27 @@
 
 Sổ chi tiêu cá nhân chạy trên Android, viết bằng Kotlin, Jetpack Compose, Material 3 và Room. App hoạt động tốt ngay cả khi ngoại tuyến: bạn có thể ghi tay mọi khoản chi, theo dõi nhiều thẻ trả trước và trả sau, chia hóa đơn cùng bạn bè và xem nhịp chi tiêu theo ngày hoặc tháng. Nếu dùng iPhone để quẹt Apple Pay, bạn có thể nối thẳng giao dịch từ **Phím tắt** (*Shortcuts*) về Google Sheets để app Android tự kéo về.
 
-**[Tải APK chính thức (v1.6.0)](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Hướng dẫn Apple Pay](#kết-nối-apple-pay-trên-iphone-với-sổ-android) · [Google Sheets & Apps Script](#1-tạo-google-sheet-và-mã-nhận-giao-dịch) · [Build từ mã nguồn](#build-và-kiểm-thử-từ-mã-nguồn)
+**[Tải APK bản mới nhất](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Hướng dẫn Apple Pay](#kết-nối-apple-pay-trên-iphone-với-sổ-android) · [Google Sheets & Apps Script](#1-tạo-google-sheet-và-mã-nhận-giao-dịch) · [Build từ mã nguồn](#build-và-kiểm-thử-từ-mã-nguồn)
 
 <p align="center">
-  <img src="docs/tong-quan.webp" alt="Màn Hôm nay: số tiền còn chi được, chuỗi chốt sổ và khoản quen" width="250" />
+  <img src="docs/tong-quan.webp" alt="Cổ điển, màn Hôm nay: nhịp chi, hạn mức và chuỗi chốt sổ" width="250" />
   &nbsp;&nbsp;
-  <img src="docs/chot-so.webp" alt="Chốt sổ: mỗi màn một câu hỏi về một khoản chi" width="250" />
+  <img src="docs/chot-so.webp" alt="Cổ điển, chốt sổ xong: ngọn lửa bùng lên ở cột mốc 7 ngày" width="250" />
   &nbsp;&nbsp;
-  <img src="docs/bieu-do.webp" alt="Phân tích tháng này so với tháng trước và hạn mức" width="250" />
+  <img src="docs/bieu-do.webp" alt="Cổ điển, Phân tích: tháng này so với tháng trước và hạn mức" width="250" />
 </p>
+
+<p align="center"><em>Kiểu Cổ điển</em></p>
+
+<p align="center">
+  <img src="docs/khoi-hom-nay.webp" alt="Khối, màn Hôm nay trên nền tối" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/khoi-the.webp" alt="Khối, Ví &amp; thẻ trên nền sáng: số dư và vạch trên thẻ vừa bị trừ" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/khoi-phan-tich.webp" alt="Khối, Phân tích tháng trên nền tối" width="250" />
+</p>
+
+<p align="center"><em>Kiểu Khối</em></p>
 
 *(Ảnh dựng từ chế độ **Sổ mẫu**, toàn bộ số liệu là dữ liệu minh họa. Xem chi tiết từng bản phát hành ở [Releases](https://github.com/Frost1412/finance__sync/releases).)*
 
@@ -26,12 +38,14 @@ Tụi mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo,
 
 ## Giao diện & tính năng hiện có
 
+- **Hai kiểu giao diện:** **Cổ điển** (mặc định, luôn tối) và **Khối** (sáng hoặc tối theo máy). Hai kiểu có cùng tính năng và dùng chung một sổ; widget cũng đổi theo. Đổi trong **Cài đặt → Kiểu giao diện**.
+- **Màn mở app & chuyển động:** Khi mở app, mỗi kiểu có màn chào riêng theo buổi trong ngày, chạm là bỏ qua; mở từ widget hoặc thông báo thì vào thẳng trang cần. Ghi một khoản chi thì con số chạy tới mức mới kèm số tiền vừa trừ, vạch trên thẻ trả trước vỡ ra, và chốt sổ thì ngọn lửa bùng lên. Nếu máy tắt hiệu ứng động, app không phát màn chào.
 - **Hướng dẫn lần đầu:** Khoảng một phút, mỗi màn một câu hỏi: ngôn ngữ, điều bạn cần, loại tiền, hạn mức tháng, cách trả, giờ nhắc, rồi ghi thử khoản đầu tiên. Màn nào cũng quay lại hoặc bỏ qua được, tắt app giữa chừng thì mở lại đúng bước đó, và hạn mức chỉ được lưu khi kết thúc. Người đã có sổ không gặp màn này; muốn xem lại thì vào **Cài đặt → Xem lại hướng dẫn**.
-- **Hôm nay:** Một con số chính là số tiền hôm nay còn chi được, tính từ hạn mức tháng chia đều cho những ngày còn lại. Bên dưới là chuỗi chốt sổ, các khoản quen để ghi lại bằng một chạm và hai điều đáng chú ý nhất.
+- **Hôm nay:** Một con số chính là số tiền hôm nay còn chi được, tính từ hạn mức tháng chia đều cho những ngày còn lại. Bên dưới là chuỗi chốt sổ và ba mục: **Gần đây**, **Khoản quen** để ghi lại bằng một chạm, và **Đáng chú ý**.
 - **Ghi nhanh:** Bàn phím số lớn, chạm danh mục, lưu. Thời gian mặc định là **Bây giờ**, đổi sang hôm qua hoặc giờ khác ngay dưới số tiền; nút cạnh số tiền đổi loại tiền tệ. Cách trả nằm sát nút Lưu: thẻ của bạn, tiền mặt, chuyển khoản, ví điện tử hoặc thẻ ngân hàng. App đoán sẵn cách trả và danh mục từ những lần trước, có nút hoàn tác ngay sau khi lưu. Tiền Việt có phím `000`.
 - **Tiền ra và tiền vào:** Chọn ngay đầu màn ghi nhanh. Thu nhập có danh mục riêng (lương, thưởng, kinh doanh, được tặng), được tính riêng với chi tiêu và không làm tăng hạn mức. Hoàn tiền và nạp thẻ không phải thu nhập. Phân tích cho biết vào bao nhiêu, ra bao nhiêu và còn lại bao nhiêu trong kỳ, đặt cạnh cùng kỳ trước.
-- **Nhiều loại tiền trong một sổ & hiển thị song song `EUR ↔ VND`:** Mặc định ưu tiên cặp **`EUR` và `VND`** (không để `USD` gây rối ở danh sách chọn nhanh). App tự lấy tỷ giá tham khảo cho **mọi loại tiền đang dùng** mỗi ngày lúc **~03:30 sáng** qua `open.er-api.com` (không cần API key) và làm mới khi mở app nếu đã cũ; tắt được trong **Cài đặt**. Mỗi tỷ giá ghi rõ là *nhập tay* hay *tham khảo*; tỷ giá bạn tự nhập trong **Cài đặt → Tiền tệ và tỷ giá** được giữ nguyên, muốn quay lại tự động thì bấm **Lấy tỷ giá tham khảo** rồi lưu. Mọi màn chính (*Hôm nay*, *Nhật ký*, *Thẻ*, *Ghi nhanh*, *Chi tiết*, *Chốt sổ*) đều hiện số tiền quy đổi song song mang dấu **≈** (ví dụ `50,00 €` kèm `≈ 1.390.650 ₫`). Các loại tiền khác vẫn nhập riêng và quy đổi được khi đặt tỷ giá.
-- **Sao lưu & xuất dữ liệu cục bộ:** Trong **Cài đặt → Sao lưu & xuất dữ liệu**, xuất bảng **CSV** (UTF-8 BOM mở chuẩn trên Excel, chống formula injection) hoặc bản sao lưu **JSON** đầy đủ toàn bộ bảng qua Android SAF mà không cần quyền bộ nhớ. **Báo cáo PDF** khổ A4 cho từng tháng cũng nằm ở đây. **Khôi phục từ tệp JSON** thêm lại những gì sổ còn thiếu và không ghi đè dữ liệu đang có; nếu đã nối Google Sheets, bản trên Sheet được ưu tiên hơn bản trong tệp.
+- **Nhiều loại tiền trong một sổ & hiển thị song song `EUR ↔ VND`:** Mặc định ưu tiên cặp **`EUR` và `VND`** (không để `USD` gây rối ở danh sách chọn nhanh). App tự lấy tỷ giá tham khảo cho **mọi loại tiền đang dùng** mỗi ngày lúc **~03:30 sáng** qua `open.er-api.com` (không cần API key) và làm mới khi mở app nếu đã cũ; tắt được trong **Cài đặt**. Mỗi tỷ giá ghi rõ là *nhập tay* hay *tham khảo*; tỷ giá bạn tự nhập trong **Cài đặt → Tiền tệ** được giữ nguyên, muốn quay lại tự động thì bấm **Lấy tỷ giá tham khảo** rồi lưu. Mọi màn chính (*Hôm nay*, *Nhật ký*, *Thẻ*, *Ghi nhanh*, *Chi tiết*, *Chốt sổ*) đều hiện số tiền quy đổi song song mang dấu **≈** (ví dụ `50,00 €` kèm `≈ 1.390.650 ₫`). Các loại tiền khác vẫn nhập riêng và quy đổi được khi đặt tỷ giá.
+- **Sao lưu & xuất dữ liệu cục bộ:** Trong **Cài đặt → Sổ → Sao lưu & xuất dữ liệu**, xuất bảng **CSV** (UTF-8 BOM mở chuẩn trên Excel, chống formula injection) hoặc bản sao lưu **JSON** đầy đủ toàn bộ bảng qua Android SAF mà không cần quyền bộ nhớ. **Báo cáo PDF** khổ A4 cho từng tháng cũng nằm ở đây. **Khôi phục từ tệp JSON** thêm lại những gì sổ còn thiếu và không ghi đè dữ liệu đang có; nếu đã nối Google Sheets, bản trên Sheet được ưu tiên hơn bản trong tệp.
 - **Nhắc chốt sổ & hóa đơn định kỳ:** Thông báo buổi tối (mặc định tắt, không hiện số tiền trên màn hình khóa) nhắc khi bạn chưa chốt sổ hôm nay, có hóa đơn định kỳ sắp đến hạn trong 0–2 ngày, hoặc thẻ trả sau sắp chốt sao kê hay đến hạn trả trong 3 ngày. Đặt hai ngày đó trong **Sửa thẻ**; bấm **Đã trả kỳ này** thì thôi nhắc.
 - **Chốt sổ mỗi ngày:** Chừng một phút, mỗi màn một câu hỏi (khoản này thuộc danh mục nào, trả bằng thẻ nào), rồi xác nhận sổ đã đủ. Chuỗi ngày chỉ tính việc **chốt sổ**: ngày không chi vẫn được tính như ngày chi nhiều, và giao dịch Apple Pay tự đổ về không tự kéo dài chuỗi. Quên hôm qua thì chốt bù được trong hôm nay. Có thể bật thông báo nhắc buổi tối (mặc định tắt, không hiện số tiền).
 - **Ai còn nợ mình:** Khi chia hóa đơn, đặt tên cho từng người là app theo dõi phần của họ. Nhận tiền từng phần được, khoản cũ được trừ trước. Tiền được trả lại không tính là thu nhập. Sổ nợ chỉ nằm trên máy; tên bạn đặt cũng có trong ghi chú chia tiền gửi lên Google Sheets.
@@ -58,7 +72,7 @@ Tụi mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo,
 - **Hai ngôn ngữ, hai cách viết số:** Đổi giữa Tiếng Việt và English, giữa `1.234,56` và `1,234.56` trong **Cài đặt**, áp dụng cho mọi màn, widget và thông báo nhắc.
 - **Ví & thẻ (hỗ trợ thẻ VNĐ trả EUR, xóa thẻ & reset chu kỳ):** Phân biệt thẻ **trả trước** (nạp tiền, đối soát khớp số dư, thanh năng lượng 10 vạch) và thẻ **trả sau** (chi ròng tháng hiện tại). Mỗi thẻ lưu **bí danh Wallet** để tự nhận diện giao dịch gửi từ Apple Pay. Nếu bạn dùng thẻ **`VND`** (ví dụ `54.000.000 ₫`) để thanh toán **`EUR`** ở châu Âu, chỉ cần gắn giao dịch `EUR` vào thẻ `VND` — app tự quy đổi **`EUR → VND`** để trừ vào số dư theo tỷ giá lúc ghi. Số đã trừ được lưu cùng giao dịch, nên tỷ giá đổi về sau không làm số dư đổi theo. Thẻ trả trước còn hỗ trợ **đặt ngày reset hằng tháng (1–31)** với chế độ **Tự động đúng ngày** hoặc **Thủ công** kèm nút **Reset số dư** 2 bước chạm ngay trong màn chi tiết thẻ (tạo một mốc reset đồng bộ về Sheets, giữ nguyên lịch sử giao dịch cũ). Chế độ tự động tính từ đúng ngày của chu kỳ dù bạn mở app muộn vài hôm, và khoản của kỳ cũ về muộn không trừ vào kỳ mới. Thẻ thêm nhầm chưa có lịch sử có thể **xóa an toàn 2 chạm** (đồng bộ xóa trên Sheets qua `delete_card`).
 - **Đồng bộ hai chiều qua Google Sheets:** App tự gửi vài giây sau mỗi lần ghi và kéo giao dịch mới về khi mở hoặc quay lại màn hình. Nhiều bản ghi được gửi chung một lần. Sửa tay hoặc thêm dòng ngay trên Sheet cũng về điện thoại ở lần đồng bộ sau; muốn xóa thì đặt `deleted` thành `TRUE` thay vì xóa hẳn dòng. Một dòng sửa tay bị sai định dạng trên Sheets chỉ bị bỏ qua và báo lại, không chặn các dòng khác. Giao dịch đã hủy (`VOID` / `deleted=TRUE`) được **giữ 5 ngày** trên Sheets rồi tự động dọn sạch; danh sách `purged_ids` được gửi về để điện thoại xóa theo (không bao giờ đụng tới giao dịch đang hoạt động). **Nhật ký đồng bộ** trong **Cài đặt** ghi rõ thời điểm, chiều `PUSH`/`PULL` và trạng thái thành công hay lỗi. Tab **`Tổng quan`** của Google Sheets tổng hợp chi, hoàn tiền, thu nhập và dòng tiền trong tháng theo từng loại tiền (`EUR`, `VND`, `USD`), kèm 15 giao dịch gần nhất.
-- **Sổ mẫu độc lập:** Bấm **Xem sổ mẫu** ngay ở màn chính hoặc trong **Cài đặt** để thử toàn bộ biểu đồ, chia hóa đơn và thẻ trên cơ sở dữ liệu riêng trong bộ nhớ, không đụng vào sổ thật.
+- **Sổ mẫu độc lập:** Bấm **Xem sổ mẫu trước** ở màn hướng dẫn, hoặc **Cài đặt → Sổ → Mở sổ mẫu**, để thử toàn bộ biểu đồ, chia hóa đơn và thẻ trên cơ sở dữ liệu riêng trong bộ nhớ, không đụng vào sổ thật.
 
 ---
 
@@ -89,7 +103,7 @@ Bản phát hành chính thức là APK release đã ký, hỗ trợ **Android 8
 1. Tải `so-ky-su.apk` từ [link tải ở đầu trang](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk).
 2. Mở tệp vừa tải từ thanh thông báo hoặc thư mục **Tải xuống** trong ứng dụng **Tệp**. Nếu tải trên máy tính, chép APK vào điện thoại trước rồi mở.
 3. Khi Android hỏi quyền cài từ nguồn ngoài, chọn **Cài đặt**, bật **Cho phép từ nguồn này** cho trình duyệt hoặc ứng dụng quản lý tệp đang mở APK, rồi quay lại. ([Hướng dẫn cài APK của Google](https://support.google.com/pixelphone/answer/7391672))
-4. Bấm **Cài đặt → Mở**. Bạn có thể ghi giao dịch ngoại tuyến ngay hoặc mở **Xem sổ mẫu** để trải nghiệm trước.
+4. Bấm **Cài đặt → Mở**. Bạn có thể ghi giao dịch ngoại tuyến ngay hoặc mở **sổ mẫu** để trải nghiệm trước.
 
 ### Cách 2: Cài qua USB bằng ADB
 
@@ -218,14 +232,19 @@ app/                Ứng dụng Android (Kotlin, Jetpack Compose, Material 3, R
       Report.kt     Số liệu của báo cáo tháng
       Savings.kt    Mục tiêu để dành
       Rates.kt      Tỷ giá, hiển thị song song và phép quy đổi chính xác
-    ui/             Hệ thống thiết kế Fantasy HUD (Design.kt), màn hình, biểu đồ, form
+    ui/             Kiểu Cổ điển: hệ thống thiết kế Fantasy HUD (Design.kt), màn hình, biểu đồ, form
+    khoi/           Kiểu Khối: màn hình và widget riêng, component trong khoi/ef
+    Skin.kt         Khai báo các kiểu giao diện
     widget/         Chín kiểu widget (WidgetKind.kt liệt kê, WidgetData.kt tính, MoreViews.kt vẽ)
     AppLock.kt      Khóa bằng vân tay, khuôn mặt hoặc mã khóa của máy
+    Moments.kt      Số chạy, tiền trừ, vạch vỡ và ngọn lửa, dùng chung cho hai kiểu
+    Opening.kt      Nhịp của màn mở app và lời chào theo buổi
+    PageHost.kt     Chuyển động giữa các tab, trang và form
     RateSync.kt     Cập nhật tỷ giá tham khảo ngầm mỗi ngày lúc ~03:30 sáng
     Receipts.kt     Ảnh hóa đơn lưu riêng trong máy
     Reminder.kt     Thông báo nhắc chốt sổ, hóa đơn định kỳ và hạn thẻ
     ReportPdf.kt    Vẽ báo cáo tháng ra PDF
-  src/test/         Unit test cho tính toán, thói quen, nâng cấp database và nhắc nhở
+  src/test/         Test cho tính toán, thói quen, nâng cấp database, nhắc nhở và các màn của hai kiểu
 apps-script/
   Code.gs           Web App Google Apps Script (doPost, doGet, onEdit, setupLedger)
   Code.test.cjs     Unit test chạy bằng Node.js cho chuẩn hóa dữ liệu và bảo mật token
