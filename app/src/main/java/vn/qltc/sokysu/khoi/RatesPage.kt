@@ -33,6 +33,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import vn.qltc.sokysu.RateSync
+import vn.qltc.sokysu.data.NumberStyle
+import vn.qltc.sokysu.khoi.ef.EfSwitchBar
+import vn.qltc.sokysu.khoi.ef.EfTone
 import java.math.BigDecimal
 import java.time.LocalDate
 import vn.qltc.sokysu.LedgerModel
@@ -68,6 +75,24 @@ import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.formWork
 import vn.qltc.sokysu.ui.rateAge
 
+@Composable
+internal fun AutoRates() {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var auto by remember { mutableStateOf(RateSync.enabled(context)) }
+    EfSwitchBar(s.pick("Tự cập nhật tỷ giá", "Update rates automatically"), auto, {
+        RateSync.enable(context, it)
+        auto = it
+        // Outlives a missing connection: the nightly run tries again.
+        if (it) scope.launch { RateSync.refreshIfStale(context.applicationContext) }
+    }, Modifier.padding(top = 12.dp))
+    Text(if (auto) s.pick(
+        "Mọi loại tiền đang dùng được lấy tỷ giá tham khảo mỗi ngày khoảng 03:30 và khi mở app nếu đã cũ. Tỷ giá bạn nhập tay luôn được giữ nguyên; muốn tự động lại thì bấm Lấy tỷ giá tham khảo rồi lưu.",
+        "Every currency in use gets a reference rate daily around 03:30 and when the app opens with an old one. A rate entered by hand always stays; to go back to automatic, fetch the live rate and save it.",
+    ) else s.pick("App không tự lấy tỷ giá nữa. Các tỷ giá đang có vẫn được dùng.", "The app no longer fetches rates by itself. The ones you have stay in use."), Modifier.padding(top = 8.dp), color = Ef.colors.textMuted, style = EfType.ui)
+}
+
 /** What one currency is worth in the report currency. A missing rate stands out, because totals leave that currency aside. */
 @Composable
 fun RateRow(currency: String, exchange: Exchange, edit: (String) -> Unit) {
@@ -99,9 +124,35 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
     var text by rememberSaveable { mutableStateOf(typed?.let { typedRate(if (turned) it.per else it.times) }.orEmpty()) }
     /** A saved rate is replaced by the next digit instead of growing by it. */
     var replace by rememberSaveable { mutableStateOf(typed != null) }
+    var fetching by remember { mutableStateOf(false) }
+    var fetchNote by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val one = if (turned) report else foreign
     val other = if (turned) foreign else report
-    val draft = rateValue(text)?.let { rateOf(one, other, it, foreign, today) }
+    /** The figure as it came from the internet. Typing anything else makes the rate the user's own. */
+    var live by rememberSaveable { mutableStateOf(if (typed?.manual == false) text else "") }
+    val draft = rateValue(text)?.let { rateOf(one, other, it, foreign, today).copy(manual = text != live) }
+
+    fun fetchLiveRate() {
+        if (fetching) return
+        fetching = true
+        fetchNote = ""
+        val from = one
+        val to = other
+        scope.launch {
+            runCatching {
+                RateSync.fetchRate(from, to)
+            }.onSuccess { fetched ->
+                text = typedRate(fetched)
+                live = text
+                replace = false
+                fetchNote = s.pick("Đã lấy tỷ giá tham khảo. Bấm Lưu để áp dụng.", "Fetched live reference rate. Tap Save to apply.")
+            }.onFailure {
+                fetchNote = s.pick("Không lấy được tỷ giá trực tuyến. Hãy nhập tay.", "Could not fetch live rate. Enter it manually.")
+            }
+            fetching = false
+        }
+    }
     FullPage(
         s.pick("Tỷ giá $foreign", "$foreign rate"), work, close,
         actions = {
@@ -109,8 +160,10 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
         },
         keys = {
             Box(Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 12.dp)) {
-                Keypad(other, corner = ",") { key ->
-                    text = typeRate(if (replace && key != BACKSPACE) "" else text, key)
+                Keypad(other, corner = NumberStyle.current.decimal.toString()) { key ->
+                    if (fetching) return@Keypad
+                    fetchNote = ""
+                    text = typeRate(if (replace && key != BACKSPACE) "" else text, if (key == ".") "," else key)
                     replace = false
                 }
             }
@@ -119,25 +172,33 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
             EfButton(
                 if (draft != null) s.pick("Lưu tỷ giá", "Save rate") else s.pick("Nhập tỷ giá", "Enter a rate"),
                 { work.submit { draft?.let { model.edit { saveRate(it) } }; close() } },
-                Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, enabled = draft != null, busy = work.busy,
+                Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, enabled = draft != null && !fetching, busy = work.busy,
             )
         },
     ) {
         Equation(one, other, text) {
+            if (fetching) return@Equation
+            live = ""
+            fetchNote = ""
             turned = !turned
             text = ""
             replace = false
         }
+        EfButton(
+            if (fetching) s.pick("Đang lấy...", "Fetching...") else s.pick("Lấy tỷ giá tham khảo", "Fetch live rate"),
+            ::fetchLiveRate, Modifier.fillMaxWidth().padding(top = 8.dp), EfIcons.Refresh, EfTone.Secondary, busy = fetching,
+        )
+        if (fetchNote.isNotBlank()) Text(fetchNote, Modifier.padding(top = 8.dp), style = EfType.ui)
         val worth = if (recent == null || draft == null) null else Exchange(listOf(draft)).quote(foreign, report)?.convert(recent.amount)
         if (recent != null && worth != null) {
             EfSection(s.pick("Thử với khoản gần nhất", "Try it on your latest entry"))
             EfBar(recent.merchant, icon = efCategoryIcon(recent.category), note = moneyText(recent.amount, foreign), amount = APPROX + moneyText(worth, report))
         }
         val quiet = Ef.colors.textMuted
-        if (known != null && typed == null) Text("${known.text} · ${rateAge(known, s)}", Modifier.padding(top = 10.dp), color = quiet, style = EfType.ui)
+        if (known != null) Text("${known.text} · ${rateAge(known, s)}", Modifier.padding(top = 10.dp), color = quiet, style = EfType.ui)
         Text(
-            s.pick("Tỷ giá này dùng cho mọi khoản $foreign, kể cả khoản cũ. Số tiền gốc trong sổ không đổi.",
-                "This rate applies to every $foreign entry, old ones included. The amounts in the ledger stay as they are."),
+            s.pick("Tỷ giá này dùng cho mọi khoản $foreign, kể cả khoản cũ. Số tiền gốc và số đã trừ vào thẻ không đổi.",
+                "This rate applies to every $foreign entry, old ones included. Original amounts and what your cards were charged stay as they are."),
             Modifier.padding(top = 10.dp), color = quiet, style = EfType.ui,
         )
     }
