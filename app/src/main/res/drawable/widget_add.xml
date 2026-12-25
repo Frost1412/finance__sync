@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="112dp" android:height="72dp"
+    android:viewportWidth="112" android:viewportHeight="72">
+    <path android:fillColor="@color/widget_slab" android:pathData="M38,0H112V66A6,6 0 0,1 106,72H0Z" />
+    <path android:strokeColor="#1F000000" android:strokeWidth="1" android:pathData="M37,1.89L38.89,0M29.1,16.86L45.96,0M21.2,31.83L53.03,0M13.3,46.81L60.1,0M5.39,61.78L67.18,0M2.25,72L74.25,0M9.32,72L81.32,0M16.39,72L88.39,0M23.46,72L95.46,0M30.53,72L102.53,0M37.6,72L109.6,0M44.67,72L112,4.67M51.74,72L112,11.74M58.81,72L112,18.81M65.89,72L112,25.89M72.96,72L112,32.96M80.03,72L112,40.03M87.1,72L112,47.1M94.17,72L112,54.17M101.24,72L112,61.24M108.31,72L112,68.31" />
+    <group android:translateX="47" android:translateY="16" android:scaleX="0.8333" android:scaleY="0.8333">
+        <path android:fillColor="@color/widget_on_slab" android:pathData="M21.15 4L21.15 21.16L4.01 21.16L4.01 26.85L21.15 26.85L21.15 44L26.85 44L26.85 26.85L43.99 26.85L43.99 21.16L26.85 21.16L26.85 4L21.15 4Z" />
+    </group>
+</vector>

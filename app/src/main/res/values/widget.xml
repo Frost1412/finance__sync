@@ -1,53 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The palette of ui/Design.kt, for the parts a launcher draws without any app code. -->
+<!-- The colours of ui/ef/EfTheme.kt for a light launcher; values-night has the dark ones. The launcher picks between them by itself. -->
 <resources>
-    <color name="widget_ink">#FF080A0C</color>
-    <color name="widget_panel">#FF141A1D</color>
-    <color name="widget_raised">#FF1C2528</color>
-    <color name="widget_outline">#FF394645</color>
-    <color name="widget_paper">#FFF5E9CE</color>
-    <color name="widget_muted">#FFAEAC9B</color>
-    <color name="widget_brass">#FFE8C576</color>
-    <color name="widget_brass_bright">#FFFAE6B5</color>
-    <color name="widget_carmine">#FFC6332D</color>
-    <color name="widget_carmine_deep">#FF741B19</color>
-    <color name="widget_jade">#FF75C9B0</color>
-    <color name="widget_jade_bright">#FFB2EEDB</color>
-    <color name="widget_press">#40FAE6B5</color>
+    <color name="widget_panel">#FFFFFDFD</color>
+    <color name="widget_text">#FF222222</color>
+    <color name="widget_muted">#FF5F5E5E</color>
+    <color name="widget_rail">#FFDCDADA</color>
+    <color name="widget_grid">#1F222222</color>
+    <color name="widget_yellow">#FFFFEF00</color>
+    <color name="widget_slab">#FFFFE600</color>
+    <color name="widget_on_slab">#FF222222</color>
+    <color name="widget_red">#FFA32A2C</color>
+    <color name="widget_on_red">#FFFFFDFD</color>
+    <color name="widget_press">#408F8E8E</color>
 
-    <dimen name="widget_radius">18dp</dimen>
+    <dimen name="widget_radius">6dp</dimen>
 
     <style name="WidgetFill">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">match_parent</item>
     </style>
-    <!-- Heights in sp grow with the text size; the text itself shrinks before it is ever cut off. -->
-    <style name="WidgetTitle">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">17sp</item>
-        <item name="android:gravity">start|center_vertical</item>
+    <style name="WidgetRoot" parent="WidgetFill">
+        <item name="android:background">@drawable/widget_panel</item>
+    </style>
+    <style name="WidgetNumber">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:contentDescription">@string/widget_sample_figure</item>
+        <item name="android:src">@drawable/widget_sample_figure</item>
+        <item name="android:tint">@color/widget_text</item>
+    </style>
+    <!-- The solid strip at the foot of a number. Its text size is set to fit by the app. -->
+    <style name="WidgetTag">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">19dp</item>
+        <item name="android:paddingStart">7dp</item>
+        <item name="android:paddingEnd">7dp</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:maxLines">1</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/widget_jade_bright</item>
+        <item name="android:textSize">11.5dp</item>
+        <item name="android:background">@color/widget_text</item>
+        <item name="android:textColor">@color/widget_panel</item>
+    </style>
+    <!-- Heights in sp grow with the text size; the text itself shrinks before it is ever cut off. -->
+    <style name="WidgetDetail">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">18sp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/widget_muted</item>
         <item name="android:autoSizeTextType">uniform</item>
         <item name="android:autoSizeMinTextSize">7dp</item>
-        <item name="android:autoSizeMaxTextSize">12sp</item>
-        <item name="android:autoSizeStepGranularity">0.5dp</item>
-    </style>
-    <style name="WidgetFigure">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">0dp</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:gravity">start|center_vertical</item>
-        <item name="android:includeFontPadding">false</item>
-        <item name="android:maxLines">1</item>
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/widget_paper</item>
-        <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">8dp</item>
-        <item name="android:autoSizeMaxTextSize">38sp</item>
+        <item name="android:autoSizeMaxTextSize">12.5sp</item>
         <item name="android:autoSizeStepGranularity">0.5dp</item>
     </style>
     <style name="WidgetButton">
@@ -64,5 +72,13 @@
         <item name="android:autoSizeMinTextSize">8dp</item>
         <item name="android:autoSizeMaxTextSize">15sp</item>
         <item name="android:autoSizeStepGranularity">0.5dp</item>
+    </style>
+    <style name="WidgetBar" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">8dp</item>
+        <item name="android:layout_gravity">center_vertical</item>
+        <item name="android:minHeight">8dp</item>
+        <item name="android:max">1000</item>
+        <item name="android:importantForAccessibility">no</item>
     </style>
 </resources>

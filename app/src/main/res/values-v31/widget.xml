@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launchers clip widgets to this radius, so the brass edge has to follow it. -->
+    <!-- Launchers clip widgets to this radius. -->
     <dimen name="widget_radius">@android:dimen/system_app_widget_background_radius</dimen>
+    <style name="WidgetRoot" parent="WidgetFill">
+        <item name="android:background">@drawable/widget_panel</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
 </resources>
