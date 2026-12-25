@@ -184,7 +184,7 @@ class AnalysisPageTest : AppShots() {
         turn("7 ngày", "7 NGÀY QUA"); shot("$tag-7-tuan")
         analysis(young, dark); shot("$tag-8-so-moi")
         analysis(crowded, dark); tap("Cách tính"); shot("$tag-9-cach-tinh")
-        page(dark, AppLang.VI) { GoalsScreen(remember { overview(approved) }, {}, {}, {}) }; shot("$tag-a-muc-tieu")
+        page(dark, AppLang.VI) { GoalsScreen(remember { overview(approved) }, emptyList(), today, {}, {}, {}, {}, {}) }; shot("$tag-a-muc-tieu")
         form(approved, Goal("EUR", "Siêu thị", 0), dark); tap("Vừa sức"); shot("$tag-b-han-muc")
     }
 
@@ -200,7 +200,7 @@ class AnalysisPageTest : AppShots() {
         tap(s("Cách tính", "What is counted")); tap(s("Tất cả", "All")); shot("$tag-dong-9")
         tap(s("Đóng", "Close")); wait { look("≈") }
         turn(s("Năm", "Year"), s("ĐÃ CHI NĂM NAY", "SPENT THIS YEAR")); shot("$tag-dong-7")
-        page(true, lang) { GoalsScreen(remember { overview(crowded, lang) }, {}, {}, {}) }; shot("$tag-dong-a")
+        page(true, lang) { GoalsScreen(remember { overview(crowded, lang) }, emptyList(), today, {}, {}, {}, {}, {}) }; shot("$tag-dong-a")
         form(crowded, Goal("VND", "Ăn uống", 0), lang = lang); tap(s("Vừa sức", "Steady")); shot("$tag-dong-b")
         form(crowded, Goal("VND", amount = 15_000_000), lang = lang); shot("$tag-dong-c")
     }
@@ -220,7 +220,7 @@ class AnalysisPageTest : AppShots() {
     @Test @Config(qualifiers = "w360dp-h1700dp-xhdpi") fun withLargeText() {
         RuntimeEnvironment.setFontScale(1.3f)
         analysis(approved); tabs("to")
-        page(true, AppLang.VI) { GoalsScreen(remember { overview(approved) }, {}, {}, {}) }; shot("to-a-muc-tieu")
+        page(true, AppLang.VI) { GoalsScreen(remember { overview(approved) }, emptyList(), today, {}, {}, {}, {}, {}) }; shot("to-a-muc-tieu")
         stress("to", AppLang.EN)
     }
 
@@ -228,7 +228,7 @@ class AnalysisPageTest : AppShots() {
         analysis(ledger(emptyList())); shot("la-trong")
         tap("Ghi khoản đầu tiên")
         assertEquals("add", heard.single())
-        page(true, AppLang.VI) { GoalsScreen(remember { overview(ledger(emptyList())) }, {}, {}, {}) }; shot("la-trong-muc-tieu")
+        page(true, AppLang.VI) { GoalsScreen(remember { overview(ledger(emptyList())) }, emptyList(), today, {}, {}, {}, {}, {}) }; shot("la-trong-muc-tieu")
         assertTrue(look("Đặt hạn mức tháng"))
         // One entry only, no limit, nothing to compare with.
         analysis(ledger(listOf(entry("2026-12-25", "Kiosk 24", 500)))); tabs("la-mot")
@@ -330,7 +330,7 @@ class AnalysisPageTest : AppShots() {
             var open by remember { mutableStateOf<Goal?>(null) }
             view?.takeIf { state.demo }?.let { overview ->
                 // Covered pages are silent in the app as well.
-                Box(if (open == null) Modifier else Modifier.clearAndSetSemantics {}) { GoalsScreen(overview, { heard += "rate $it" }, { open = it }, { heard += "back" }) }
+                Box(if (open == null) Modifier else Modifier.clearAndSetSemantics {}) { GoalsScreen(overview, state.savings, model.today.value, { heard += "rate $it" }, { open = it }, {}, {}, { heard += "back" }) }
                 open?.let { goal -> key(goal) { GoalForm(model, state, overview, goal, model.today.value) { open = null } } }
             }
         }

@@ -149,7 +149,7 @@ class JournalTest : AppShots() {
             tap("Đóng")
             tap("Giờ")
             shot("6-chon-gio-$name")
-            show(dark) { SplitForm(model, listOf(demo.named("Trattoria Aurora")), {}) {} }
+            show(dark) { SplitForm(model, demo, listOf(demo.named("Trattoria Aurora")), {}) {} }
             tap("Thêm người")
             shot("7-chia-$name")
             tap("Tùy chỉnh")
@@ -174,7 +174,7 @@ class JournalTest : AppShots() {
         shot("360-130-gan-the")
         show { EntryForm(model, demo, demo.named("Trattoria Aurora")) {} }
         shot("360-130-sua")
-        show { SplitForm(model, listOf(messy.entries[0], messy.entries[1], demo.named("IKEA")), {}) {} }
+        show { SplitForm(model, messy, listOf(messy.entries[0], messy.entries[1], demo.named("IKEA")), {}) {} }
         repeat(10) { tap("Thêm người") }
         shot("360-130-chia")
         show { RefundForm(model, messy, messy.entries[0]) {} }
@@ -200,7 +200,7 @@ class JournalTest : AppShots() {
         shot("$name-chi-tiet")
         show(dark = false, lang = lang) { Detail(model, messy, "void") }
         shot("$name-da-huy")
-        show(lang = lang) { SplitForm(model, dinner, {}) {} }
+        show(lang = lang) { SplitForm(model, demo, dinner, {}) {} }
         shot("$name-chia")
     }
 

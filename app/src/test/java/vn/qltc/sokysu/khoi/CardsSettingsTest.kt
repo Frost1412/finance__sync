@@ -110,7 +110,7 @@ class CardsSettingsTest : AppShots() {
         page("28-chi-tiet") { Stage { CardScreen(state, revolut, today, cardActions) {} } }
         press(if (lang == AppLang.VI) "Tháng này" else "This month"); shot("$tag-28b-thang")
         press(if (lang == AppLang.VI) "Nạp, khớp" else "Top-ups"); shot("$tag-28c-nap")
-        page("29-them-the") { CardForm(model, revolut.copy(name = "Thẻ phụ", initial = 15_000)) {} }
+        page("29-them-the") { CardForm(model, revolut.copy(name = "Thẻ phụ", initial = 15_000), close = {}) }
         page("30-nap") { Stage { CardScreen(state, revolut, today, cardActions) {} }; FundForm(model, state, revolut, false) {} }
         tap("2"); tap("0"); tap("0"); shot("$tag-30-nap")
         page("30b-khop") { Stage { CardScreen(state, revolut, today, cardActions) {} }; FundForm(model, state, revolut, true) {} }
@@ -150,10 +150,10 @@ class CardsSettingsTest : AppShots() {
         page("the-dong") { Stage { CardScreen(many, dong, today, cardActions) {} } }
         page("the-am", false) { Stage { CardScreen(many, over, today, cardActions) {} } }
         page("the-trong") { Stage { CardScreen(ledger(listOf(visa), emptyList()), visa, today, cardActions) {} } }
-        page("sua-mau-la") { CardForm(model, over) {} }
-        page("sua-the-dong", false) { CardForm(model, dong) {} }
+        page("sua-mau-la") { CardForm(model, over, close = {}) }
+        page("sua-the-dong", false) { CardForm(model, dong, close = {}) }
         page("khop-dong") { FundForm(model, many, dong, true) {} }
-        page("the-moi-tra-sau", false) { CardForm(model, visa) {} }
+        page("the-moi-tra-sau", false) { CardForm(model, visa, close = {}) }
 
         val bridged = many.copy(exchange = Exchange(rates + Rate("THB", "1", "USD", "0.03", "2025-10-02"), "EUR"), index = LedgerIndex(rows + spent("h", "12-01", "Bangkok", 5_000, "Khác", CASH, "THB"), listOf(visa), emptyList(), today))
         val view = overview(bridged)
@@ -303,7 +303,7 @@ class CardsSettingsTest : AppShots() {
     fun savingStaysPossibleWhileTheKeyboardIsOpen() {
         val model = LedgerModel(app)
         fun foot(text: String) = nodes().last { SemanticsActions.OnClick in it.config && text in it.words() }.boundsInWindow.bottom
-        val activity = show { CardForm(model, revolut) {} }
+        val activity = show { CardForm(model, revolut, close = {}) }
         keyboard(activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0), 300)
         shot("ban-phim-the")
         assertTrue("Nút lưu nằm dưới bàn phím", foot("Lưu thẻ") <= (844 - 300) * 2)
