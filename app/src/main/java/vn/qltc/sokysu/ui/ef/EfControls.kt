@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import vn.qltc.sokysu.data.BACKSPACE
 
@@ -360,12 +361,12 @@ internal fun PillFace(text: String, enabled: Boolean = true, pressed: Boolean = 
 
 /** Number keys. Sends the digit pressed, [extra] ("," or "000") or [BACKSPACE], ready for `typeAmount`. */
 @Composable
-fun EfKeypad(onKey: (String) -> Unit, modifier: Modifier = Modifier, extra: String = ",", enabled: Boolean = true) {
+fun EfKeypad(onKey: (String) -> Unit, modifier: Modifier = Modifier, extra: String = ",", enabled: Boolean = true, keyHeight: Dp = 50.dp) {
     val back = BACKSPACE
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp)) {
         listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(extra, "0", back)).forEach { row ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp)) {
-                row.forEach { key -> Key(key, key == extra || key == back, enabled, Modifier.weight(1f)) { onKey(key) } }
+                row.forEach { key -> Key(key, key == extra || key == back, enabled, Modifier.weight(1f).heightIn(min = keyHeight)) { onKey(key) } }
             }
         }
     }
@@ -380,7 +381,7 @@ private fun Key(key: String, quiet: Boolean, enabled: Boolean, modifier: Modifie
     val erase = key == BACKSPACE
     val ink = if (!enabled) colors.textDisabled else if (pressed) EfFill.ink else colors.text
     Box(
-        modifier.heightIn(min = 50.dp).clickable(source, null, enabled, role = Role.Button, onClick = onClick)
+        modifier.clickable(source, null, enabled, role = Role.Button, onClick = onClick)
             .semantics { if (erase) contentDescription = strings.backspace }
             .efFocusRing(source, inside = true)
             .drawBehind {

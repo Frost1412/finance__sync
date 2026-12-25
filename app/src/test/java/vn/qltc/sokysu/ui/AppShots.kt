@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot as StateSnapshot
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -115,6 +116,7 @@ abstract class AppShots {
     }
 
     /** Moves the clock frame by frame, so animations and delays run as on a phone. */
+    @OptIn(ExperimentalComposeUiApi::class)
     protected fun settle(millis: Long = 700) {
         repeat((millis / 16).toInt()) {
             StateSnapshot.sendApplyNotifications()

@@ -1,20 +1,24 @@
 package vn.qltc.sokysu.ui
 
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
@@ -103,6 +107,19 @@ class LogAndCloseTest : AppShots() {
         press("Lúc nào")
         press("Đổi giờ")
         shot("ghi-gio-toi")
+    }
+
+    /** Material's clock face sets the wrong hour when a screen reader presses a number. */
+    @Test fun aScreenReaderTypesTheTime() {
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(AccessibilityManager::class.java)).setEnabled(true)
+        var picked: LocalTime? = null
+        show { PickTime(LocalTime.of(9, 5), {}) { picked = it } }
+        assertFalse(sees("20 hours"))
+        nodes().first { SemanticsActions.SetText in it.config }.config[SemanticsActions.SetText].action!!(AnnotatedString("20"))
+        settle()
+        shot("ghi-gio-go")
+        press("Dùng giờ này")
+        assertEquals(LocalTime.of(20, 5), picked)
     }
 
     @Test fun closingPictures() = surfaces.forEach { (dark, surface) ->

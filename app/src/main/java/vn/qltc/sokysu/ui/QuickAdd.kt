@@ -2,6 +2,7 @@ package vn.qltc.sokysu.ui
 
 import android.content.res.Configuration
 import android.view.HapticFeedbackConstants
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -40,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.Typography
 import androidx.compose.material3.rememberTimePickerState
@@ -68,6 +70,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -234,7 +237,7 @@ fun QuickAdd(
                 Slots {
                     Tile(
                         paid, Modifier.semantics { contentDescription = "${s.paymentTitle(incoming)}: $paid" }, methodSign(method), tail = EfIcons.CaretDown,
-                        role = Role.DropdownList, height = SLOT, lines = 1,
+                        role = Role.DropdownList, height = SLOT,
                     ) { choosing = Choosing.PAYMENT }
                     Tile(
                         time, Modifier.semantics { contentDescription = s.pick("Lúc nào", "When") + ": $time" }, EfIcons.Clock, tail = EfIcons.CaretDown,
@@ -654,8 +657,11 @@ private fun Slots(content: @Composable () -> Unit) = Layout(content) { (payment,
     val needed = time.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(constraints.maxWidth * 5 / 8)
     val left = constraints.maxWidth - gap - payment.maxIntrinsicWidth(Constraints.Infinity)
     val second = if (left < half) maxOf(left, needed) else maxOf(half, needed)
-    val end = time.measure(Constraints(second, second))
-    val start = payment.measure(Constraints(constraints.maxWidth - gap - second, constraints.maxWidth - gap - second, end.height))
+    val first = constraints.maxWidth - gap - second
+    // A name too long for its share takes a second line, and both boxes grow together.
+    val height = maxOf(payment.minIntrinsicHeight(first), time.minIntrinsicHeight(second))
+    val end = time.measure(Constraints(second, second, height))
+    val start = payment.measure(Constraints(first, first, height))
     layout(constraints.maxWidth, maxOf(start.height, end.height)) {
         start.place(0, 0)
         end.place(constraints.maxWidth - second, 0)
@@ -791,11 +797,15 @@ internal fun PickDate(start: LocalDate, latest: LocalDate, close: () -> Unit, pi
 
 private fun utcDay(utc: Long): LocalDate = LocalDate.ofEpochDay(Math.floorDiv(utc, 86_400_000L))
 
+/** A clock face, or two fields to type in while an accessibility service is on. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PickTime(start: LocalTime, close: () -> Unit, pick: (LocalTime) -> Unit) {
     val s = LocalStrings.current
     val state = rememberTimePickerState(start.hour, start.minute, is24Hour = true)
+    val context = LocalContext.current
+    // In Material 3 1.3.1 a number pressed by a service (TalkBack, Voice Access) instead of a finger sets another hour.
+    val typed = remember { context.getSystemService(AccessibilityManager::class.java)?.isEnabled == true }
     MaterialTheme(typography = PICKER) {
         EfDialog(
             s.pick("Đổi giờ", "Change time"), close, dark = Ef.colors.dark,
@@ -803,7 +813,7 @@ internal fun PickTime(start: LocalTime, close: () -> Unit, pick: (LocalTime) -> 
                 EfButton(s.close, close, Modifier.weight(.7f), EfIcons.Close, EfTone.Tertiary)
                 EfButton(s.pick("Dùng giờ này", "Use this time"), { pick(LocalTime.of(state.hour, state.minute)) }, Modifier.weight(1f), EfIcons.Check)
             },
-        ) { TimePicker(state, Modifier.align(Alignment.CenterHorizontally)) }
+        ) { Modifier.align(Alignment.CenterHorizontally).let { if (typed) TimeInput(state, it) else TimePicker(state, it) } }
     }
 }
 
@@ -895,10 +905,9 @@ private fun CategoryTile(category: String, name: String, selected: Boolean, styl
 @Composable
 fun Keypad(currency: String, corner: String = if (fractionDigits(currency) == 0) "000" else ",", press: (String) -> Unit) {
     val height = LocalConfiguration.current.screenHeightDp
-    val scale = if (height < 640) .84f else if (height < SHORT) .88f else 1f
-    val density = LocalDensity.current
     val view = LocalView.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
-        EfKeypad({ view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); press(it) }, extra = corner)
-    }
+    EfKeypad(
+        { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); press(it) }, extra = corner,
+        keyHeight = if (height < 640) 42.dp else if (height < SHORT) 44.dp else 50.dp,
+    )
 }
