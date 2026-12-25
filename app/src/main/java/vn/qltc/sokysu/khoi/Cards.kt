@@ -72,6 +72,24 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.khoi.ef.EfAlert
+import vn.qltc.sokysu.khoi.ef.EfMood
+import vn.qltc.sokysu.khoi.ef.EfConfirm
+import vn.qltc.sokysu.khoi.ef.EfSection
+import vn.qltc.sokysu.data.CardDueRule
+import vn.qltc.sokysu.data.DUE_NOTICE_DAYS
+import vn.qltc.sokysu.data.Exchange
+import vn.qltc.sokysu.data.SpendingPeriod
+import vn.qltc.sokysu.data.cardSpending
+import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.entryInCardCurrency
+import vn.qltc.sokysu.data.isReset
+import vn.qltc.sokysu.data.isResetDue
+import vn.qltc.sokysu.data.nextDue
+import vn.qltc.sokysu.data.nextResetDate
+import vn.qltc.sokysu.data.nextStatement
+import vn.qltc.sokysu.data.statementPeriods
 import vn.qltc.sokysu.data.CardBook
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Kind
@@ -157,14 +175,26 @@ fun CardsScreen(state: Snapshot, today: LocalDate, act: CardActions) {
                 EfEmpty(s.pick("Chưa có thẻ nào", "No cards yet"), Modifier.padding(top = 40.dp), s.cardsEmptyHint, EfIcons.CreditCard, s.addCard, EfIcons.Plus, act.add)
             }
             itemsIndexed(state.cards, key = { _, card -> card.id }) { index, card ->
-                if (index < state.cards.lastIndex) WalletFace(card, state, index == 0, Modifier.padding(bottom = 14.dp)) { act.open(card.id) }
-                else Column {
-                    val whole = card.prepaid && card.initial > 0
-                    // The slot hides the foot of a card that has nothing printed there.
-                    Box(if (whole) Modifier else Modifier.height(192.dp).clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                        WalletFace(card, state, index == 0, Modifier, inSlot = !whole) { act.open(card.id) }
+                val last = index == state.cards.lastIndex
+                val converted = dualMoneyText(state.index.book(card).figure, card.currency, state.exchange)
+                val due = state.dueRules[card.id]?.let { nextDue(it, today) }
+                val rule = state.resetRules[card.id]
+                val urgent = if (card.prepaid) rule != null && isResetDue(rule, today) else due != null && due <= today.plusDays(DUE_NOTICE_DAYS)
+                val schedule = if (card.prepaid) rule?.let {
+                    val mode = if (it.auto) s.pick("tự động", "auto") else s.pick("thủ công", "manual")
+                    if (urgent) s.pick("Đến hạn reset ngày ${it.day} · $mode", "Reset due (day ${it.day}) · $mode")
+                    else s.pick("Reset ngày ${it.day} hằng tháng · $mode", "Resets day ${it.day} monthly · $mode")
+                } else due?.let { s.pick("Hạn trả ", "Pay by ") + displayDate(it.toString()) }
+                val slot = last && !(card.prepaid && card.initial > 0) && converted == null && schedule == null
+                Column(Modifier.padding(bottom = if (last) 0.dp else 14.dp)) {
+                    Box(if (slot) Modifier.height(192.dp).clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true) else Modifier) {
+                        WalletFace(card, state, index == 0, Modifier, inSlot = slot) { act.open(card.id) }
                     }
-                    Slot(s.addCard, act.add)
+                    if (converted != null || schedule != null) Column(Modifier.padding(top = 8.dp, bottom = if (last) 20.dp else 0.dp)) {
+                        converted?.let { Quietly(it) }
+                        schedule?.let { Text(it, color = if (urgent) Ef.colors.dangerText else Ef.colors.textMuted, style = EfType.uiStrong) }
+                    }
+                    if (last) Slot(s.addCard, act.add)
                 }
             }
             val unknown = state.index.unassigned
@@ -354,17 +384,18 @@ private fun DrawScope.drawCells(area: Rect, share: Float, full: Color, empty: Co
 }
 
 /** Money put on a card, or a correction of its balance. [entry] is the journal line behind it, if there is one. */
-private class Fund(val id: String, val date: String, val note: String, val amount: Long, val correction: Boolean, val entry: String?)
+private class Fund(val id: String, val date: String, val note: String, val amount: Long, val correction: Boolean, val entry: String?, val reset: Boolean = false)
 
 /** A top-up made here is a journal line; corrections and older top-ups from Sheets are only known to the card. */
 private fun fundsOf(book: CardBook): List<Fund> =
     (book.history.filter { it.effectiveKind == Kind.TOPUP }.map { Fund(it.id, it.date, it.note, it.amount, false, it.id) } +
-        book.topups.map { Fund(it.id, it.date, it.note, it.amount, it.adjustment, null) }).sortedByDescending(Fund::date)
+        book.topups.map { Fund(it.id, it.date, it.note, it.amount, it.adjustment, null, it.isReset) }).sortedByDescending(Fund::date)
 
 /** The bank settles whole bills, so nothing is reduced to the user's share here. */
-private fun monthOf(card: WalletCard, book: CardBook, today: LocalDate): Map<Kind, Long> {
+private fun monthOf(card: WalletCard, book: CardBook, today: LocalDate, exchange: Exchange): Map<Kind, Long> {
     val month = YearMonth.from(today).toString()
-    return book.history.filter { it.active && it.currency == card.currency && it.date.startsWith(month) }
+    return book.history.filter { it.active && it.date.startsWith(month) }
+        .mapNotNull { entry -> entryInCardCurrency(entry, card, exchange)?.let { entry.copy(amount = it) } }
         .groupBy(Entry::effectiveKind).mapValues { (_, rows) -> rows.sumOf(Entry::amount) }.toSortedMap()
 }
 
@@ -374,7 +405,21 @@ fun CardScreen(state: Snapshot, card: WalletCard, today: LocalDate, act: CardAct
     val book = state.index.book(card)
     val history = remember(book) { book.history.filter { it.effectiveKind != Kind.TOPUP } }
     val funds = remember(book) { fundsOf(book) }
-    val month = remember(book, today) { monthOf(card, book, today) }
+    val month = remember(card, book, today, state.exchange) { monthOf(card, book, today, state.exchange) }
+    val missing = remember(card, book, state.exchange) {
+        book.history.filter { it.active && it.currency != card.currency }.takeIf { it.isNotEmpty() }
+            ?.any { entryInCardCurrency(it, card, state.exchange) == null }
+    }
+    val rule = state.dueRules[card.id]?.takeUnless { card.prepaid }
+    val due = rule?.let { nextDue(it, today) }
+    var resetting by rememberSaveable(card.id) { mutableStateOf(false) }
+    val reset = s.pick("Reset số dư", "Reset balance")
+    val paid = s.pick("Đã trả kỳ này", "Paid this one")
+    if (resetting) EfConfirm(
+        reset, s.pick("Đưa số dư về số dư gốc? Giao dịch cũ vẫn được giữ.", "Reset to base balance? Past entries stay intact.") +
+            "\n${moneyText(book.figure, card.currency)} → ${moneyText(card.initial, card.currency)}",
+        s.pick("Reset", "Reset"), s.cancel, { resetting = false; act.reset(card.id) }, { resetting = false },
+    )
     val tabs = listOfNotNull(
         s.pick("Lịch sử", "History"), s.pick("Tháng này", "This month"), s.pick("Nạp, khớp", "Top-ups").takeIf { card.prepaid || funds.isNotEmpty() },
     )
@@ -383,10 +428,30 @@ fun CardScreen(state: Snapshot, card: WalletCard, today: LocalDate, act: CardAct
     // The cover scrolls away with the rest: on a short phone it would leave room for three lines of history.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
         item("cover") { Cover(card, book.figure, { act.edit(card) }, back) }
+        dualMoneyText(book.figure, card.currency, state.exchange)?.let { item("conversion") { Quietly(it, Modifier.padding(top = 8.dp)) } }
+        if (missing == true) item("rates") {
+            EfAlert(s.pick("Có giao dịch ngoại tệ chưa có tỷ giá. Vào Cài đặt → Tiền tệ và tỷ giá để cập nhật.",
+                "Some foreign entries are missing a rate. Open Settings → Currencies and rates to update."), EfMood.Warning, Modifier.padding(top = 10.dp))
+        }
+        if (due != null) item("due") {
+            Text(s.pick("Hạn thanh toán", "Payment due") + " · " + displayDate(due.toString()) + " · " + s.whenDue(due, today),
+                Modifier.padding(vertical = 10.dp), style = EfType.uiStrong)
+            EfButton(paid, { act.paid(card.id) }, Modifier.fillMaxWidth(), EfIcons.Check,
+                if (due <= today.plusDays(DUE_NOTICE_DAYS)) EfTone.Primary else EfTone.Secondary)
+        }
         if (card.prepaid) item("fund") {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
                 EfButton(s.topUp, { act.fund(card, false) }, Modifier.weight(1f), EfIcons.Plus, EfTone.Secondary)
                 EfButton(s.reconcile, { act.fund(card, true) }, Modifier.weight(1f), EfIcons.Check, EfTone.Tertiary)
+            }
+            val cycle = state.resetRules[card.id]
+            val ready = cycle != null && isResetDue(cycle, today)
+            EfButton(reset, { resetting = true }, Modifier.fillMaxWidth().padding(top = 8.dp), tone = if (ready) EfTone.Primary else EfTone.Tertiary)
+            if (cycle != null) {
+                val mode = if (cycle.auto) s.pick("tự động đúng ngày", "automatic on reset day") else s.pick("thủ công", "manual")
+                val next = displayDate(nextResetDate(today, cycle.day).toString())
+                Quietly(if (ready) s.pick("Đến hạn reset ngày ${cycle.day} · $mode", "Reset due (day ${cycle.day}) · $mode")
+                    else s.pick("Chu kỳ reset tiếp theo: $next · $mode", "Next reset: $next · $mode"), Modifier.padding(top = 8.dp))
             }
         }
         item("tabs") { EfTabs(tabs, tab, { chosen = it }) }
@@ -395,7 +460,14 @@ fun CardScreen(state: Snapshot, card: WalletCard, today: LocalDate, act: CardAct
                 if (history.isEmpty()) item("no-history") { EfEmptyLine(s.cardNoHistory) }
                 items(history, key = Entry::id, contentType = { "entry" }) { EntryBar(it, today, LINE) { act.entry(it.id) } }
             }
-            1 -> monthLines(month, card.currency, s)
+            1 -> {
+                if (rule != null) item("statement") { Statement(card, rule, book, state.exchange, today) }
+                monthLines(month, card.currency, s)
+                if (missing == false) item("foreign") {
+                    Quietly(s.pick("Giao dịch ngoại tệ được trừ bằng ${card.currency} theo tỷ giá lúc ghi. Tỷ giá đổi về sau không làm số dư đổi theo.",
+                        "Foreign entries are deducted in ${card.currency} at the rate of the day they were booked. Later rates do not move the balance."))
+                }
+            }
             else -> {
                 if (funds.isEmpty()) item("no-funds") { EfEmptyLine(s.pick("Chưa nạp tiền hay khớp số dư lần nào.", "No top-ups or reconciliations yet.")) }
                 items(funds, key = { "fund-" + it.id }) { FundBar(it, card.currency, today) { id -> act.entry(id) } }
@@ -477,6 +549,10 @@ private fun EntryBar(entry: Entry, today: LocalDate, modifier: Modifier, open: (
 @Composable
 private fun FundBar(fund: Fund, currency: String, today: LocalDate, open: (String) -> Unit) {
     val s = LocalStrings.current
+    if (fund.reset) {
+        EfBar(s.pick("RESET SỐ DƯ", "BALANCE RESET"), LINE, EfIcons.Check, note = dayStamp(LocalDate.parse(fund.date), today))
+        return
+    }
     val kind = if (fund.correction) s.pick("Đối soát", "Adjustment") else s.topUp
     // The note the ledger writes by itself says no more than the kind does.
     val note = fund.note.takeUnless { it.isBlank() || it == "Khớp số dư thực tế" }
@@ -513,4 +589,23 @@ private fun LazyListScope.monthLines(month: Map<Kind, Long>, currency: String, s
             Modifier.padding(top = 5.dp), color = Ef.colors.textMuted, style = EfType.ui,
         )
     }
+}
+
+@Composable
+private fun Statement(card: WalletCard, rule: CardDueRule, book: CardBook, exchange: Exchange, today: LocalDate) {
+    val s = LocalStrings.current
+    EfSection(s.pick("Kỳ sao kê", "Statement"))
+    rule.statementDay?.let { day ->
+        val periods = remember(day, today) { statementPeriods(day, today) }
+        @Composable fun period(title: String, range: SpendingPeriod) {
+            val total = remember(card, book, exchange, range) { cardSpending(card, book.history.filter { it.date in range }, exchange) }
+            Quietly(title, LINE)
+            EfBar("${dayStamp(range.start, today)} – ${dayStamp(range.end, today)}", LINE, amount = moneyText(total, card.currency))
+        }
+        period(s.pick("Kỳ vừa chốt", "Last statement"), periods.closed)
+        period(s.pick("Kỳ đang chạy", "Running now"), periods.running)
+        nextStatement(rule, today)?.let { Text(s.pick("Chốt sao kê", "Statement closes") + " · " + displayDate(it.toString()) + " · " + s.whenDue(it, today), style = EfType.uiStrong) }
+    }
+    Quietly(s.pick("Số tiền tính từ các khoản đã ghi trong sổ, có thể khác sao kê của ngân hàng.",
+        "Figures come from your own entries and may differ from the bank's statement."), Modifier.padding(vertical = 10.dp))
 }

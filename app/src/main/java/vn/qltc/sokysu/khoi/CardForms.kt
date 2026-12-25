@@ -78,6 +78,9 @@ import java.util.Currency
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.BACKSPACE
+import vn.qltc.sokysu.data.DUE_NOTICE_DAYS
+import vn.qltc.sokysu.khoi.ef.EfCheckbox
+import vn.qltc.sokysu.khoi.ef.EfConfirm
 import vn.qltc.sokysu.data.CardDueRule
 import vn.qltc.sokysu.data.CardResetRule
 import vn.qltc.sokysu.data.CardType
@@ -285,6 +288,11 @@ fun CardForm(
     }
     var color by rememberSaveable { mutableStateOf(card?.color ?: colors.first().first) }
     var choosing by rememberSaveable { mutableStateOf(false) }
+    var reset by rememberSaveable { mutableStateOf(resetRule?.day) }
+    var auto by rememberSaveable { mutableStateOf(resetRule?.auto == true) }
+    var statement by rememberSaveable { mutableStateOf(dueRule?.statementDay) }
+    var due by rememberSaveable { mutableStateOf(dueRule?.dueDay) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     val prepaid = type == CardType.PREPAID.name
     val share = controlShare()
     FullPage(if (card == null) s.addCardTitle else s.editCardTitle, work, close, footer = {
@@ -294,7 +302,11 @@ fun CardForm(
                 val opening = if (prepaid) parseMoney(initial.ifBlank { "0" }, unit) else 0
                 val value = (card ?: WalletCard(name = name, currency = unit))
                     .copy(name = name.trim(), aliases = aliases, currency = unit, type = type, initial = opening, color = color)
-                model.edit { saveCard(value) }
+                model.edit {
+                    saveCard(value)
+                    saveCardReset(value.id, reset.takeIf { prepaid }, auto)
+                    saveCardDue(value.id, statement.takeUnless { prepaid }, due.takeUnless { prepaid })
+                }
                 close()
             }
         }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, busy = work.busy)
@@ -321,16 +333,64 @@ fun CardForm(
             if (prepaid) ControlBar(s.initialBalanceField, share = share) {
                 BoxField(s.initialBalanceField, initial, { initial = it }, slim = true, suffix = moneyText(0, currency).substringAfter('\u00a0'), keyboard = KeyboardType.Decimal)
             }
+            if (prepaid) {
+                MonthlyDay(s.pick("Ngày reset số dư gốc", "Monthly reset day"), reset) { reset = it }
+                if (reset != null) EfCheckbox(auto, { auto = it }, label = s.pick("Tự động đúng ngày", "Automatic on reset day"),
+                    hint = s.pick("Nếu tắt, bấm Reset khi tiền đã về.", "If off, tap Reset when topped up."))
+            } else {
+                MonthlyDay(s.pick("Ngày chốt sao kê", "Statement day"), statement) { statement = it }
+                MonthlyDay(s.pick("Hạn thanh toán", "Payment due day"), due) { due = it }
+                if (statement != null || due != null) Text(s.pick(
+                    "Được nhắc trước $DUE_NOTICE_DAYS ngày nếu đã bật Nhắc chốt sổ trong Cài đặt. Thông báo không hiện số tiền.",
+                    "You are reminded $DUE_NOTICE_DAYS days ahead if the evening reminder is on in Settings. Notifications show no amounts.",
+                ), color = Ef.colors.textMuted, style = EfType.ui)
+            }
         }
         EfSection(s.pick("Bí danh Wallet", "Wallet aliases"), count = s.pick("mỗi dòng một tên", "one per line"))
         BoxField(s.aliasesField, aliases, { aliases = it }, lines = 3)
+        if (card != null) EfButton(s.pick("Xóa thẻ", "Delete card"), { deleting = true },
+            Modifier.fillMaxWidth().padding(top = 16.dp), EfIcons.Trash, EfTone.Danger, enabled = !work.busy)
     }
+    if (deleting && card != null) EfConfirm(
+        s.pick("Xác nhận xóa thẻ", "Confirm delete card"), card.name + " · " + s.pick(
+            "Chỉ xóa được thẻ chưa có giao dịch hoặc lịch sử nạp tiền.",
+            "Only cards without entries or top-ups can be deleted.",
+        ), s.pick("Xóa", "Delete"), s.cancel,
+        { deleting = false; work.submit { model.edit { deleteCard(card.id) }; deleted() } },
+        { deleting = false }, danger = true,
+    )
     if (choosing) CurrencyPicker(currency, { unit ->
         // Two decimals typed for euros mean nothing in đồng.
         if (fractionDigits(unit) < fractionDigits(currency)) initial = initial.substringBefore(',')
         currency = unit
         choosing = false
     }) { choosing = false }
+}
+
+@Composable
+private fun MonthlyDay(label: String, current: Int?, choose: (Int?) -> Unit) {
+    val s = LocalStrings.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val unset = s.pick("Không đặt", "Not set")
+    ControlBar(label, share = .44f) {
+        ListPill(current?.let { s.pick("Ngày $it", "Day $it") } ?: unset, label) { open = true }
+    }
+    if (open) EfSheet(label, { open = false }) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
+            (0..31).chunked(4).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
+                    row.forEach { day ->
+                        val value = day.takeIf { it > 0 }
+                        Tile(value?.toString() ?: "—", Modifier.weight(1f), selected = current == value, role = Role.RadioButton) {
+                            choose(value)
+                            open = false
+                        }
+                    }
+                }
+            }
+        }
+        Text("—  $unset", Modifier.padding(top = 8.dp), style = EfType.ui)
+    }
 }
 
 /** Card blanks as a fanned pile, the chosen colour on top; pressing the edge of another one brings it forward. */
