@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -128,6 +130,16 @@ internal fun Modifier.pullUp(by: Dp): Modifier = layout { measurable, constraint
     layout(box.width, box.height - up) { box.place(0, -up) }
 }
 
+@Composable
+internal fun largeText() = LocalDensity.current.fontScale > 1.15f
+
+/** Words under a giant number grow only a little with the text setting: the number does not grow at all, and they would push it aside. */
+@Composable
+internal fun LabelScale(most: Float = 1.15f, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, most)), content = content)
+}
+
 /** The wallet: what each prepaid card still holds and what each other card has cost this month. The last card sits in the slot. */
 @Composable
 fun CardsScreen(state: Snapshot, today: LocalDate, act: CardActions) {
@@ -153,7 +165,7 @@ fun CardsScreen(state: Snapshot, today: LocalDate, act: CardActions) {
             if (unknown > 0) item("loose") {
                 EfBar(
                     s.pick("$unknown giao dịch cần gán thẻ", if (unknown == 1) "1 entry needs a card" else "$unknown entries need a card"),
-                    Modifier.padding(top = 16.dp), EfIcons.Warning, note = s.tabJournal, tail = EfIcons.ChevronRight, onClick = act.loose,
+                    Modifier.padding(top = 16.dp), EfIcons.Warning, note = s.tabJournal.takeUnless { largeText() }, tail = EfIcons.ChevronRight, onClick = act.loose,
                 )
             }
         }
@@ -233,7 +245,7 @@ internal fun CardFace(
             if (!blank) {
                 Text(name, color = stock.ink, style = if (compact) NAME_SMALL else NAME, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (prepaid) s.prepaidCaps else s.postpaidCaps, color = stock.quiet, style = TYPE, maxLines = 1)
-                EfNumber(value, label, size = digits, ink = stock.ink, chip = stock.ink, onChip = stock.top)
+                LabelScale { EfNumber(value, label, size = digits, ink = stock.ink, chip = stock.ink, onChip = stock.top) }
                 Text(whole ?: code, color = EfFill.ink, style = if (whole != null) EfType.ui.tabular() else if (compact) CODE_SMALL else CODE, maxLines = 1)
             }
         },
@@ -276,7 +288,7 @@ internal fun CardFace(
         }
         val side = 18.dp.roundToPx()
         val left = (if (compact) 24 else 26).dp.roundToPx()
-        val title = parts[0].measure(Constraints(maxWidth = (width * .63f).toInt()))
+        val title = parts[0].measure(Constraints(maxWidth = minOf(width * .63f, width - 66.dp.toPx() - side).toInt()))
         val type = parts[1].measure(Constraints(maxWidth = (width * .63f).toInt()))
         val typeTop = 14.dp.roundToPx() + title.height + 2.dp.roundToPx()
         val corner = parts[3].measure(Constraints(maxWidth = (width * .75f).toInt()))
@@ -289,15 +301,17 @@ internal fun CardFace(
             if (head + (foot - head) * y / height > limit) foot = head + (limit - head) * height / y
         }
         val beside = head + (foot - head) * (from + digits.toPx() * .42f) / height - left - 4.dp.toPx()
-        // The label carries its own plate, so it may stand on the band; the digits may not.
-        val number = parts[2].measure(Constraints(maxWidth = maxOf(beside, 128.dp.toPx() * fontScale).toInt().coerceAtMost(width - left)))
+        // A preview is so small that its label has to run over the band; it brings its own plate.
+        val number = parts[2].measure(Constraints(maxWidth = if (compact) width - left - 12.dp.roundToPx() else beside.toInt()))
         print = Print(head, foot, Offset((side + type.width).toFloat(), typeTop + type.height / 2f))
         layout(width, height) {
             title.place(side, 14.dp.roundToPx())
             type.place(side, typeTop)
             number.place(left, from)
-            val edge = (if (whole != null) 32 else if (compact) 10 else 14).dp.roundToPx()
-            corner.place(width - corner.width - if (compact) 14.dp.roundToPx() else side, height - edge - corner.height)
+            val x = width - corner.width - if (compact) 14.dp.roundToPx() else side
+            val y = height - corner.height - (if (whole != null) 32 else if (compact) 10 else 14).dp.roundToPx()
+            // The code is only an ornament: the amount names its currency too.
+            if (whole != null || y >= from + number.height || x >= left + number.width) corner.place(x, y)
         }
     }
 }
@@ -314,7 +328,10 @@ private val chip: Path by lazy(LazyThreadSafetyMode.NONE) {
     ).toPath()
 }
 
-private fun DrawScope.drawChip(at: Offset) = withTransform({ translate(at.x, at.y); scale(density, density, Offset.Zero) }) { drawPath(chip, EfFill.ink, style = Stroke(2f)) }
+private fun DrawScope.drawChip(at: Offset) {
+    val dp = 1.dp.toPx()
+    withTransform({ translate(at.x, at.y); scale(dp, dp, Offset.Zero) }) { drawPath(chip, EfFill.ink, style = Stroke(2f)) }
+}
 
 /** Ten cells, filled from the left up to [share]. */
 private fun DrawScope.drawCells(area: Rect, share: Float, full: Color, empty: Color, rim: Color) {
@@ -389,7 +406,7 @@ private fun Cover(card: WalletCard, value: Long, edit: () -> Unit, back: () -> U
     val s = LocalStrings.current
     val color = cardColor(card)
     val share = startingShare(card, value)
-    Column(
+    Box(
         Modifier.efBleed().fillMaxWidth().heightIn(min = 304.dp).drawWithCache {
             val ink = Path().apply {
                 moveTo(0f, size.height * .45f); lineTo(size.width, size.height * .27f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
@@ -412,23 +429,26 @@ private fun Cover(card: WalletCard, value: Long, edit: () -> Unit, back: () -> U
             }
         },
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            EfIconButton(EfIcons.ArrowLeft, s.back, back, tone = EfIconTone.Secondary, size = EfSize.Small)
-            Text(card.name, Modifier.weight(1f).semantics { heading() }, color = EfFill.ink, style = COVER_NAME, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            EfIconButton(EfIcons.Edit, s.editCard, edit, tone = EfIconTone.Secondary, size = EfSize.Small)
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                EfIconButton(EfIcons.ArrowLeft, s.back, back, tone = EfIconTone.Secondary, size = EfSize.Small)
+                Text(card.name, Modifier.weight(1f).semantics { heading() }, color = EfFill.ink, style = COVER_NAME, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                EfIconButton(EfIcons.Edit, s.editCard, edit, tone = EfIconTone.Secondary, size = EfSize.Small)
+            }
+            Text(
+                (if (card.prepaid) s.prepaidCaps else s.postpaidCaps) + " · " + card.currency, Modifier.padding(start = 62.dp).pullUp(8.dp),
+                color = EfFill.ink, style = TYPE, maxLines = 1,
+            )
+            EfNumber(
+                moneyText(value, card.currency), (if (card.prepaid) s.availableBalance else s.netThisMonth).uppercase(),
+                Modifier.padding(start = 28.dp, end = 16.dp, top = 82.dp), 92.dp, ink = EfFill.white, chip = EfFill.white, onChip = EfFill.ink,
+            )
+            // Room for the line and the cells at the foot.
+            Spacer(Modifier.height(37.dp + with(LocalDensity.current) { 20.sp.toDp() }))
         }
-        Text(
-            (if (card.prepaid) s.prepaidCaps else s.postpaidCaps) + " · " + card.currency, Modifier.padding(start = 62.dp).pullUp(8.dp),
-            color = EfFill.ink, style = TYPE, maxLines = 1,
-        )
-        EfNumber(
-            moneyText(value, card.currency), (if (card.prepaid) s.availableBalance else s.netThisMonth).uppercase(),
-            Modifier.padding(start = 28.dp, end = 16.dp, top = 82.dp), 92.dp, ink = EfFill.white, chip = EfFill.white, onChip = EfFill.ink,
-        )
-        val whole = startingBalance(card, value, s)
-        if (share != null) Text(
-            whole.orEmpty(), Modifier.align(Alignment.End).padding(end = 16.dp, bottom = 37.dp), color = Color(0xFFDCDADA), style = EfType.ui.tabular(), maxLines = 1,
-        ) else Spacer(Modifier.height(24.dp))
+        startingBalance(card, value, s)?.let {
+            Text(it, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 37.dp), color = Color(0xFFDCDADA), style = EfType.ui.tabular(), maxLines = 1)
+        }
     }
 }
 

@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,8 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +59,7 @@ import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.SyncLog
+import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.ui.ef.Ef
 import vn.qltc.sokysu.ui.ef.EfAlert
 import vn.qltc.sokysu.ui.ef.EfBar
@@ -80,7 +77,6 @@ import vn.qltc.sokysu.ui.ef.EfPill
 import vn.qltc.sokysu.ui.ef.EfSection
 import vn.qltc.sokysu.ui.ef.EfSegmented
 import vn.qltc.sokysu.ui.ef.EfSheet
-import vn.qltc.sokysu.ui.ef.EfSize
 import vn.qltc.sokysu.ui.ef.EfSpace
 import vn.qltc.sokysu.ui.ef.EfSwitchBar
 import vn.qltc.sokysu.ui.ef.EfTab
@@ -219,42 +215,7 @@ private fun ReminderBars() {
             "Android is blocking notifications. Allow them in system Settings → Apps → Sổ Ký Sự → Notifications."),
         EfMood.Warning,
     )
-    if (choosing) TimeSheet(hour, usual, { save(it); choosing = false }) { choosing = false }
-}
-
-/** An hour and a minute in two presses. Five minutes apart is as exact as the reminder itself. */
-@Composable
-private fun TimeSheet(title: String, start: LocalTime, save: (LocalTime) -> Unit, close: () -> Unit) {
-    val s = LocalStrings.current
-    var hour by rememberSaveable { mutableStateOf(start.hour) }
-    var minute by rememberSaveable { mutableStateOf(start.minute) }
-    val picked = LocalTime.of(hour, minute)
-    EfSheet(title, close) {
-        Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp), Alignment.Center) { EfNumber(picked.toString(), title.uppercase(), size = 64.dp) }
-        Cells(s.timeField, (0..23).toList(), hour, { "%d".format(it) }) { hour = it }
-        EfSection(s.pick("Phút", "Minute"), above = 12.dp)
-        Cells(s.pick("Phút", "Minute"), (0..55 step 5).toList(), minute, { "%02d".format(it) }) { minute = it }
-        EfButton(s.pick("Nhắc lúc $picked", "Remind at $picked"), { save(picked) }, Modifier.fillMaxWidth().padding(top = 14.dp), EfIcons.Check, size = EfSize.Large)
-    }
-}
-
-@Composable
-private fun Cells(label: String, values: List<Int>, chosen: Int, text: (Int) -> String, choose: (Int) -> Unit) {
-    val colors = Ef.colors
-    Column(Modifier.semantics { contentDescription = label }.selectableGroup(), Arrangement.spacedBy(4.dp)) {
-        values.chunked(6).forEach { row ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
-                row.forEach { value ->
-                    val on = value == chosen
-                    Box(
-                        Modifier.weight(1f).heightIn(min = 48.dp).selectable(on, null, null, role = Role.RadioButton) { choose(value) }
-                            .then(if (on) Modifier.background(EfFill.accent).efRim(colors.controlRim) else Modifier.background(colors.bar).efRim(colors.barRim)),
-                        Alignment.Center,
-                    ) { Text(text(value), color = if (on) EfFill.ink else colors.text, style = EfType.section.tabular(), maxLines = 1) }
-                }
-            }
-        }
-    }
+    if (choosing) PickTime(usual, { choosing = false }) { save(it); choosing = false }
 }
 
 /** What reports are written in, and what every other currency is worth in it. */
@@ -268,7 +229,7 @@ private fun Money(view: Overview, report: (String) -> Unit, rate: (String) -> Un
     }
     val title = s.pick("Báo cáo tính bằng", "Reports are written in")
     Box(Modifier.padding(top = 12.dp).efBleed().fillMaxWidth().heightIn(min = 232.dp).efSlab(.7f, .46f)) {
-        EfNumber(view.currency, title.uppercase(), Modifier.padding(start = 28.dp, top = 32.dp), 88.dp)
+        LabelScale { EfNumber(view.currency, title.uppercase(), Modifier.padding(start = 28.dp, top = 32.dp), 88.dp) }
         ListPill(
             s.pick("Đổi", "Change"), s.pick("Đổi loại tiền, đang là ${view.currency}", "Change currency, now ${view.currency}"),
             Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp).width(132.dp), muted = true,
@@ -281,7 +242,7 @@ private fun Money(view: Overview, report: (String) -> Unit, rate: (String) -> Un
         color = Ef.colors.textMuted, style = EfType.ui,
     )
     Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) { others.forEach { RateRow(it, view.exchange, rate) } }
-    if (choosing) CurrencyPicker(title, view.currency, view.currencies, { choosing = false; report(it) }) { choosing = false }
+    if (choosing) CurrencySheet(view.currency, currencyChoices(view.currencies), { choosing = false }) { choosing = false; report(it) }
 }
 
 private fun LazyListScope.syncing(state: Snapshot, sync: SyncState, linked: Boolean, act: SettingsActions, s: AppStrings) {
@@ -391,7 +352,7 @@ private fun Ledger(state: Snapshot, act: SettingsActions) = Column {
         EfBar(s.manageCards, icon = EfIcons.CreditCard, note = "${state.cards.size}", tail = EfIcons.ChevronRight, onClick = act.cards)
         EfBar(if (state.demo) s.exitDemo else s.openDemo, icon = EfIcons.Book, tail = EfIcons.ChevronRight, onClick = if (state.demo) act.exitDemo else act.demo)
         if (!state.demo) EfBar(s.pick("Xem lại hướng dẫn", "Show the guide again"), icon = EfIcons.Help, tail = EfIcons.ChevronRight, onClick = act.guide)
-        EfBar(s.pick("Phông chữ HarmonyOS Sans", "HarmonyOS Sans typeface"), icon = EfIcons.TextSize, tail = EfIcons.ChevronRight, onClick = { licence = true })
+        EfBar(s.pick("Phông chữ HarmonyOS Sans", "HarmonyOS Sans font"), icon = EfIcons.TextSize, tail = EfIcons.ChevronRight, onClick = { licence = true })
     }
     if (licence) FontLicence { licence = false }
 }

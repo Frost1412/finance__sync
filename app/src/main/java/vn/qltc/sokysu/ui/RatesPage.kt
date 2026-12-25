@@ -51,13 +51,11 @@ import vn.qltc.sokysu.data.removeRate
 import vn.qltc.sokysu.data.saveRate
 import vn.qltc.sokysu.data.typeRate
 import vn.qltc.sokysu.data.typedRate
-import vn.qltc.sokysu.data.typedText
 import vn.qltc.sokysu.ui.ef.Ef
 import vn.qltc.sokysu.ui.ef.EfBar
 import vn.qltc.sokysu.ui.ef.EfButton
 import vn.qltc.sokysu.ui.ef.EfFill
 import vn.qltc.sokysu.ui.ef.EfIcons
-import vn.qltc.sokysu.ui.ef.EfKeypad
 import vn.qltc.sokysu.ui.ef.EfNumber
 import vn.qltc.sokysu.ui.ef.EfNumberTone
 import vn.qltc.sokysu.ui.ef.EfSection
@@ -112,12 +110,12 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
             if (typed != null) DropRate { work.submit { model.edit { removeRate(foreign, report) }; close() } }
         },
         keys = {
-            EfKeypad(
-                { key ->
+            Box(Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 12.dp)) {
+                Keypad(other, corner = ",") { key ->
                     text = typeRate(if (replace && key != BACKSPACE) "" else text, key)
                     replace = false
-                }, Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 12.dp),
-            )
+                }
+            }
         },
         footer = {
             EfButton(
@@ -173,9 +171,9 @@ private fun Equation(one: String, other: String, text: String, turn: () -> Unit)
         }
         // The digits start where the slab has already ended; its edge runs from 48% down to 9%.
         val top = (height - 108.dp) / height
-        EfNumber(
-            typedText(text, other), other,
-            Modifier.align(Alignment.BottomEnd).padding(top = 92.dp, end = 24.dp, bottom = 18.dp).widthIn(max = maxWidth * (1 - .48f + .39f * top) - 28.dp), 80.dp,
+        TypedFigure(
+            text, other, other, 80.dp,
+            Modifier.align(Alignment.BottomEnd).padding(top = 92.dp, end = 24.dp, bottom = 18.dp).widthIn(max = maxWidth * (1 - .48f + .39f * top) - 28.dp),
         )
     }
 }

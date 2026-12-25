@@ -1,6 +1,5 @@
 package vn.qltc.sokysu.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -17,18 +16,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -62,7 +56,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -71,13 +64,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.zIndex
 import java.util.Currency
 import vn.qltc.sokysu.LedgerModel
@@ -94,21 +90,16 @@ import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
-import vn.qltc.sokysu.data.typedText
 import vn.qltc.sokysu.ui.ef.Ef
 import vn.qltc.sokysu.ui.ef.EfAlert
 import vn.qltc.sokysu.ui.ef.EfButton
-import vn.qltc.sokysu.ui.ef.EfChoices
 import vn.qltc.sokysu.ui.ef.EfFill
 import vn.qltc.sokysu.ui.ef.EfFooter
 import vn.qltc.sokysu.ui.ef.EfHeader
 import vn.qltc.sokysu.ui.ef.EfHeaderButton
 import vn.qltc.sokysu.ui.ef.EfIcons
-import vn.qltc.sokysu.ui.ef.EfKeypad
 import vn.qltc.sokysu.ui.ef.EfMood
 import vn.qltc.sokysu.ui.ef.EfMotion
-import vn.qltc.sokysu.ui.ef.EfNumber
-import vn.qltc.sokysu.ui.ef.EfOption
 import vn.qltc.sokysu.ui.ef.EfSection
 import vn.qltc.sokysu.ui.ef.EfSegmented
 import vn.qltc.sokysu.ui.ef.EfSheet
@@ -121,31 +112,25 @@ import vn.qltc.sokysu.ui.ef.EfType
 import vn.qltc.sokysu.ui.ef.drawRim
 import vn.qltc.sokysu.ui.ef.efBleed
 import vn.qltc.sokysu.ui.ef.efFocusRing
-import vn.qltc.sokysu.ui.ef.efPage
 import vn.qltc.sokysu.ui.ef.efRim
 import vn.qltc.sokysu.ui.ef.efShadow
 import vn.qltc.sokysu.ui.ef.efSlab
+import vn.qltc.sokysu.ui.ef.efStyle
 import vn.qltc.sokysu.ui.ef.tabular
 
-/**
- * One task over the whole app: its own background, a cross in the header, and a footer that rises with the keyboard. [keys]
- * stays put between the scrolling part and the footer.
- */
+/** One task over the whole app: a cross in the header, the part that scrolls, [keys] that stay put, and the footer. */
 @Composable
 internal fun FullPage(
     title: String, work: FormWork, close: () -> Unit, footer: @Composable RowScope.() -> Unit, actions: @Composable RowScope.() -> Unit = {},
     keys: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
 ) {
     val leave = { if (!work.busy) close() }
-    BackHandler(onBack = leave)
-    Box(Modifier.fillMaxSize().efPage().pointerInput(Unit) {}, Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxSize().statusBarsPadding().displayCutoutPadding().semantics { paneTitle = title }) {
-            EfHeader(title, leading = { EfHeaderButton(EfIcons.Close, Ef.strings.close, leave) }, actions = actions)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = EfSpace.gutter).padding(bottom = 16.dp), content = content)
-            FormError(work, Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 12.dp))
-            keys()
-            EfFooter(insets = WindowInsets.navigationBars.union(WindowInsets.ime), content = footer)
-        }
+    Overlay(leave) {
+        EfHeader(title, Modifier.semantics { paneTitle = title }, leading = { EfHeaderButton(EfIcons.Close, Ef.strings.close, leave) }, actions = actions)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = EfSpace.gutter).padding(bottom = 16.dp), content = content)
+        FormError(work, Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 12.dp))
+        keys()
+        EfFooter(content = footer)
     }
 }
 
@@ -183,8 +168,9 @@ internal fun ControlBar(label: String, modifier: Modifier = Modifier, share: Flo
     }
 }
 
-/** Where controls of a form begin. */
-private const val SHARE = .57f
+/** How much of a form's bars the controls take: a little more once the text is large, or short words would break. */
+@Composable
+private fun controlShare() = if (largeText()) .64f else .57f
 
 /** A field without a visible label of its own; [label] is read aloud. [slim] fits a [ControlBar] and still takes 48 dp to press. */
 @Composable
@@ -242,18 +228,18 @@ internal fun ListPill(text: String, description: String, modifier: Modifier = Mo
     }
 }
 
-/** The usual currencies, those [used] first, and a field for any other code. */
+/** The usual currencies, and a field for any other code. */
 @Composable
-internal fun CurrencyPicker(title: String, current: String, used: List<String>, pick: (String) -> Unit, close: () -> Unit) {
+private fun CurrencyPicker(current: String, pick: (String) -> Unit, close: () -> Unit) {
     val s = LocalStrings.current
     var typing by rememberSaveable { mutableStateOf(false) }
     var code by rememberSaveable { mutableStateOf("") }
     fun name(unit: String) = Currency.getInstance(unit).getDisplayName(s.dateLocale).replaceFirstChar { it.titlecase(s.dateLocale) }
-    EfSheet(title, close) {
-        if (!typing) EfChoices(
-            (currencyChoices(used) + current).distinct().map { EfOption(it, name(it), lead = it) } + EfOption("", s.pick("Khác…", "Other…"), EfIcons.Edit), current,
-        ) { if (it.isEmpty()) typing = true else pick(it) }
-        else {
+    EfSheet(s.currencyCodeField, close) {
+        if (!typing) Pairs(currencyChoices(listOf(current)) + "", Modifier.selectableGroup()) { unit, cell ->
+            if (unit.isEmpty()) Tile(s.pick("Khác…", "Other…"), cell, EfIcons.Edit) { typing = true }
+            else Tile(name(unit), cell, lead = unit, selected = unit == current, role = Role.RadioButton) { pick(unit) }
+        } else {
             val known = remember(code) { runCatching { currencyCode(code) }.getOrNull() }
             EfTextField(
                 code, { text -> code = text.filter(Char::isLetter).take(3).uppercase() }, s.currencyCodeField, placeholder = "CHF",
@@ -264,6 +250,16 @@ internal fun CurrencyPicker(title: String, current: String, used: List<String>, 
         }
     }
 }
+
+/** [TypedNumber] with the solid label the kit puts under a big number. */
+@Composable
+internal fun TypedFigure(amount: String, currency: String, label: String, size: Dp, modifier: Modifier = Modifier) =
+    Column(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        TypedNumber(amount, currency, size = size)
+        Text(label, Modifier.background(Ef.colors.text).padding(horizontal = 8.dp), color = Ef.colors.canvas, style = LABEL, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+
+private val LABEL = efStyle(12, 19, FontWeight.Medium, .05.em)
 
 @Composable
 fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
@@ -282,6 +278,7 @@ fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
     var color by rememberSaveable { mutableStateOf(card?.color ?: colors.first().first) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     val prepaid = type == CardType.PREPAID.name
+    val share = controlShare()
     FullPage(if (card == null) s.addCardTitle else s.editCardTitle, work, close, footer = {
         EfButton(s.saveCard, {
             work.submit {
@@ -297,27 +294,30 @@ fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
         val chosen = colors.indexOfFirst { it.first.equals(color, true) }.coerceAtLeast(0)
         val opening = moneyText(runCatching { parseMoney(initial, currency) }.getOrDefault(0), currency)
         ColorStack(colors, chosen, s.cardColorField, { color = colors[it].first }) { shade, front ->
-            CardFace(
-                name.ifBlank { s.cardNameField }, prepaid, if (prepaid) opening else currency,
-                (if (prepaid) s.initialBalanceField else s.currencyCodeField).uppercase(), shade, inverted = true,
-                code = if (prepaid) currency else "", digits = if (opening.length > 9 && prepaid) 30.dp else 40.dp, compact = true, blank = !front,
-            )
+            // A small picture of the fields below, so it keeps its size whatever the text setting.
+            LabelScale(1f) {
+                CardFace(
+                    name.ifBlank { s.cardNameField }, prepaid, if (prepaid) opening else currency,
+                    (if (prepaid) s.initialBalanceField else s.currencyCodeField).uppercase(), shade, inverted = true,
+                    code = if (prepaid) currency else "", digits = if (opening.length > 9 && prepaid) 30.dp else 40.dp, compact = true, blank = !front,
+                )
+            }
         }
         EfSection(s.cardColorField, action = colors[chosen].second)
         Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
-            ControlBar(s.cardNameField, share = SHARE) { BoxField(s.cardNameField, name, { name = it }, slim = true) }
-            ControlBar(s.cardTypeField, share = SHARE) {
+            ControlBar(s.cardNameField, share = share) { BoxField(s.cardNameField, name, { name = it }, slim = true) }
+            ControlBar(s.cardTypeField, share = share) {
                 EfSegmented(CardType.entries.map { s.cardTypeTitle(it == CardType.PREPAID) }, CardType.entries.indexOfFirst { it.name == type }, { type = CardType.entries[it].name }, s.cardTypeField)
             }
-            ControlBar(s.currencyCodeField, share = SHARE) { ListPill(currency, s.currencyCodeField) { choosing = true } }
-            if (prepaid) ControlBar(s.initialBalanceField, share = SHARE) {
-                BoxField(s.initialBalanceField, initial, { initial = it }, slim = true, suffix = moneyText(0, currency).substringAfter(' '), keyboard = KeyboardType.Decimal)
+            ControlBar(s.currencyCodeField, share = share) { ListPill(currency, s.currencyCodeField) { choosing = true } }
+            if (prepaid) ControlBar(s.initialBalanceField, share = share) {
+                BoxField(s.initialBalanceField, initial, { initial = it }, slim = true, suffix = moneyText(0, currency).substringAfter('\u00a0'), keyboard = KeyboardType.Decimal)
             }
         }
         EfSection(s.pick("Bí danh Wallet", "Wallet aliases"), count = s.pick("mỗi dòng một tên", "one per line"))
         BoxField(s.aliasesField, aliases, { aliases = it }, lines = 3)
     }
-    if (choosing) CurrencyPicker(s.currencyCodeField, currency, listOf(currency), { unit ->
+    if (choosing) CurrencyPicker(currency, { unit ->
         // Two decimals typed for euros mean nothing in đồng.
         if (fractionDigits(unit) < fractionDigits(currency)) initial = initial.substringBefore(',')
         currency = unit
@@ -373,38 +373,44 @@ fun FundForm(model: LedgerModel, state: Snapshot, card: WalletCard, reconcile: B
 private fun FundTab(model: LedgerModel, current: Long, card: WalletCard, reconcile: Boolean, close: () -> Unit) {
     val s = LocalStrings.current
     val work = formWork()
-    var amount by rememberSaveable { mutableStateOf(if (reconcile) typedAmount(current, card.currency) else "") }
+    // The keys have no minus, so an overdrawn card starts empty.
+    var amount by rememberSaveable { mutableStateOf(if (reconcile && current >= 0) typedAmount(current, card.currency) else "") }
     /** The known balance is replaced by the first digit instead of growing by it. */
-    var replace by rememberSaveable { mutableStateOf(reconcile) }
+    var replace by rememberSaveable { mutableStateOf(true) }
     var note by rememberSaveable { mutableStateOf("") }
-    val typed = if (amount.startsWith("-")) "−" + typedText(amount.drop(1), card.currency) else typedText(amount, card.currency)
-    Row(Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(horizontal = 8.dp), Arrangement.Center, Alignment.CenterVertically) {
-        if (reconcile) {
-            val known = moneyText(current, card.currency)
-            Column(Modifier.widthIn(max = 150.dp), horizontalAlignment = Alignment.End) {
-                Text(s.pick("Số dư hiện tại", "Current balance"), color = Ef.colors.textMuted, style = EfType.ui, textAlign = TextAlign.End)
-                Text(known, style = (if (known.length > 9) EfType.title else EfType.heading).tabular(), textAlign = TextAlign.End)
-            }
-            Icon(EfIcons.ChevronDouble, null, Modifier.padding(horizontal = 14.dp).size(26.dp), Ef.colors.textMuted)
+    val label = (if (reconcile) s.actualBalanceLabel else s.topupAmountLabel).uppercase()
+    val known = moneyText(current, card.currency)
+    val before = s.pick("Số dư hiện tại", "Current balance")
+    val quiet = Ef.colors.textMuted
+    if (!reconcile || known.length > 9 || largeText()) Column(
+        Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        if (reconcile) Text("$before  $known", color = quiet, style = EfType.ui.tabular(), textAlign = TextAlign.Center)
+        TypedFigure(amount, card.currency, label, if (reconcile) 58.dp else 76.dp)
+    } else Row(Modifier.fillMaxWidth().height(132.dp).padding(horizontal = 8.dp), Arrangement.Center, Alignment.CenterVertically) {
+        Column(horizontalAlignment = Alignment.End) {
+            Text(before, color = quiet, style = EfType.ui)
+            Text(known, style = EfType.heading.tabular())
         }
-        EfNumber(typed, (if (reconcile) s.actualBalanceLabel else s.topupAmountLabel).uppercase(), Modifier.weight(1f, fill = false), if (reconcile) 58.dp else 76.dp)
+        Icon(EfIcons.ChevronDouble, null, Modifier.padding(horizontal = 14.dp).size(26.dp), quiet)
+        TypedFigure(amount, card.currency, label, 58.dp, Modifier.weight(1f, fill = false))
     }
     ControlBar(s.noteField, share = .6f) { BoxField(s.noteField, note, { note = it }, slim = true) }
     FormError(work, Modifier.padding(top = 10.dp))
     // The two keyboards never share the screen: the amount is left alone while the note is written.
-    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) EfKeypad(
-        { key ->
+    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) Box(Modifier.padding(top = 10.dp)) {
+        Keypad(card.currency) { key ->
             amount = typeAmount(if (replace && key != BACKSPACE) "" else amount, key, card.currency)
             replace = false
-        }, Modifier.padding(top = 10.dp), if (fractionDigits(card.currency) == 0) "000" else ",",
-    )
+        }
+    }
     EfButton(if (reconcile) s.saveReconcile else s.saveTopup, {
         work.submit {
-            val value = parseMoney(amount.trimEnd(',').ifEmpty { "0" }, card.currency)
+            val value = parseMoney(amount.trimEnd(','), card.currency)
             model.edit { if (reconcile) reconcile(card.id, value, note.trim()) else recordTopup(card.id, value, note.trim()) }
             close()
         }
-    }, Modifier.fillMaxWidth().padding(top = 12.dp), EfIcons.Check, size = EfSize.Large, enabled = reconcile || amount.any { it in '1'..'9' }, busy = work.busy)
+    }, Modifier.fillMaxWidth().padding(top = 12.dp), EfIcons.Check, size = EfSize.Large, enabled = if (reconcile) amount.isNotEmpty() else amount.any { it in '1'..'9' }, busy = work.busy)
 }
 
 @Composable
@@ -417,7 +423,7 @@ fun ConnectionForm(model: LedgerModel, connection: Connection?, close: () -> Uni
         if (connection != null) EfButton(
             s.disconnect, { work.submit { model.configure("", ""); close() } }, Modifier.weight(1f), tone = EfTone.Tertiary, size = EfSize.Large, enabled = !work.busy, line = false,
         )
-        EfButton(s.saveConnection, { work.submit { model.configure(url, token); close(); model.syncNow() } }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, busy = work.busy)
+        EfButton(s.saveConnection, { work.submit { model.configure(url, token); close(); model.syncNow() } }, Modifier.weight(if (largeText()) 1.3f else 1f), EfIcons.Check, size = EfSize.Large, busy = work.busy)
     }) {
         SheetsPicture(connection != null)
         Text(s.endpointField, Modifier.padding(top = 20.dp, bottom = 4.dp).clearAndSetSemantics {}, style = EfType.uiStrong)
