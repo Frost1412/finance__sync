@@ -3,7 +3,6 @@
 <resources>
     <string name="widget_name">Left to spend today</string>
     <string name="widget_description">What you can still spend today, your streak and one-tap entry.</string>
-    <string name="widget_loading">LOADING</string>
     <!-- Sample figures for the widget picker. A placed widget never shows them. -->
     <string name="widget_sample_title">LEFT TO SPEND TODAY</string>
     <string name="widget_sample_figure" translatable="false">26,80\u00a0€</string>

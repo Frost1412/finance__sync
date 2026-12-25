@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="khoi_panel">#FF1C2022</color>
+    <color name="khoi_text">#FFFFFDFD</color>
+    <color name="khoi_muted">#FFC4C2C2</color>
+    <color name="khoi_rail">#FF3C4143</color>
+    <color name="khoi_grid">#1FFFFDFD</color>
+</resources>

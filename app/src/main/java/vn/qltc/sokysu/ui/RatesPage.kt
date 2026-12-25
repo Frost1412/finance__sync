@@ -1,21 +1,14 @@
 package vn.qltc.sokysu.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,14 +18,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.math.BigDecimal
 import java.time.LocalDate
 import vn.qltc.sokysu.LedgerModel
@@ -42,6 +31,7 @@ import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Quote
+import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.fractionDigits
 import vn.qltc.sokysu.data.moneyText
@@ -51,42 +41,37 @@ import vn.qltc.sokysu.data.removeRate
 import vn.qltc.sokysu.data.saveRate
 import vn.qltc.sokysu.data.typeRate
 import vn.qltc.sokysu.data.typedRate
-import vn.qltc.sokysu.ui.ef.Ef
-import vn.qltc.sokysu.ui.ef.EfBar
-import vn.qltc.sokysu.ui.ef.EfButton
-import vn.qltc.sokysu.ui.ef.EfFill
-import vn.qltc.sokysu.ui.ef.EfIcons
-import vn.qltc.sokysu.ui.ef.EfNumber
-import vn.qltc.sokysu.ui.ef.EfNumberTone
-import vn.qltc.sokysu.ui.ef.EfSection
-import vn.qltc.sokysu.ui.ef.EfSize
-import vn.qltc.sokysu.ui.ef.EfSpace
-import vn.qltc.sokysu.ui.ef.EfType
-import vn.qltc.sokysu.ui.ef.efBleed
-import vn.qltc.sokysu.ui.ef.efCategoryIcon
-import vn.qltc.sokysu.ui.ef.efFocusRing
-import vn.qltc.sokysu.ui.ef.efSlab
 
-/** What one currency is worth in the report currency. A missing rate stands out, because totals leave that currency aside. */
+/** The settings block: what reports are written in, and what every other currency is worth in it. */
+fun LazyListScope.currencySettings(view: Overview, s: AppStrings, report: (String) -> Unit, rate: (String) -> Unit) = item("currencies") {
+    val others = (view.currencies + (view.otherBudgets + view.categoryBudgets).map { it.goal.currency } +
+        view.exchange.rates.flatMap { listOf(it.currency, it.against) }).distinct() - view.currency
+    LedgerPanel(Modifier.metaphorEntrance("set-currencies", delayMs = 50), accent = Jade) {
+        Headline(s.pick("Tiền tệ và tỷ giá", "Currencies and rates"), size = 22)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(s.pick("Báo cáo tính bằng", "Reports are written in"), Modifier.weight(1f), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            CurrencyMenu(view.currency, currencyChoices(view.currencies), report)
+        }
+        if (others.isEmpty()) Quiet(s.pick("Sổ đang chỉ có một loại tiền. Khi ghi thêm loại khác, tỷ giá của nó nằm ở đây.",
+            "The ledger holds one currency. Once you log another, its rate goes here."))
+        others.forEach { RateRow(it, view.exchange, rate) }
+        if (others.isNotEmpty()) Quiet(s.pick("Mỗi loại tiền có một tỷ giá do bạn nhập, dùng cho mọi ngày và chỉ lưu trên máy này.",
+            "Each currency has one rate, entered by you. It applies to every day and stays on this device."))
+    }
+}
+
 @Composable
 fun RateRow(currency: String, exchange: Exchange, edit: (String) -> Unit) {
     val s = LocalStrings.current
     val quote = exchange.quote(currency, exchange.report)
-    EfBar(
-        quote?.text ?: s.pick("Chưa có tỷ giá", "No rate yet"), lead = currency, selected = quote == null, tail = EfIcons.ChevronRight,
-        note = when {
-            quote == null -> s.pick("Nhập", "Enter")
-            quote.via.isNotEmpty() -> quote.via.joinToString().let { s.pick("qua $it", "via $it") }
-            else -> dayStamp(LocalDate.parse(quote.date), LocalDate.now())
-        },
-        onClick = { edit(currency) },
-    )
+    DataRow(currency, quote?.let { "${it.text} · ${rateAge(it, s)}" } ?: s.pick("Chưa có tỷ giá", "No rate yet"),
+        if (quote == null) s.pick("Nhập", "Enter") else s.pick("Sửa", "Edit")) { edit(currency) }
 }
 
 fun rateAge(quote: Quote, s: AppStrings): String = displayDate(quote.date).let { s.pick("nhập ngày $it", "entered $it") } +
     if (quote.via.isEmpty()) "" else quote.via.joinToString().let { s.pick(", tính qua $it", ", worked out through $it") }
 
-/** One equation to complete, "1 EUR = 27.500 ₫", checked against a purchase the user remembers. */
+/** One sentence to complete, "1 EUR = 27.500 ₫", checked against a purchase the user remembers. */
 @Composable
 fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?, today: LocalDate, close: () -> Unit) {
     val s = LocalStrings.current
@@ -104,87 +89,42 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
     val one = if (turned) report else foreign
     val other = if (turned) foreign else report
     val draft = rateValue(text)?.let { rateOf(one, other, it, foreign, today) }
-    FullPage(
-        s.pick("Tỷ giá $foreign", "$foreign rate"), work, close,
-        actions = {
-            if (typed != null) DropRate { work.submit { model.edit { removeRate(foreign, report) }; close() } }
-        },
-        keys = {
-            Box(Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 12.dp)) {
-                Keypad(other, corner = ",") { key ->
-                    text = typeRate(if (replace && key != BACKSPACE) "" else text, key)
-                    replace = false
-                }
+    Overlay({ if (!work.busy) close() }) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction("close", s.close) { if (!work.busy) close() }
+            Text(s.pick("Tỷ giá $foreign", "$foreign rate"), Modifier.weight(1f).padding(start = 6.dp), color = Paper,
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (typed != null) Link(s.pick("Bỏ tỷ giá", "Remove"), { work.submit { model.edit { removeRate(foreign, report) }; close() } }, color = Rose)
+        }
+        Headline("1 $one =", Modifier.align(Alignment.CenterHorizontally), size = 26, color = AntiqueBright)
+        AmountLine(text, other) {
+            IconAction("transfer", s.pick("Đổi chiều: 1 $other bằng bao nhiêu $one", "Turn around: what 1 $other is in $one")) {
+                turned = !turned
+                text = ""
+                replace = false
             }
-        },
-        footer = {
-            EfButton(
-                if (draft != null) s.pick("Lưu tỷ giá", "Save rate") else s.pick("Nhập tỷ giá", "Enter a rate"),
-                { work.submit { draft?.let { model.edit { saveRate(it) } }; close() } },
-                Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, enabled = draft != null, busy = work.busy,
-            )
-        },
-    ) {
-        Equation(one, other, text) {
-            turned = !turned
-            text = ""
+        }
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            val worth = if (recent == null || draft == null) null else Exchange(listOf(draft)).quote(foreign, report)?.convert(recent.amount)
+            if (recent != null && worth != null) LedgerPanel(accent = Jade) {
+                Quiet(s.pick("Thử với khoản gần nhất: ${recent.merchant}", "Try it on your latest entry: ${recent.merchant}"))
+                Figure(moneyText(recent.amount, foreign) + " " + APPROX + moneyText(worth, report), size = 20)
+            }
+            if (known != null && typed == null) Quiet("${known.text} · ${rateAge(known, s)}")
+            Quiet(s.pick("Tỷ giá này dùng cho mọi khoản $foreign, kể cả khoản cũ. Số tiền gốc trong sổ không đổi.",
+                "This rate applies to every $foreign entry, old ones included. The amounts in the ledger stay as they are."))
+        }
+        if (work.error.isNotBlank()) Text(work.error, color = Rose, fontWeight = FontWeight.SemiBold)
+        Keypad(other, corner = ",") { key ->
+            text = typeRate(if (replace && key != BACKSPACE) "" else text, key)
             replace = false
         }
-        val worth = if (recent == null || draft == null) null else Exchange(listOf(draft)).quote(foreign, report)?.convert(recent.amount)
-        if (recent != null && worth != null) {
-            EfSection(s.pick("Thử với khoản gần nhất", "Try it on your latest entry"))
-            EfBar(recent.merchant, icon = efCategoryIcon(recent.category), note = moneyText(recent.amount, foreign), amount = APPROX + moneyText(worth, report))
-        }
-        val quiet = Ef.colors.textMuted
-        if (known != null && typed == null) Text("${known.text} · ${rateAge(known, s)}", Modifier.padding(top = 10.dp), color = quiet, style = EfType.ui)
-        Text(
-            s.pick("Tỷ giá này dùng cho mọi khoản $foreign, kể cả khoản cũ. Số tiền gốc trong sổ không đổi.",
-                "This rate applies to every $foreign entry, old ones included. The amounts in the ledger stay as they are."),
-            Modifier.padding(top = 10.dp), color = quiet, style = EfType.ui,
-        )
+        BigAction(
+            if (draft != null) s.pick("Lưu tỷ giá", "Save rate") else s.pick("Nhập tỷ giá", "Enter a rate"),
+            Modifier.padding(vertical = 10.dp), enabled = draft != null && !work.busy,
+        ) { work.submit { draft?.let { model.edit { saveRate(it) } }; close() } }
     }
-}
-
-/** The fixed "1" stands on yellow, the side to type on the page. */
-@Composable
-private fun Equation(one: String, other: String, text: String, turn: () -> Unit) {
-    val s = LocalStrings.current
-    val height = if (LocalConfiguration.current.screenHeightDp < 780) 200.dp else 248.dp
-    BoxWithConstraints(Modifier.efBleed().fillMaxWidth().heightIn(min = height).efSlab(.48f, .09f, mirrored = true)) {
-        EfNumber("1", one, Modifier.padding(start = 30.dp, top = 14.dp), 88.dp, EfNumberTone.OnSlab)
-        Spacer(Modifier.padding(start = 98.dp, top = 36.dp).size(24.dp, 22.dp).drawBehind {
-            val bar = Size(size.width, 7.dp.toPx())
-            drawRect(EfFill.ink, size = bar)
-            drawRect(EfFill.ink, Offset(0f, size.height - bar.height), bar)
-        })
-        val source = remember { MutableInteractionSource() }
-        val pressed by source.collectIsPressedAsState()
-        val label = s.pick("Đổi chiều: 1 $other bằng bao nhiêu $one", "Turn around: what 1 $other is in $one")
-        Row(
-            Modifier.align(Alignment.TopEnd).padding(end = 8.dp).heightIn(min = 48.dp).clickable(source, null, role = Role.Button, onClick = turn)
-                .clearAndSetSemantics { contentDescription = label }.efFocusRing(source, inside = true).padding(horizontal = 8.dp),
-            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-        ) {
-            val ink = if (pressed) Ef.colors.textMuted else Ef.colors.text
-            Icon(EfIcons.Transfer, null, Modifier.size(20.dp), ink)
-            Text(s.pick("Đổi chiều", "Turn around"), color = ink, style = EfType.ui, maxLines = 1)
-        }
-        // The digits start where the slab has already ended; its edge runs from 48% down to 9%.
-        val top = (height - 108.dp) / height
-        TypedFigure(
-            text, other, other, 80.dp,
-            Modifier.align(Alignment.BottomEnd).padding(top = 92.dp, end = 24.dp, bottom = 18.dp).widthIn(max = maxWidth * (1 - .48f + .39f * top) - 28.dp),
-        )
-    }
-}
-
-@Composable
-private fun DropRate(onClick: () -> Unit) {
-    val s = LocalStrings.current
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    Box(
-        Modifier.heightIn(min = 48.dp).clickable(source, null, role = Role.Button, onClick = onClick).efFocusRing(source, inside = true).padding(horizontal = 6.dp),
-        Alignment.Center,
-    ) { Text(s.pick("Bỏ tỷ giá", "Remove"), color = if (pressed) Ef.colors.text else Ef.colors.dangerText, style = EfType.uiStrong, maxLines = 1) }
 }

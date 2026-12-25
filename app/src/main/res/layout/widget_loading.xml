@@ -1,27 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
-    style="@style/WidgetRoot">
+    style="@style/WidgetFill"
+    android:background="@drawable/widget_panel">
 
     <ImageView
-        android:layout_width="match_parent"
+        android:layout_width="48dp"
         android:layout_height="48dp"
-        android:layout_marginStart="10dp"
-        android:layout_marginTop="10dp"
-        android:importantForAccessibility="no"
-        android:scaleType="matrix"
-        android:src="@drawable/widget_grid" />
-
-    <ImageView
-        android:layout_width="92dp"
-        android:layout_height="56dp"
-        android:layout_gravity="top|end"
-        android:importantForAccessibility="no"
-        android:src="@drawable/widget_slab" />
-
-    <TextView
-        style="@style/WidgetTag"
-        android:layout_marginStart="14dp"
-        android:layout_marginTop="60dp"
-        android:text="@string/widget_loading" />
+        android:layout_gravity="center"
+        android:contentDescription="@string/widget_name"
+        android:src="@drawable/widget_seal" />
 </FrameLayout>

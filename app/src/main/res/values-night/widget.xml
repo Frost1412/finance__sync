@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="widget_panel">#FF1C2022</color>
-    <color name="widget_text">#FFFFFDFD</color>
-    <color name="widget_muted">#FFC4C2C2</color>
-    <color name="widget_rail">#FF3C4143</color>
-    <color name="widget_grid">#1FFFFDFD</color>
-</resources>

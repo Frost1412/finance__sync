@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/KhoiRoot">
+
+    <LinearLayout
+        style="@style/KhoiFill"
+        android:orientation="vertical">
+
+        <!-- The app pads the foot, which leaves the slab below its own height and no more. -->
+        <FrameLayout
+            android:id="@+id/widget_head"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:paddingStart="14dp"
+            android:paddingTop="10dp">
+
+            <ImageView
+                android:id="@+id/widget_grid"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginStart="-4dp"
+                android:importantForAccessibility="no"
+                android:scaleType="matrix"
+                android:src="@drawable/khoi_grid" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/widget_figure"
+                    style="@style/KhoiNumber" />
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    style="@style/KhoiTag"
+                    android:text="@string/widget_sample_title" />
+
+                <TextView
+                    android:id="@+id/widget_alarm"
+                    style="@style/KhoiTag"
+                    android:background="@color/khoi_red"
+                    android:textColor="@color/khoi_on_red"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="bottom|end"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="0dp"
+                android:layout_height="12dp"
+                android:layout_marginStart="14dp"
+                android:layout_marginBottom="16dp"
+                android:layout_weight="1"
+                android:importantForAccessibility="no"
+                android:scaleType="matrix"
+                android:src="@drawable/khoi_code" />
+
+            <ImageView
+                android:id="@+id/widget_out"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:adjustViewBounds="true"
+                android:foreground="@drawable/khoi_press"
+                android:scaleType="fitEnd"
+                android:src="@drawable/khoi_add" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

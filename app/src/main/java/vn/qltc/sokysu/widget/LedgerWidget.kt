@@ -28,9 +28,12 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import vn.qltc.sokysu.Skin
 import vn.qltc.sokysu.data.LedgerDatabase
 import vn.qltc.sokysu.data.exchange
 import vn.qltc.sokysu.data.overviewOf
+import vn.qltc.sokysu.khoi.widget.widgetFace as blockFace
+import vn.qltc.sokysu.khoi.widget.widgetViews as blockViews
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.stringsFor
 import java.time.LocalDate
@@ -97,8 +100,11 @@ class LedgerWidget : AppWidgetProvider() {
             val dao = LedgerDatabase.open(context).ledger()
             // The same queries, in the same order, as the snapshot behind Today.
             val view = overviewOf(dao.entries().first(), dao.cards().first(), dao.goals().first(), dao.dayChecks().first(), LocalDate.now(), s, dao.exchange().first())
-            val face = widgetFace(view, hidden(context), s)
-            ids.forEach { id -> manager.updateAppWidget(id, everySize(manager.getAppWidgetOptions(id)) { widgetViews(context, face, it, s) }) }
+            val draw: (SizeF) -> RemoteViews = when (Skin.saved(context)) {
+                Skin.CLASSIC -> widgetFace(view, hidden(context), s).let { face -> { widgetViews(context, face, it, s) } }
+                Skin.BLOCK -> blockFace(view, hidden(context), s).let { face -> { blockViews(context, face, it, s) } }
+            }
+            ids.forEach { id -> manager.updateAppWidget(id, everySize(manager.getAppWidgetOptions(id), draw)) }
         }
 
         internal fun nextDay(now: ZonedDateTime): ZonedDateTime = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)

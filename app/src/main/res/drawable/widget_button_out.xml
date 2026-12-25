@@ -2,8 +2,9 @@
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/widget_press">
     <item>
         <shape android:shape="rectangle">
-            <corners android:bottomLeftRadius="@dimen/widget_radius" />
-            <solid android:color="@color/widget_text" />
+            <corners android:radius="8dp" />
+            <gradient android:angle="270" android:startColor="@color/widget_carmine" android:endColor="@color/widget_carmine_deep" />
+            <stroke android:width="1dp" android:color="#C7FAE6B5" />
         </shape>
     </item>
 </ripple>
