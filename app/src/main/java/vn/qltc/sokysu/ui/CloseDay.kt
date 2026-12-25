@@ -14,6 +14,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,8 +36,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -285,7 +285,7 @@ private fun Steps(step: Int, count: Int) {
 private val STEP = efStyle(15, 20, FontWeight.Medium).tabular()
 
 @Composable
-private fun Ask(text: String, hint: String? = null) = Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp)) {
+private fun Ask(text: String, hint: String? = null) = Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 9.dp)) {
     Text(text, Modifier.semantics { heading() }, style = QUESTION)
     hint?.let { Text(it, Modifier.padding(top = 4.dp), color = Ef.colors.textMuted, style = EfType.ui) }
 }
@@ -300,11 +300,15 @@ private fun atLeast(height: Int) = (height * LocalDensity.current.fontScale.coer
 private fun AskCategory(entry: Entry, today: LocalDate, entries: List<Entry>, pick: (String) -> Unit) {
     val s = LocalStrings.current
     val guess = remember(entry.id) { suggestCategory(entry.merchant, entries).takeIf { it != OTHER } }
-    UnderHero(atLeast(168), Modifier.fillMaxSize(), 268.dp, hero = { Unsorted(entry, today) }) {
+    UnderHero(atLeast(180), Modifier.fillMaxSize(), 268.dp, hero = { Unsorted(entry, today) }) {
         Column(Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 16.dp), Arrangement.spacedBy(EfSpace.bars)) {
             Ask(s.pick("Khoản này thuộc về đâu?", "Where does this belong?"))
             guess?.let { Tile(s.categoryLabel(it), icon = efCategoryIcon(it), note = s.pick("Gợi ý", "Suggested"), selected = true, wide = true, height = 56.dp) { pick(it) } }
-            Pairs(categories.filter { it != guess && it != OTHER }) { category, cell -> Tile(s.categoryLabel(category), cell, efCategoryIcon(category)) { pick(category) } }
+            val rest = categories.filter { it != guess && it != OTHER }
+            Pairs(rest) { category, cell ->
+                val alone = rest.size % 2 == 1 && category == rest.last()
+                Tile(s.categoryLabel(category), cell, efCategoryIcon(category), wide = alone) { pick(category) }
+            }
             Tile(s.pick("Đúng là khoản khác", "Really is other"), icon = efCategoryIcon(OTHER), wide = true) { pick(OTHER) }
         }
     }
@@ -321,10 +325,8 @@ private fun Unsorted(entry: Entry, today: LocalDate) {
     val amount = moneyText(entry.amount, entry.currency)
     Layout(
         content = {
-            Column {
-                Text(at, color = colors.textMuted, style = EfType.ui, maxLines = 1)
-                Text(entry.merchant, Modifier.padding(top = 2.dp, bottom = 6.dp), style = MERCHANT, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+            Text(at, color = colors.textMuted, style = EfType.ui, maxLines = 1)
+            Text(entry.merchant, Modifier.padding(top = 2.dp, bottom = 6.dp), style = if (entry.merchant.length > 18) EfType.title else MERCHANT, maxLines = 4, overflow = TextOverflow.Ellipsis)
             EfFixedText(amount, colors.text, 44.dp, 44.dp)
         },
         modifier = Modifier.clearAndSetSemantics { contentDescription = "${entry.merchant}, $amount, $at" }.drawWithCache {
@@ -338,16 +340,21 @@ private fun Unsorted(entry: Entry, today: LocalDate) {
                 drawText(mark, EfFill.ink, place)
             }
         },
-    ) { (words, sum), constraints ->
+    ) { (moment, words, sum), constraints ->
         val left = 24.dp.roundToPx()
         val side = left + 14.dp.roundToPx()
-        val name = words.measure(Constraints(maxWidth = (constraints.maxWidth * .5f).toInt() - side))
-        val number = sum.measure(Constraints(maxWidth = (constraints.maxWidth * .58f).toInt() - side))
-        foot = maxOf(constraints.maxWidth * .43f, (side + number.width).toFloat())
         val low = constraints.maxHeight - 22.dp.roundToPx()
+        // The edge leans to the left: the higher a line stands, the longer it may be.
+        val time = moment.measure(Constraints(maxWidth = (constraints.maxWidth * .6f).toInt() - left))
+        val number = sum.measure(Constraints(maxWidth = (constraints.maxWidth * .58f).toInt() - side))
+        val name = words.measure(
+            Constraints(maxWidth = (constraints.maxWidth * .5f).toInt() - side, maxHeight = (low - number.height - time.height - 8.dp.roundToPx()).coerceAtLeast(0)),
+        )
+        foot = maxOf(constraints.maxWidth * .43f, (side + number.width).toFloat())
         layout(constraints.maxWidth, constraints.maxHeight) {
             number.place(left, low - number.height)
             name.place(left, low - number.height - name.height)
+            time.place(left, low - number.height - name.height - time.height)
         }
     }
 }
@@ -362,7 +369,7 @@ private fun AskCard(entry: Entry, today: LocalDate, state: Snapshot, pick: (Stri
         atLeast(250), Modifier.fillMaxSize(), 342.dp,
         hero = {
             Column(Modifier.padding(start = EfSpace.gutter, top = 18.dp)) {
-                WalletArt(entry.cardRaw, Modifier.weight(1f))
+                WalletArt(entry.cardRaw, Modifier.weight(1f).padding(start = 24.dp))
                 EfBar(entry.merchant, Modifier.padding(top = 16.dp, end = EfSpace.gutter), efCategoryIcon(entry.category), note = time, amount = moneyText(entry.amount, entry.currency))
             }
         },
@@ -406,7 +413,7 @@ private fun WalletArt(raw: String, modifier: Modifier) {
             drawRect(EfFill.ink, Offset(0f, (size.height - line) / 2), Size(size.width, line))
         })
         if (digits == null && name.isNotEmpty()) Column(Modifier.align(Alignment.BottomStart).semantics(mergeDescendants = true) {}) {
-            Text(name, color = EfFill.ink, style = CARD_NAME, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(name, color = EfFill.ink, style = if (name.length > 20) CARD_LONG else CARD_NAME, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(label, Modifier.padding(top = 6.dp).background(EfFill.ink).padding(horizontal = 8.dp), color = EfFill.accent, style = CHIP, maxLines = 1)
         } else {
             if (name.isNotEmpty()) Text(
@@ -423,6 +430,7 @@ private fun WalletArt(raw: String, modifier: Modifier) {
 
 private val CARD_BRAND = efStyle(22, 32, FontWeight.Bold)
 private val CARD_NAME = efStyle(36, 42, FontWeight.Black)
+private val CARD_LONG = efStyle(26, 32, FontWeight.Black)
 private val CHIP = efStyle(12, 19, FontWeight.Medium, .05.em)
 
 /** A bar half as tall again, for a choice between a few things that matters. */
@@ -456,11 +464,11 @@ private fun ConfirmDay(rows: List<Entry>, entries: List<Entry>, exchange: Exchan
         if (quiet) s.pick("Hôm qua không chi gì?", "Nothing spent yesterday?") else s.pick("Sổ hôm qua đủ chưa?", "Is yesterday complete?")
     }
     Column(Modifier.fillMaxSize().padding(horizontal = EfSpace.gutter)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp)) {
             Text(title, Modifier.semantics { heading() }, style = QUESTION)
             Bill(rows, entries, exchange, quiet)
         }
-        EfBar(s.pick("Thêm khoản còn thiếu", "Add a missing entry"), Modifier.padding(bottom = 16.dp), EfIcons.Plus, tail = EfIcons.ChevronRight, onClick = add)
+        EfBar(s.pick("Thêm khoản còn thiếu", "Add a missing entry"), Modifier.padding(top = 8.dp, bottom = 16.dp), EfIcons.Plus, tail = EfIcons.ChevronRight, onClick = add)
     }
 }
 
@@ -574,7 +582,7 @@ private fun ColumnScope.Finished(view: Overview, close: () -> Unit) {
     val streak = view.streak
     DarkStatusIcons()
     val status = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
-    UnderHero(atLeast(330), Modifier.weight(1f), 488.dp + status, hero = { StreakArt(streak.current, close) }) {
+    UnderHero(300.dp + status, Modifier.weight(1f), 488.dp + status, hero = { StreakArt(streak.current, close) }) {
         Column(Modifier.padding(horizontal = EfSpace.gutter).padding(top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(EfSpace.bars)) {
             EfDays(streak.week.mapIndexed { i, (day, closed) ->
                 EfDay(s.shortWeekday(day.dayOfWeek), "${day.dayOfMonth}", closed, s.pick("Chưa", "Open"), current = i == streak.week.lastIndex)
@@ -635,7 +643,7 @@ private fun StreakArt(days: Int, close: () -> Unit) {
             Layout(
                 content = {
                     Icon(FLAME, null, Modifier.fillMaxSize().graphicsLayer { scaleX = pop.value; scaleY = pop.value }, EfFill.ink)
-                    EfFixedText("$days", EfFill.accent, 200.dp, 160.dp, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
+                    EfFixedText("$days", EfFill.accent, 200.dp, 160.dp)
                     Text(unit.uppercase(), Modifier.background(EfFill.ink).padding(horizontal = 20.dp), color = EfFill.white, style = RIBBON, maxLines = 1)
                     Spacer(Modifier.fillMaxSize().background(EfFill.ink))
                 },
@@ -643,17 +651,19 @@ private fun StreakArt(days: Int, close: () -> Unit) {
             ) { (flame, number, ribbon, rule), constraints ->
                 // In the design the field below the header is 424 dp tall, and the flame 330 of them.
                 val part = constraints.maxHeight / 424f
+                val shrink = part / density
                 val picture = (330 * part).toInt()
                 val art = flame.measure(Constraints.fixed(picture, picture))
-                // EfFixedText only shrinks to a width, so a smaller flame asks for a narrower number.
-                val figure = number.measure(Constraints(maxWidth = (picture * .6f).toInt()))
+                val figure = number.measure(Constraints(maxWidth = 198.dp.roundToPx()))
                 val words = ribbon.measure(Constraints(maxWidth = constraints.maxWidth))
                 val line = rule.measure(Constraints.fixed(constraints.maxWidth, 3.dp.roundToPx()))
                 val top = (14 * part).toInt()
                 val tie = (318 * part).toInt()
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     art.place((constraints.maxWidth - picture) / 2, top)
-                    figure.place((constraints.maxWidth - figure.width) / 2, (222 * part).toInt() - figure.height / 2)
+                    figure.placeWithLayer((constraints.maxWidth - figure.width) / 2, (222 * part).toInt() - figure.height / 2) {
+                        scaleX = shrink * pop.value; scaleY = scaleX
+                    }
                     line.place(0, tie + (words.height - line.height) / 2)
                     words.place((constraints.maxWidth - words.width) / 2, tie)
                 }

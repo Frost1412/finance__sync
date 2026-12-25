@@ -21,12 +21,12 @@ import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.BACKSPACE
 import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.Entry
+import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.LedgerIndex
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.Rate
-import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.streak
 import vn.qltc.sokysu.data.typedText
 
@@ -84,9 +84,9 @@ class LogAndCloseTest : AppShots() {
         press("Đổi loại tiền")
         shot("ghi-loai-tien-$surface")
         press("Đồng")
-        press("TIỀN VÀO")
+        press("Tiền vào")
         repeat(4) { keys(BACKSPACE) }
-        keys("1", "8", "5", "000", "000")
+        keys("1", "8", "5", "0", "0", "000")
         shot("ghi-vao-$surface")
     }
 
@@ -131,6 +131,7 @@ class LogAndCloseTest : AppShots() {
     @Test fun roughData() {
         val long = "Nhà hàng Hải sản Biển Đông chi nhánh Quận 7"
         quick(true, ledger(entry(long, 1_250_000, "VND")), template = entry(long, 123_456_789, "VND", day = today))
+        press("Ăn uống")
         shot("kho-ghi-dai")
         closing(false, ledger(entry(long, 1_250_000, "VND", OTHER)))
         shot("kho-danh-muc")
@@ -163,14 +164,19 @@ class LogAndCloseTest : AppShots() {
         val first = quick(true)
         keys("1", "2", "8", ",", "5", "0")
         shot("$name-ghi-ra")
-        press("TIỀN VÀO")
+        press("Tiền vào")
         shot("$name-ghi-vao")
+        press("Tiền ra")
         first.insets(top = 28, bottom = 24)
-        press("TIỀN RA")
         shot("$name-ghi-thanh")
         first.insets(top = 28, bottom = 24, keyboard = height * 2 / 5)
         shot("$name-ghi-ban-phim")
+        quick(true, ledger(entry("Phở", 65_000, "VND")), template = entry("Nhà hàng Hải sản Biển Đông", 123_456_789, "VND"))
+        press("Lúc nào")
+        press("Hôm qua")
+        shot("$name-ghi-dai")
         quick(false, lang = AppLang.EN, guided = true)
+        keys("4", "5", "6")
         shot("$name-ghi-en")
         val (kiosk, rossmann) = listOf("Kiosk 24", "Rossmann").map { merchant -> sample.entries.first { it.merchant == merchant && it.date == today.toString() } }
         closing(true, ledger(kiosk))
@@ -231,12 +237,12 @@ class LogAndCloseTest : AppShots() {
     @Test fun incomeInDongOnAnotherDay() {
         val model = showApp()
         press("Ghi")
-        press("TIỀN VÀO")
+        press("Tiền vào")
         assertTrue(sees("Cách nhận: Chuyển khoản"))
         assertTrue(chosen("Lương"))
         press("Đổi loại tiền, đang là EUR")
         press("Đồng")
-        keys("1", "8", "5", "000", "000")
+        keys("1", "8", "5", "0", "0", "000")
         assertTrue(sees("18.500.000\u00a0₫"))
         press("Thưởng")
         press("Lúc nào")

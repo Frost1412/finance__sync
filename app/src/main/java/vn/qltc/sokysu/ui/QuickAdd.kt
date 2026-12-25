@@ -1,9 +1,10 @@
 package vn.qltc.sokysu.ui
 
+import android.content.res.Configuration
 import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -53,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -397,21 +398,22 @@ private fun AmountHero(amount: () -> String, currency: String, kind: Kind, turn:
             val filled = incoming && height >= 250.dp.toPx()
             val margin = if (filled) 0 else minOf(22.dp.roundToPx(), height / 10)
             val room = (height - margin - foot - 10.dp.roundToPx()).coerceAtLeast(1)
-            // Next to the currency the number may use the full height, above it the full width: whichever makes it larger.
+            // Next to the currency the number may use the full height but only the width up to it. Further up the edge leans
+            // away, which leaves more width: whichever makes the number larger.
             val probe = 40.dp.roundToPx()
-            val slope = number.maxIntrinsicWidth(probe).toFloat() / probe
-            val beside = minOf(room.toFloat(), (unitLeft - left - 30.dp.toPx()) / slope)
-            val above = minOf(room.toFloat(), unitTop - margin - 8.dp.toPx(), (if (filled) width - 92.dp.toPx() else width * .745f) / slope)
-            val digits = number.measure(
-                Constraints(turnBar.width, (width - left).coerceAtLeast(turnBar.width), 0, maxOf(beside, above, 1f).roundToInt()),
-            )
+            val ratio = number.maxIntrinsicWidth(probe).toFloat() / probe
+            val free = unitLeft - left - 22.dp.toPx()
+            val high = unitTop - margin - 6.dp.toPx()
+            val above = minOf(room.toFloat(), high, if (filled) (width - 92.dp.toPx()) / ratio else minOf((free + LEAN * high) / (ratio + LEAN), width * .745f / ratio))
+            val best = if (filled) above else maxOf(above, minOf(room.toFloat(), free / ratio))
+            val digits = number.measure(Constraints(turnBar.width, (width - left).coerceAtLeast(turnBar.width), 0, maxOf(best, 1f).roundToInt()))
             val numberTop = if (filled) (height - digits.height - foot) / 2 else margin
             val wordsTop = numberTop + digits.height + 8.dp.roundToPx()
             slab = if (filled) {
                 val low = width * .56f
                 val edge = unitLeft - 8.dp.toPx()
-                val high = (height + (unitTop - height) / (edge - low) * (width - low)).coerceIn(0f, height.toFloat())
-                listOf(Offset.Zero, Offset(width.toFloat(), 0f), Offset(width.toFloat(), high), Offset(low, height.toFloat()), Offset(0f, height.toFloat()))
+                val side = (height + (unitTop - height) / (edge - low) * (width - low)).coerceIn(0f, height.toFloat())
+                listOf(Offset.Zero, Offset(width.toFloat(), 0f), Offset(width.toFloat(), side), Offset(low, height.toFloat()), Offset(0f, height.toFloat()))
             } else {
                 val (from, to) = slant(
                     width.toFloat(), height.toFloat(), left + digits.width + 34.dp.toPx(),
@@ -433,17 +435,21 @@ private fun AmountHero(amount: () -> String, currency: String, kind: Kind, turn:
     }
 }
 
+/** How far the edge may lean: dp to the side for each dp down. Any flatter and the slab turns into a wedge. */
+private const val LEAN = 1.6f
+
 /** Where a slanted edge starts at the top and ends at the foot so that [before] stay left of it and [after] right of it. */
 private fun slant(width: Float, height: Float, wish: Float, before: List<Offset>, after: Offset): Pair<Float, Float> {
     val from = wish.coerceIn(width * .74f, width * .97f)
-    val usual = (minOf(width * .62f, from - width * .22f) - from) / height
-    for (part in listOf(1f, .6f, .3f, 0f, 1.6f, 2.4f, 4f)) {
-        val fall = usual * part
-        val least = before.maxOf { it.x - fall * it.y }
-        val most = after.x - fall * after.y
-        if (least <= most) return from.coerceIn(least, most).let { it to it + fall * height }
+    var fall = (minOf(width * .62f, from - width * .22f) - from) / height
+    for (point in before) {
+        val turn = (after.x - point.x) / (after.y - point.y)
+        fall = if (point.y < after.y) minOf(fall, turn) else if (point.y > after.y) maxOf(fall, turn) else fall
     }
-    return after.x to after.x
+    fall = minOf(fall, 0f)
+    val most = after.x - fall * after.y
+    val top = from.coerceIn(minOf(before.maxOf { it.x - fall * it.y }, most), most)
+    return top to top + fall * height
 }
 
 @Composable
@@ -452,19 +458,23 @@ private fun Directions(kind: Kind, turn: (Kind) -> Unit) {
     val colors = Ef.colors
     val incoming = kind == Kind.INCOME
     val rim = if (incoming) EfFill.ink else colors.textMuted
+    val ways = listOf(Triple(Kind.EXPENSE, s.pick("Tiền ra", "Money out"), EfIcons.ArrowUp), Triple(Kind.INCOME, s.kindTitle(Kind.INCOME), EfIcons.ArrowDown))
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val names = remember(s, density) { with(density) { ways.sumOf { measurer.measure(it.second.uppercase(), DIRECTION, softWrap = false).size.width }.toDp() } }
+    // The arrows only underline the words. They go when there is no room for them beside the currency.
+    val arrows = names + 236.dp <= LocalConfiguration.current.screenWidthDp.dp
     Row(Modifier.selectableGroup()) {
-        listOf(
-            Triple(Kind.EXPENSE, s.pick("Tiền ra", "Money out"), EfIcons.ArrowUp), Triple(Kind.INCOME, s.kindTitle(Kind.INCOME), EfIcons.ArrowDown),
-        ).forEach { (way, name, icon) ->
+        ways.forEach { (way, name, icon) ->
             val on = way == kind
             val ink = when { on && incoming -> LIME; on -> colors.canvas; incoming -> EfFill.ink; else -> colors.text }
             Row(
-                Modifier.height(32.dp).selectable(on, role = Role.Tab) { turn(way) }.drawBehind {
+                Modifier.height(32.dp).selectable(on, role = Role.Tab) { turn(way) }.semantics { contentDescription = name }.drawBehind {
                     if (on) drawRect(if (incoming) EfFill.ink else colors.text) else drawRim(rim, 0f)
-                }.padding(start = 10.dp, end = 12.dp),
+                }.padding(start = 10.dp, end = if (arrows) 12.dp else 10.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
             ) {
-                Icon(icon, null, Modifier.size(13.dp), ink)
+                if (arrows) Icon(icon, null, Modifier.size(13.dp), ink)
                 Text(name.uppercase(), color = ink, style = DIRECTION, maxLines = 1)
             }
         }
@@ -636,12 +646,14 @@ internal fun <T> Pairs(items: List<T>, modifier: Modifier = Modifier, cell: @Com
         }
     }
 
-/** Payment and time side by side. The time is never cut: when it needs more than half, the payment gives way. */
+/** Payment and time side by side, in halves as long as both fit. The longer one takes what the other can spare; the time is never cut. */
 @Composable
 private fun Slots(content: @Composable () -> Unit) = Layout(content) { (payment, time), constraints ->
     val gap = EfSpace.bars.roundToPx()
     val half = (constraints.maxWidth - gap) / 2
-    val second = time.maxIntrinsicWidth(Constraints.Infinity).coerceIn(half, constraints.maxWidth * 5 / 8)
+    val needed = time.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(constraints.maxWidth * 5 / 8)
+    val left = constraints.maxWidth - gap - payment.maxIntrinsicWidth(Constraints.Infinity)
+    val second = if (left < half) maxOf(left, needed) else maxOf(half, needed)
     val end = time.measure(Constraints(second, second))
     val start = payment.measure(Constraints(constraints.maxWidth - gap - second, constraints.maxWidth - gap - second, end.height))
     layout(constraints.maxWidth, maxOf(start.height, end.height)) {
@@ -657,16 +669,20 @@ private fun MerchantField(value: String, question: String, change: (String) -> U
     val colors = Ef.colors
     val focus = LocalFocusManager.current
     val optional = s.pick("Không bắt buộc", "Optional")
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
     BasicTextField(
         value, change, Modifier.fillMaxWidth().semantics { contentDescription = "$question $optional" },
         singleLine = true, textStyle = EfType.bar.copy(color = colors.text), cursorBrush = SolidColor(if (colors.dark) EfFill.accent else EfFill.ink),
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { focus.clearFocus() },
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { focus.clearFocus() }, interactionSource = source,
         decorationBox = { field ->
             Row(Modifier.heightIn(min = SLOT).barFace(46.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(46.dp), Alignment.Center) { Icon(EfIcons.Pin, null, Modifier.size(22.dp), colors.text) }
                 Box(Modifier.weight(1f).padding(start = 14.dp, end = 12.dp)) {
+                    // A field shows whatever part it was scrolled to; at rest the start of a long name says more.
                     if (value.isEmpty()) Text(question, Modifier.clearAndSetSemantics {}, color = colors.textMuted, style = EfType.bar, maxLines = 1)
-                    field()
+                    else if (!focused) Text(value, Modifier.clearAndSetSemantics {}, color = colors.text, style = EfType.bar, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.alpha(if (focused) 1f else 0f)) { field() }
                 }
                 if (value.isEmpty()) Text(optional, Modifier.clearAndSetSemantics {}, color = colors.textMuted, style = EfType.ui, maxLines = 1)
                 else Icon(EfIcons.Edit, null, Modifier.size(16.dp), colors.textMuted)
@@ -764,7 +780,12 @@ internal fun PickDate(start: LocalDate, latest: LocalDate, close: () -> Unit, pi
                 )
             },
             dismissButton = { EfButton(s.close, close, icon = EfIcons.Close, tone = EfTone.Tertiary, line = false) },
-        ) { DatePicker(state, title = null, headline = null, showModeToggle = false) }
+        ) {
+            // Month names and the first day of the week follow the phone's language here, unless told otherwise.
+            val here = LocalConfiguration.current
+            val inOurs = remember(here, s) { Configuration(here).apply { setLocale(s.dateLocale) } }
+            CompositionLocalProvider(LocalConfiguration provides inOurs) { DatePicker(state, title = null, headline = null, showModeToggle = false) }
+        }
     }
 }
 
@@ -779,7 +800,7 @@ internal fun PickTime(start: LocalTime, close: () -> Unit, pick: (LocalTime) -> 
         EfDialog(
             s.pick("Đổi giờ", "Change time"), close, dark = Ef.colors.dark,
             actions = {
-                EfButton(s.close, close, Modifier.weight(1f), EfIcons.Close, EfTone.Tertiary)
+                EfButton(s.close, close, Modifier.weight(.7f), EfIcons.Close, EfTone.Tertiary)
                 EfButton(s.pick("Dùng giờ này", "Use this time"), { pick(LocalTime.of(state.hour, state.minute)) }, Modifier.weight(1f), EfIcons.Check)
             },
         ) { TimePicker(state, Modifier.align(Alignment.CenterHorizontally)) }
@@ -833,7 +854,7 @@ fun CategoryGrid(selected: String, options: List<String> = categories, pick: (St
         options.maxOf { measurer.measure(s.categoryLabel(it), EfType.captionStrong, softWrap = false, maxLines = 1).size.width }.toFloat()
     }
     fun cell(columns: Int) = with(density) { ((maxWidth - EfSpace.bars * (columns - 1)) / columns - 4.dp).toPx() }
-    val columns = (5 downTo 3).firstOrNull { cell(it) >= widest * .84f } ?: 3
+    val columns = (5 downTo 3).firstOrNull { cell(it) >= widest * .77f } ?: 3
     val style = EfType.captionStrong.run { copy(fontSize = fontSize * (cell(columns) / widest).coerceIn(.6f, 1f)) }
     val height = if (LocalConfiguration.current.screenHeightDp < SHORT) 58.dp else 66.dp
     Column(Modifier.selectableGroup(), Arrangement.spacedBy(EfSpace.bars)) {
