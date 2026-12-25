@@ -5,4 +5,6 @@
     <color name="khoi_muted">#FFC4C2C2</color>
     <color name="khoi_rail">#FF3C4143</color>
     <color name="khoi_grid">#1FFFFDFD</color>
+    <color name="khoi_warning">#FF9393</color>
+    <color name="khoi_highlight">#FFE600</color>
 </resources>

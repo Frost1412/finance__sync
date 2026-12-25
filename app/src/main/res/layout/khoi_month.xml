@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/KhoiFill"
+    android:background="@drawable/khoi_panel">
+
+    <LinearLayout
+        android:id="@+id/widget_content"
+        style="@style/KhoiFill"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_title"
+            style="@style/KhoiWidgetTitle"
+            android:textColor="@color/khoi_on_slab" />
+
+        <TextView
+            android:id="@+id/widget_figure"
+            style="@style/KhoiWidgetFigure" />
+
+        <TextView
+            android:id="@+id/widget_detail"
+            style="@style/WidgetTitle"
+            android:layout_marginBottom="2dp"
+            android:textColor="@color/khoi_muted"
+            android:textStyle="normal" />
+
+        <ImageView
+            android:id="@+id/widget_chart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:adjustViewBounds="true"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
+</FrameLayout>

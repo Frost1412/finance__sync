@@ -3,7 +3,6 @@ package vn.qltc.sokysu.khoi.widget
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import vn.qltc.sokysu.khoi.ControlBar
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfBar
@@ -44,8 +42,17 @@ fun WidgetPanel(modifier: Modifier = Modifier) {
             ControlBar(amounts) {
                 EfSegmented(listOf(s.pick("Hiện", "Show"), s.pick("Ẩn", "Hide")), if (hidden) 1 else 0, { LedgerWidget.hide(context, it == 1); hidden = it == 1 }, amounts)
             }
-            if (!byHand) EfBar(s.pick("Thêm widget", "Add widget"), tail = EfIcons.ChevronRight, onClick = { byHand = !manager.requestPinAppWidget(WidgetKind.DAY.component(context), null, null) })
-            else Text(s.pick("Để thêm widget: ", "To add the widget: ") + addByHand(s).replaceFirstChar(Char::lowercase), Modifier.padding(top = 5.dp), color = Ef.colors.textMuted, style = EfType.ui)
+            Text(s.pick("Chín kiểu widget, đặt bao nhiêu cái cũng được. Widget luôn dùng sổ thật, không dùng sổ mẫu.",
+                "Nine kinds, place as many as you like. Widgets always use your real ledger, never the sample."),
+                color = Ef.colors.textMuted, style = EfType.ui)
+            if (byHand) Text(addByHand(s), color = Ef.colors.textMuted, style = EfType.ui)
+            WidgetKind.entries.forEach { kind ->
+                EfBar(kind.title(s), tail = if (byHand) null else EfIcons.ChevronRight,
+                    note = if (byHand) null else s.pick("Thêm widget", "Add widget"),
+                    onClick = if (byHand) null else ({
+                        byHand = !manager.requestPinAppWidget(kind.component(context), null, null)
+                    }))
+            }
         }
     }
 }

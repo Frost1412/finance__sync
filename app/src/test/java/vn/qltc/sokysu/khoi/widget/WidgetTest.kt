@@ -55,6 +55,9 @@ import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.stringsFor
 import vn.qltc.sokysu.widget.LedgerWidget
 import vn.qltc.sokysu.widget.WidgetAction
+import vn.qltc.sokysu.widget.WidgetKind
+import vn.qltc.sokysu.widget.WidgetData
+import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.widget.everySize
 import vn.qltc.sokysu.widget.openApp
 
@@ -269,6 +272,25 @@ class WidgetTest {
     }
 
     /** Every state on a launcher's grey, light and dark; the pictures for the widget picker of Android 11 and older come from here. */
+    @Test
+    fun allNineFollowSkinAndLanguage() {
+        for (lang in AppLang.entries) for (mode in listOf("night", "notnight")) {
+            RuntimeEnvironment.setQualifiers("${lang.code}-$mode-xhdpi")
+            val data = WidgetData(noLimit, emptyList(), emptyList(), emptyList(), emptyList(), Exchange(),
+                emptyList(), emptyList(), today, stringsFor(lang), false)
+            WidgetKind.entries.forEach { kind ->
+                Skin.save(app, Skin.CLASSIC)
+                val classic = kind.draw(app, data, MEDIUM)
+                Skin.save(app, Skin.BLOCK)
+                val block = kind.draw(app, data, MEDIUM)
+                assertTrue(app.resources.getResourceEntryName(block.layoutId).startsWith("khoi_"))
+                assertFalse(classic.layoutId == block.layoutId)
+                val view = frame(block.apply(app as Context, FrameLayout(app)), MEDIUM)
+                picture("nine-${lang.code}-$mode-${kind.name}", view)
+            }
+        }
+    }
+
     @Test
     fun drawsEveryState() {
         val before = spent(3_000, today.minusDays(2))
