@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -122,7 +123,11 @@ private fun BarFrame(
         if (headed) Box(Modifier.width(head), Alignment.Center) {
             val ink = when { !enabled -> colors.textDisabled; selected -> EfFill.ink; else -> colors.text }
             if (icon != null) Icon(icon, null, Modifier.size(22.dp), ink)
-            else Text(lead.orEmpty(), color = ink, style = EfType.uiStrong.tabular(), maxLines = 1, softWrap = false)
+            else {
+                // A time or a date just fits the head, so it stops growing before it touches the edges.
+                val shrink = if (lead.orEmpty().length < 5) 1f else minOf(1f, 1.15f / LocalDensity.current.fontScale)
+                Text(lead.orEmpty(), color = ink, style = EfType.uiStrong.tabular().run { copy(fontSize = fontSize * shrink) }, maxLines = 1, softWrap = false)
+            }
         }
         content()
     }

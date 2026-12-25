@@ -231,7 +231,8 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         }
     }
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
-    val covered = quick != null || closing != null || limit != null || rate != null || guide != null
+    val covered = quick != null || closing != null || limit != null || rate != null || guide != null ||
+        modal is Sheet.Edit || modal is Sheet.Detail || modal is Sheet.Split || modal is Sheet.Refund
     val journal = JournalActions(
         { filter = it }, ::openDay, { modal = Sheet.Detail(it) }, { modal = Sheet.Split(it) }, { if (it == null) add() else add(it) },
     )
@@ -323,7 +324,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
             is Sheet.Split -> SplitForm(model, state.activeEntries.filter { it.id in sheet.ids }, ::close, ::notice)
             is Sheet.Card -> CardForm(model, sheet.card, ::close)
             is Sheet.Fund -> state.cards.find { it.id == sheet.cardId }?.let { FundForm(model, state, it, sheet.reconcile, ::close) }
-            is Sheet.Refund -> state.activeEntries.find { it.id == sheet.entryId }?.let { RefundForm(model, state, it, ::close) }
+            is Sheet.Refund -> state.activeEntries.find { it.id == sheet.entryId }?.let { RefundForm(model, state, it) { modal = Sheet.Detail(it.id) } }
             Sheet.Connection -> ConnectionForm(model, connection, ::close)
             null -> Unit
         }

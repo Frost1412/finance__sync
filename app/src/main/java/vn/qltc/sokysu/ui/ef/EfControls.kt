@@ -219,7 +219,7 @@ private fun CheckFace(checked: Boolean, enabled: Boolean, pressed: Boolean) {
 fun EfTextField(
     value: String, onValueChange: (String) -> Unit, label: String?, modifier: Modifier = Modifier, placeholder: String = "",
     hint: String? = null, error: String? = null, description: String? = null, icon: ImageVector? = null, prefix: String? = null,
-    suffix: String? = null, clearable: Boolean = false, required: Boolean = false, enabled: Boolean = true, singleLine: Boolean = true,
+    suffix: String? = null, clearable: Boolean = false, required: Boolean = false, enabled: Boolean = true, singleLine: Boolean = true, minLines: Int = 1,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val colors = Ef.colors
@@ -235,7 +235,7 @@ fun EfTextField(
                 (description ?: label)?.let { contentDescription = it }
                 error?.let { error(it) }
             },
-            enabled = enabled, singleLine = singleLine, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+            enabled = enabled, singleLine = singleLine, minLines = minLines, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             interactionSource = source, textStyle = EfType.body.copy(color = ink), cursorBrush = SolidColor(if (colors.dark) EfFill.accent else EfFill.ink),
             decorationBox = { inner ->
                 Row(

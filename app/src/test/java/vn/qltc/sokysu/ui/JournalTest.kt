@@ -145,7 +145,7 @@ class JournalTest : AppShots() {
             shot("6-sua-thoi-gian-$name")
             tap("Ngày 25.12.2026")
             shot("6-chon-ngay-$name")
-            tap("Quay lại")
+            tap("Đóng")
             tap("Giờ")
             shot("6-chon-gio-$name")
             show(dark) { SplitForm(model, listOf(demo.named("Trattoria Aurora")), {}) {} }
@@ -316,9 +316,10 @@ class JournalTest : AppShots() {
         find("Kiosk am Eck").let { assertEquals(listOf<Any>(475L, "USD", "Mua sắm"), listOf(it.amount, it.currency, it.category)) }
 
         // Two partial refunds, then one too many.
+        wait { finds("REWE City") }
+        tap("REWE City 28,90 €")
         repeat(2) {
-            wait { finds("REWE City") }
-            tap("REWE City 28,90 €")
+            wait { finds("Hoàn tiền") }
             tap("Hoàn tiền")
             fill("Số tiền hoàn", if (it == 0) "10" else "50")
             if (it == 0) shot("app-hoan")
@@ -328,7 +329,10 @@ class JournalTest : AppShots() {
         assertEquals(1_000L, now().entries.single { it.effectiveKind == Kind.REFUND }.amount)
         assertTrue(finds("Số tiền hoàn vượt quá phần có thể hoàn") && finds("18,90 €"))
         shot("app-hoan-loi")
+        // The entry is still open under the refund.
         tap("Đóng")
+        assertTrue(finds("Hoàn tiền"))
+        tap("Quay lại")
 
         // Split, copy, take the split back.
         wait { finds("Café am Markt") }

@@ -1,6 +1,5 @@
 package vn.qltc.sokysu.ui
 
-import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -46,18 +45,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.Typography
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -88,7 +80,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -112,10 +103,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneOffset
 import java.util.Locale
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
@@ -150,10 +139,8 @@ import vn.qltc.sokysu.ui.ef.EfButton
 import vn.qltc.sokysu.ui.ef.EfCheckbox
 import vn.qltc.sokysu.ui.ef.EfChoices
 import vn.qltc.sokysu.ui.ef.EfConfirm
-import vn.qltc.sokysu.ui.ef.EfDialog
 import vn.qltc.sokysu.ui.ef.EfFill
 import vn.qltc.sokysu.ui.ef.EfFixedText
-import vn.qltc.sokysu.ui.ef.EfFont
 import vn.qltc.sokysu.ui.ef.EfFooter
 import vn.qltc.sokysu.ui.ef.EfGauge
 import vn.qltc.sokysu.ui.ef.EfHeader
@@ -249,7 +236,7 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
                     }, s.merchantField)
                     val names = ((if (kind == Kind.INCOME.name) incomeCategories else categories) + category).distinct()
                     EfSelectBar(s.categoryField, names.map { EfOption(it, s.categoryLabel(it), efCategoryIcon(it)) }, category, { category = it })
-                    EfTextField(note, { note = it }, s.noteField, singleLine = false)
+                    EfTextField(note, { note = it }, s.noteField, singleLine = false, minLines = 2)
                 }
                 1 -> Column(verticalArrangement = Arrangement.spacedBy(EfSpace.x3)) {
                     EfChoices(buildList<EfOption<String>> {
@@ -346,8 +333,7 @@ private fun pastedAmount(text: String, currency: String): String {
     return if (split) whole.ifEmpty { "0" } + "," + plain.takeLast(cents) else whole
 }
 
-/** Date and time as two bars that open the phone-wide pickers. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Date and time as two bars that open the calendar and the clock. */
 @Composable
 internal fun MomentBars(date: String, time: String, setDate: (String) -> Unit, setTime: (String) -> Unit) {
     val s = LocalStrings.current
@@ -357,41 +343,12 @@ internal fun MomentBars(date: String, time: String, setDate: (String) -> Unit, s
         EfBar(s.dateField, role = Role.DropdownList, onClick = { picking = "date" }) { PillFace(displayDate(date)) }
         EfBar(s.timeField, role = Role.DropdownList, onClick = { picking = "time" }) { PillFace(time) }
     }
-    val back: @Composable (Modifier) -> Unit = { EfButton(s.cancel, done, it, EfIcons.Close, EfTone.Tertiary, line = false) }
-    val choose = Ef.strings.choose
-    if (picking == "date") {
-        val state = remember { DatePickerState(s.dateLocale, LocalDate.parse(date).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()) }
-        DatePickerDialog(done, {
-            EfButton(choose, {
-                state.selectedDateMillis?.let { setDate(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) }
-                done()
-            }, Modifier.padding(end = 10.dp, bottom = 10.dp), EfIcons.Check, line = false)
-        }, dismissButton = { back(Modifier) }, shape = RoundedCornerShape(4.dp)) { PickerFace { DatePicker(state, title = null, headline = null, showModeToggle = false) } }
-    }
-    if (picking == "time") {
-        val at = LocalTime.parse(time)
-        val state = rememberTimePickerState(at.hour, at.minute, is24Hour = true)
-        EfDialog(s.timeField, done, dark = Ef.colors.dark, actions = {
-            back(Modifier.weight(1f))
-            EfButton(choose, { setTime(String.format(Locale.ROOT, "%02d:%02d", state.hour, state.minute)); done() }, Modifier.weight(1f), EfIcons.Check, line = false)
-        }) { PickerFace { TimePicker(state, Modifier.align(Alignment.CenterHorizontally)) } }
-    }
+    if (picking == "date") PickDate(LocalDate.parse(date), LAST_DAY, done) { setDate(it.toString()); done() }
+    if (picking == "time") PickTime(LocalTime.parse(time), done) { setTime(String.format(Locale.ROOT, "%02d:%02d", it.hour, it.minute)); done() }
 }
 
-/** Material's pickers speak the phone's language in Roboto; here they follow the app. */
-@Composable
-private fun PickerFace(content: @Composable () -> Unit) {
-    val phone = LocalConfiguration.current
-    val locale = LocalStrings.current.dateLocale
-    CompositionLocalProvider(LocalConfiguration provides remember(phone, locale) { Configuration(phone).apply { setLocale(locale) } }) {
-        MaterialTheme(MaterialTheme.colorScheme, typography = PICKER_TYPE, content = content)
-    }
-}
-
-private val PICKER_TYPE = Typography().run {
-    fun TextStyle.own() = copy(fontFamily = EfFont)
-    copy(displayLarge = displayLarge.own(), bodyLarge = bodyLarge.own(), labelLarge = labelLarge.own(), titleSmall = titleSmall.own())
-}
+/** Entries may be dated ahead. */
+private val LAST_DAY = LocalDate.of(2100, 12, 31)
 
 // ---------- One entry ----------
 
