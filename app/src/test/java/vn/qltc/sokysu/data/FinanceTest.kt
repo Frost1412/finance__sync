@@ -159,7 +159,20 @@ class FinanceTest {
         assertEquals(listOf("CHF", "EUR"), choices.take(2))
         assertEquals(choices.distinct(), choices)
         assertTrue("VND" in choices)
+        assertTrue("USD" !in currencyChoices(emptyList()))
+        assertEquals(listOf("EUR", "VND"), currencyChoices(emptyList()).take(2))
         assertEquals(choices, choices.map(::currencyCode))
+    }
+
+    @Test
+    fun crossCurrencyVndCardLinksAndDeductsEuroExpenses() {
+        val vndCard = WalletCard(id = "vn-card", name = "Nguyen Kim Dinh", aliases = "Visa VN", currency = "VND", initial = 54_000_000L)
+        val euroBuy = Entry(id = "e-lidl", date = "2026-12-25", time = "10:00", amount = 5000, currency = "EUR", merchant = "LIDL", cardRaw = "Visa VN")
+        assertEquals(vndCard, resolveCard(euroBuy, listOf(vndCard)))
+        val rates = Exchange(listOf(Rate("VND", "27813", "EUR", "1", "2026-12-25")))
+        assertEquals(54_000_000L - 1_390_650L, balance(vndCard, listOf(euroBuy), emptyList(), rates))
+        assertEquals("≈\u00a01.390.650\u00a0₫", dualMoneyText(5000, "EUR", rates))
+        assertEquals("≈\u00a050,00\u00a0€", dualMoneyText(1_390_650L, "VND", rates))
     }
 
     @Test

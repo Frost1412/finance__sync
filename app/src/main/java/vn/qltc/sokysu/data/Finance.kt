@@ -59,9 +59,9 @@ private fun unitSymbol(currency: String) = when (currency) {
     else -> currency
 }
 
-/** What the currency button offers: the ones in use first, then common ones. Any other code goes through the full form. */
+/** What the currency button offers: EUR & VND always lead (no USD default clutter), while any currency already in use stays first. */
 fun currencyChoices(used: List<String>): List<String> =
-    (used + defaultCurrency + listOf("VND", "EUR", "USD", "GBP", "JPY", "KRW", "CNY", "THB", "SGD", "AUD")).distinct()
+    (used + listOf("EUR", "VND", "GBP", "JPY", "KRW", "CNY", "THB", "SGD", "AUD")).distinct()
 
 const val BACKSPACE = "⌫"
 
@@ -181,20 +181,27 @@ fun categorize(merchant: String): String {
 fun resolveCard(entry: Entry, cards: List<WalletCard>): WalletCard? {
     if (payMethod(entry) != null) return null
     val names = listOf(entry.cardRaw.trim(), entry.cardName.trim()).filter { it.isNotBlank() && it != UNKNOWN }
-    return cards.firstOrNull { it.id == entry.cardId } ?: cards.singleOrNull { card ->
-        card.currency == entry.currency && (listOf(card.name) + card.aliasList).any { value ->
-            names.any { it.equals(value, ignoreCase = true) }
-        }
+    cards.firstOrNull { it.id == entry.cardId }?.let { return it }
+    if (names.isEmpty()) return null
+    val matched = cards.filter { card ->
+        (listOf(card.name) + card.aliasList).any { value -> names.any { it.equals(value, ignoreCase = true) } }
     }
+    val sameUnit = matched.filter { it.currency == entry.currency }
+    return sameUnit.singleOrNull() ?: if (sameUnit.isEmpty()) matched.singleOrNull() else null
 }
 
-fun balance(card: WalletCard, entries: List<Entry>, topups: List<Topup>): Long {
-    val linked = entries.filter { it.currency == card.currency }
-    val entryIds = linked.mapTo(HashSet(), Entry::id)
-    val changes = linked.filter(Entry::active).sumOf { entry ->
+/** Converts an entry amount into [card]'s currency; returns null when a cross-currency rate is still missing. */
+fun entryInCardCurrency(entry: Entry, card: WalletCard, exchange: Exchange = Exchange()): Long? =
+    if (entry.currency == card.currency) entry.amount
+    else exchange.quote(entry.currency, card.currency)?.convert(entry.amount)
+
+fun balance(card: WalletCard, entries: List<Entry>, topups: List<Topup>, exchange: Exchange = Exchange()): Long {
+    val entryIds = entries.mapTo(HashSet(), Entry::id)
+    val changes = entries.filter(Entry::active).sumOf { entry ->
+        val converted = entryInCardCurrency(entry, card, exchange) ?: return@sumOf 0L
         when (entry.effectiveKind) {
-            Kind.EXPENSE -> -entry.amount
-            Kind.REFUND, Kind.TOPUP, Kind.INCOME -> entry.amount
+            Kind.EXPENSE -> -converted
+            Kind.REFUND, Kind.TOPUP, Kind.INCOME -> converted
             Kind.VOID -> 0L
         }
     }

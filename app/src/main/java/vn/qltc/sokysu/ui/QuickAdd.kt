@@ -69,6 +69,7 @@ import vn.qltc.sokysu.data.currenciesByUse
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.fractionDigits
 import vn.qltc.sokysu.data.incomeCategories
 import vn.qltc.sokysu.data.nowTime
@@ -149,8 +150,19 @@ fun QuickAdd(
         AmountLine(amount, currency) {
             CurrencyMenu(currency, currencyChoices(currencies)) {
                 useCurrency(it)
-                // A card holds one currency; anything else has to be paid another way.
-                if (card != null && card.currency != it) method = CASH
+            }
+        }
+        val previewMinor = runCatching { parseMoney(amount.trimEnd(',').ifEmpty { "0" }, currency) }.getOrDefault(0L)
+        if (previewMinor > 0L) {
+            dualMoneyText(previewMinor, currency, state.exchange)?.let { alt ->
+                Text(
+                    alt,
+                    Modifier.fillMaxWidth(),
+                    color = AntiqueBright,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
         MomentPicker(moment.ifEmpty { null }?.let(LocalDateTime::parse)) { moment = it?.toString().orEmpty() }
@@ -172,7 +184,8 @@ fun QuickAdd(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(state.cards, key = { it.id }) { option ->
-                PaymentChip(option.name, "cards", cardColor(option), option.id == method) { method = option.id; useCurrency(option.currency) }
+                val chipLabel = if (option.currency != currency) "${option.name} (${option.currency})" else option.name
+                PaymentChip(chipLabel, "cards", cardColor(option), option.id == method) { method = option.id }
             }
             items(PayMethod.entries, key = { it.id }) { option ->
                 PaymentChip(s.methodLabel(option), methodIcon(option), methodColor(option), option.id == method) { method = option.id }

@@ -141,7 +141,7 @@ fun reviews(entries: List<Entry>, cards: List<WalletCard>, checks: Collection<St
     return entries.filter { it.active && it.effectiveKind == Kind.EXPENSE && it.date in period }.flatMap { entry ->
         buildList {
             if (entry.category == OTHER) add(Review(entry, Question.CATEGORY))
-            if (needsCard(entry, cards) && cards.any { it.currency == entry.currency }) add(Review(entry, Question.CARD))
+            if (needsCard(entry, cards) && cards.isNotEmpty()) add(Review(entry, Question.CARD))
         }
     }
 }

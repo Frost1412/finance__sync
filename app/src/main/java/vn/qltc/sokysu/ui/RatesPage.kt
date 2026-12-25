@@ -24,14 +24,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.math.BigDecimal
-import java.math.RoundingMode
-import java.net.URI
 import java.time.LocalDate
-import javax.net.ssl.HttpsURLConnection
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import vn.qltc.sokysu.RateSync
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.BACKSPACE
@@ -52,7 +47,7 @@ import vn.qltc.sokysu.data.typedRate
 
 /** The settings block: what reports are written in, and what every other currency is worth in it. */
 fun LazyListScope.currencySettings(view: Overview, s: AppStrings, report: (String) -> Unit, rate: (String) -> Unit) = item("currencies") {
-    val others = (view.currencies + (view.otherBudgets + view.categoryBudgets).map { it.goal.currency } +
+    val others = (listOf("EUR", "VND") + view.currencies + (view.otherBudgets + view.categoryBudgets).map { it.goal.currency } +
         view.exchange.rates.flatMap { listOf(it.currency, it.against) }).distinct() - view.currency
     LedgerPanel(Modifier.metaphorEntrance("set-currencies", delayMs = 50), accent = Jade) {
         Headline(s.pick("Tiền tệ và tỷ giá", "Currencies and rates"), size = 22)
@@ -60,11 +55,11 @@ fun LazyListScope.currencySettings(view: Overview, s: AppStrings, report: (Strin
             Text(s.pick("Báo cáo tính bằng", "Reports are written in"), Modifier.weight(1f), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             CurrencyMenu(view.currency, currencyChoices(view.currencies), report)
         }
-        if (others.isEmpty()) Quiet(s.pick("Sổ đang chỉ có một loại tiền. Khi ghi thêm loại khác, tỷ giá của nó nằm ở đây.",
-            "The ledger holds one currency. Once you log another, its rate goes here."))
         others.forEach { RateRow(it, view.exchange, rate) }
-        if (others.isNotEmpty()) Quiet(s.pick("Mỗi loại tiền có một tỷ giá do bạn nhập, dùng cho mọi ngày và chỉ lưu trên máy này.",
-            "Each currency has one rate, entered by you. It applies to every day and stays on this device."))
+        Quiet(s.pick(
+            "Cặp EUR ↔ VND tự động cập nhật ngầm mỗi ngày lúc ~03:30 sáng (và khi mở app nếu tỷ giá cũ). Bạn vẫn có thể sửa tay bất cứ lúc nào.",
+            "EUR ↔ VND auto-refreshes daily around 03:30 AM (and on app open if stale). You can still edit rates manually anytime.",
+        ))
     }
 }
 
@@ -107,25 +102,7 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
         fetchNote = ""
         scope.launch {
             runCatching {
-                withContext(Dispatchers.IO) {
-                    val endpoint = URI("https://open.er-api.com/v6/latest/${one.uppercase()}").toURL()
-                    val conn = (endpoint.openConnection() as HttpsURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 8000
-                        readTimeout = 8000
-                        instanceFollowRedirects = false
-                    }
-                    try {
-                        val body = conn.inputStream.bufferedReader().use { it.readText() }
-                        val json = JSONObject(body)
-                        check(json.optString("result") == "success") { "bad-response" }
-                        val value = json.getJSONObject("rates").getDouble(other.uppercase())
-                        check(value > 0.0 && value.isFinite()) { "bad-rate" }
-                        BigDecimal.valueOf(value).setScale(if (value >= 100) 2 else 4, RoundingMode.HALF_UP)
-                    } finally {
-                        conn.disconnect()
-                    }
-                }
+                RateSync.fetchRate(one, other)
             }.onSuccess { fetched ->
                 text = typedRate(fetched)
                 replace = false

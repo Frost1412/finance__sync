@@ -40,7 +40,6 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
         require(current == null || current.active) { "Giao dịch đã bị hủy hoặc xóa" }
         val cardId = if (current != null && !cardUpdated) current.cardId else entry.cardId
         val card = dao.card(cardId)
-        require(card == null || card.currency == entry.currency) { "Tiền tệ giao dịch phải khớp với thẻ" }
         val refunds = dao.refunds(entry.id)
         val candidate = entry.copy(cardId = cardId)
         val cards = if (refunds.isEmpty()) emptyList() else dao.allCards()
@@ -56,7 +55,7 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
                 "Giá trị hoàn tiền vượt quá giao dịch gốc hoặc phương thức thanh toán đã thay đổi"
             }
         }
-        require(entry.effectiveKind != Kind.TOPUP || card?.prepaid == true) { "Chọn thẻ trả trước để nạp tiền" }
+        require(entry.effectiveKind != Kind.TOPUP || (card?.prepaid == true && card.currency == entry.currency)) { "Chọn thẻ trả trước để nạp tiền" }
         val retainSplit = current?.split == true && entry.effectiveKind == Kind.EXPENSE &&
             current.amount == entry.amount && current.currency == entry.currency &&
             current.date == entry.date && current.merchant == entry.merchant
@@ -151,7 +150,7 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
     suspend fun assign(entryId: String, cardId: String) = database.withTransaction {
         val entry = dao.entry(entryId) ?: error("Không tìm thấy giao dịch")
         val card = dao.card(cardId) ?: error("Không tìm thấy thẻ")
-        require(card.currency == entry.currency && entry.active)
+        require(entry.active)
         if (entry.cardRaw.isNotBlank()) {
             saveCard(card.copy(aliases = (card.aliasList + entry.cardRaw).joinToString("\n")))
         }
@@ -173,7 +172,7 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
         require(card.prepaid)
         val cards = dao.allCards()
         val entries = dao.allEntries().filter { resolveCard(it, cards)?.id == cardId }
-        val difference = actual - balance(card, entries, dao.allTopups())
+        val difference = actual - balance(card, entries, dao.allTopups(), Exchange(dao.allRates()))
         if (difference != 0L) {
             dao.upsert(Topup(
                 cardId = cardId, date = LocalDate.now().toString(), amount = difference,

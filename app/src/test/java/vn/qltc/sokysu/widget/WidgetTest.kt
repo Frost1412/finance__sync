@@ -239,7 +239,9 @@ class WidgetTest {
         val entry = spent(100, LocalDate.now())
         listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, null).forEachIndexed { i, action ->
             dao.upsert(entry.copy(amount = 1_000L + i))
-            if (action == null) alarms.scheduledAlarms.single().operation!!.send() else app.sendBroadcast(Intent(action))
+            if (action == null) {
+                alarms.scheduledAlarms.single { shadowOf(it.operation!!).savedIntent.component?.className == LedgerWidget::class.java.name }.operation!!.send()
+            } else app.sendBroadcast(Intent(action))
             await(action ?: "nửa đêm") { text(R.id.widget_figure) == moneyText(1_000L + i, "EUR") }
         }
     }

@@ -13,6 +13,20 @@ private const val REPORT = "report_currency"
 private const val RATE_DECIMALS = 6
 private const val RATE_DIGITS = 8
 
+/** The companion currency shown inline next to EUR or VND figures. */
+fun pairCurrency(currency: String): String? = when (currency.uppercase()) {
+    "EUR" -> "VND"
+    "VND" -> "EUR"
+    else -> null
+}
+
+/** Formats the EUR <-> VND equivalent when a rate exists, e.g. "≈ 1.390.650 ₫" or "≈ 50,00 €". */
+fun dualMoneyText(amount: Long, currency: String, exchange: Exchange): String? {
+    val target = pairCurrency(currency) ?: return null
+    val converted = exchange.quote(currency, target)?.convert(amount) ?: return null
+    return APPROX + moneyText(converted, target)
+}
+
 /** How much [to] one [from] is worth, kept as an exact fraction so that only the final amount is ever rounded. */
 data class Quote(val from: String, val to: String, val times: BigDecimal, val per: BigDecimal, val date: String, val via: List<String>) {
     /** Half a minor unit rounds away from zero, so a refund always cancels the purchase it undoes. Null when the result is beyond any real amount. */

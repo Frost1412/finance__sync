@@ -70,6 +70,7 @@ import vn.qltc.sokysu.data.SYNCED
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.journalLines
 import vn.qltc.sokysu.data.moneyText
@@ -158,7 +159,7 @@ fun JournalPage(
         } else if (date != null) item("add") { Action(s.pick("Thêm khoản cho ngày này", "Add an entry to this day"), primary = false, onClick = add) }
         items(view.lines, key = { if (it is JournalLine.Day) "day-" + it.date else (it as JournalLine.Row).entry.id }, contentType = { it is JournalLine.Day }) { line ->
             when (line) {
-                is JournalLine.Row -> TransactionRow(line.entry, state.cards, s) { openEntry(line.entry.id) }
+                is JournalLine.Row -> TransactionRow(line.entry, state.cards, s, exchange = state.exchange) { openEntry(line.entry.id) }
                 is JournalLine.Day -> Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (date == null) Link(s.dateHeading(line.date, today) + "  ›", { openDay(line.date) }, Modifier.weight(1f), AntiqueBright)
@@ -250,6 +251,9 @@ private fun CardTile(card: WalletCard, state: Snapshot, s: AppStrings, modifier:
             Headline(card.name, size = 23)
             Quiet(if (card.prepaid) s.availableBalance else s.netThisMonth)
             Headline(moneyText(value, card.currency), size = 25)
+            dualMoneyText(value, card.currency, state.exchange)?.let { converted ->
+                Text(converted, color = Paper.copy(alpha = 0.78f), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            }
             if (card.prepaid && card.initial > 0) {
                 val progress = (value.toDouble() / card.initial).coerceIn(0.0, 1.0).toFloat()
                 SegmentedEnergyBar(progress, color, Modifier.padding(top = 6.dp), segments = 10, height = 8.dp)
@@ -275,6 +279,19 @@ fun LazyListScope.cardDetail(
         }
     }
     val book = state.index.book(card)
+    val foreignLinked = book.history.filter { it.active && it.currency != card.currency }
+    if (foreignLinked.isNotEmpty()) item {
+        val missing = foreignLinked.any { state.exchange.quote(it.currency, card.currency) == null }
+        LedgerPanel(accent = if (missing) Rose else Antique) {
+            Quiet(if (missing) s.pick(
+                "Có giao dịch ngoại tệ chưa có tỷ giá. Vào Cài đặt → Tiền tệ và tỷ giá để cập nhật.",
+                "Some foreign entries are missing a rate. Open Settings → Currencies and rates to update.",
+            ) else s.pick(
+                "Tự động quy đổi giao dịch ngoại tệ sang ${card.currency} để tính số dư thẻ (cập nhật ngầm ~03:30 hằng ngày).",
+                "Automatically converts foreign entries to ${card.currency} for this card balance (auto-refreshed daily ~03:30).",
+            ))
+        }
+    }
     cardMonth(card, book.history, today, s)
     val topups = book.topups
     if (topups.isNotEmpty()) item { Column { Section(s.topupsSection) } }
@@ -287,13 +304,13 @@ fun LazyListScope.cardDetail(
     }
     item { Column { Section(s.cardHistorySection) } }
     if (book.history.isEmpty()) item { Quiet(s.cardNoHistory) }
-    items(book.history, key = Entry::id, contentType = { "entry" }) { TransactionRow(it, state.cards, s, showDate = true) { open(it.id) } }
+    items(book.history, key = Entry::id, contentType = { "entry" }) { TransactionRow(it, state.cards, s, showDate = true, exchange = state.exchange) { open(it.id) } }
 }
 
 @Composable
 fun TransactionRow(
     entry: Entry, cards: List<WalletCard>, s: AppStrings,
-    showDate: Boolean = false, modifier: Modifier = Modifier, open: () -> Unit,
+    showDate: Boolean = false, modifier: Modifier = Modifier, exchange: Exchange = Exchange(), open: () -> Unit,
 ) {
     val card = resolveCard(entry, cards)
     val method = payMethod(entry)
@@ -350,6 +367,9 @@ fun TransactionRow(
                     },
                     fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 )
+                dualMoneyText(entry.amount, entry.currency, exchange)?.let { alt ->
+                    Text(alt, color = Muted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
                 Badge(
                     when {
                         entry.effectiveKind == Kind.VOID -> s.voidedLabel

@@ -49,6 +49,7 @@ import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Streak
 import vn.qltc.sokysu.data.Tone
 import vn.qltc.sokysu.data.amountsText
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.moneyText
 
 class TodayActions(
@@ -83,7 +84,7 @@ fun LazyListScope.todayPage(state: Snapshot, view: Overview, today: LocalDate, s
         }
     }
     item("recent") { Column { Section(s.recentEntries, s.tabJournal, act.journal) } }
-    items(state.activeEntries.take(4), key = { "recent-" + it.id }) { TransactionRow(it, state.cards, s) { act.entry(it.id) } }
+    items(state.activeEntries.take(4), key = { "recent-" + it.id }) { TransactionRow(it, state.cards, s, exchange = state.exchange) { act.entry(it.id) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -137,6 +138,9 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, s: AppStrin
             if (budget == null) {
                 Caption(s.pick("HÔM NAY ĐÃ CHI", "SPENT TODAY"), AntiqueBright)
                 Figure(moneyText(view.spentToday, view.currency))
+                dualMoneyText(view.spentToday, view.currency, view.exchange)?.let { alt ->
+                    Text(alt, color = AntiqueBright.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
                 val month = moneyText(view.spentMonth, view.currency)
                 Quiet(s.pick("Tháng này $month (phần mình chi)", "This month $month (my share)"))
                 otherSpending(view, s)?.let { Quiet(it) }
@@ -150,6 +154,9 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, s: AppStrin
                 }
                 Caption(label, if (budget.over || budget.leftToday < 0) Rose else JadeBright)
                 Figure(budget.text(amount))
+                dualMoneyText(amount, view.currency, view.exchange)?.let { alt ->
+                    Text(alt, color = AntiqueBright.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
                 if (!budget.over && budget.leftToday < 0) {
                     Quiet(s.pick(
                         "Đã chi ${budget.text(budget.spentToday)} · nhịp ${budget.text(budget.allowance)}/ngày",

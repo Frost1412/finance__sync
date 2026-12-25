@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         Reminder.schedule(this)
+        RateSync.schedule(this)
         LedgerWidget.watch(this)
         // A restored activity still carries the intent it was first opened with.
         if (savedInstanceState == null) model.request(intent)
@@ -115,7 +116,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         val dao = (if (demo) sample else live).dao
         // Room repeats a query whenever its table is written, even if every row came out the same.
         val index = combine(
-            dao.entries().distinctUntilChanged(), dao.cards().distinctUntilChanged(), dao.topups().distinctUntilChanged(), _today, ::LedgerIndex,
+            dao.entries().distinctUntilChanged(), dao.cards().distinctUntilChanged(), dao.topups().distinctUntilChanged(), _today, dao.exchange(), ::LedgerIndex,
         )
         combine(index, dao.logs(), dao.goals(), dao.dayChecks(), dao.exchange()) { ledger, logs, goals, checks, exchange ->
             Snapshot(demo, ledger, logs, goals, checks, exchange, loaded = true)
@@ -150,6 +151,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
 
     fun resume() {
         _today.value = LocalDate.now()
+        viewModelScope.launch { RateSync.refreshIfStale(getApplication(), force = false) }
         syncNow()
     }
 

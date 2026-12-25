@@ -75,6 +75,8 @@ import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.currencyCode
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.entryInCardCurrency
 import vn.qltc.sokysu.data.equalShares
 import vn.qltc.sokysu.data.incomeCategories
 import vn.qltc.sokysu.data.moneyText
@@ -300,9 +302,11 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
             addAll(state.cards.filter { kind != Kind.TOPUP.name || it.prepaid }.map { it.id to "${it.name} · ${it.currency}" })
         }) {
             method = it
-            state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
+            if (kind == Kind.TOPUP.name) {
+                state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
+            }
         }
-        if (state.cards.none { it.id == method }) Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
+        if (kind != Kind.TOPUP.name) Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
         Choice(s.categoryField, category, ((if (kind == Kind.INCOME.name) incomeCategories else categories) + category).distinct().map { it to s.categoryLabel(it) }) { category = it }
         TransactionDateTime(date, time, { date = it }, { time = it })
         Field(s.noteField, note, { note = it }, multiline = true)
@@ -337,14 +341,31 @@ fun EntryDetail(
     val context = LocalContext.current
     val card = resolveCard(entry, state.cards)
     val method = payMethod(entry)
-    val plausible = state.cards.filter { it.currency == entry.currency }
+    val plausible = state.cards
     var assign by rememberSaveable { mutableStateOf("") }
     var confirmation by rememberSaveable { mutableStateOf("") }
     Form(entry.merchant, work, close) {
         Caption(s.kindTitle(entry.effectiveKind).uppercase(), Antique)
         Headline(moneyText(entry.amount, entry.currency), size = 32)
+        dualMoneyText(entry.amount, entry.currency, state.exchange)?.let { alt ->
+            Text(alt, color = AntiqueBright, fontWeight = FontWeight.SemiBold)
+        }
         Quiet("${displayDate(entry.date)} · ${entry.time} · ${s.categoryLabel(entry.category)}")
         Badge(card?.name ?: method?.let(s::methodLabel) ?: s.unknownCardLabel, card?.let(::cardColor) ?: method?.let(::methodColor) ?: Rose)
+        if (card != null && card.currency != entry.currency) {
+            val deducted = entryInCardCurrency(entry, card, state.exchange)
+            Quiet(if (deducted != null) {
+                s.pick(
+                    "Đã quy đổi sang ${moneyText(deducted, card.currency)} trên thẻ ${card.name} (${card.currency}).",
+                    "Converted to ${moneyText(deducted, card.currency)} on card ${card.name} (${card.currency}).",
+                )
+            } else {
+                s.pick(
+                    "Chưa có tỷ giá ${entry.currency} → ${card.currency} để trừ vào thẻ.",
+                    "Missing ${entry.currency} → ${card.currency} rate to deduct from this card.",
+                )
+            })
+        }
         if (entry.cardRaw.isNotBlank() && card == null && method == null) Quiet(s.walletRawPrefix + entry.cardRaw)
         if (entry.note.isNotBlank()) Quiet(entry.note)
         if (entry.location.isNotBlank()) Quiet(entry.location)

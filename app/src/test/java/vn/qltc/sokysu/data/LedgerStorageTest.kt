@@ -154,6 +154,20 @@ class LedgerStorageTest {
         Unit
     }
 
+    @Test
+    fun allowsSavingAndAssigningEuroExpenseToVndCard() = runBlocking {
+        val repository = memory()
+        val vndCard = WalletCard(id = "c-vnd", name = "Thẻ VN", currency = "VND", initial = 54_000_000L)
+        repository.saveCard(vndCard)
+        val euroExpense = Entry(id = "e-eur", date = "2026-12-25", time = "12:00", amount = 5000, currency = "EUR", merchant = "LIDL", cardRaw = "Apple Visa")
+        repository.save(euroExpense)
+        repository.assign(euroExpense.id, vndCard.id)
+        val saved = repository.dao.entry(euroExpense.id)!!
+        assertEquals(vndCard.id, saved.cardId)
+        assertTrue(repository.dao.card(vndCard.id)!!.aliasList.contains("Apple Visa"))
+        Unit
+    }
+
     private val opened = mutableListOf<LedgerDatabase>()
     private fun memory() = Repository(
         Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).allowMainThreadQueries().build().also { opened += it },
