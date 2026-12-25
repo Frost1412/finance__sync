@@ -13,59 +13,34 @@ import vn.qltc.sokysu.ui.ef.EfNavBar
 import vn.qltc.sokysu.ui.ef.EfMotion
 import vn.qltc.sokysu.ui.ef.EfMood
 import vn.qltc.sokysu.ui.ef.EfIcons
-import vn.qltc.sokysu.ui.ef.EfHeaderButton
-import vn.qltc.sokysu.ui.ef.EfHeader
 import vn.qltc.sokysu.ui.ef.EfFill
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -80,20 +55,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -361,21 +327,6 @@ private fun DemoStrip(s: AppStrings, exit: () -> Unit) = EfSurface(dark = true) 
     }
 }
 
-/** A page of the old design under the new header, until it is rebuilt. */
-@Composable
-fun OldPage(title: String, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
-    EfHeader(title, leading = back?.let { { EfHeaderButton(EfIcons.ArrowLeft, LocalStrings.current.back, it) } })
-    LedgerTheme { AmbientStage { Column(Modifier.fillMaxSize().background(Ink), content = content) } }
-}
-
-@Composable
-fun PageList(content: LazyListScope.() -> Unit) = LazyColumn(
-    modifier = Modifier.fillMaxSize(), state = rememberLazyListState(),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 30.dp),
-    content = content,
-)
-
 @Composable
 fun IconAction(icon: String, label: String, onClick: () -> Unit) {
     Box(
@@ -388,24 +339,5 @@ fun IconAction(icon: String, label: String, onClick: () -> Unit) {
             Modifier.size(34.dp).background(PanelRaised, DiamondShape()).border(1.dp, Antique.copy(alpha = 0.55f), DiamondShape()),
             contentAlignment = Alignment.Center,
         ) { Sigil(icon, AntiqueBright, Modifier.size(16.dp)) }
-    }
-}
-
-fun LazyListScope.pageTitle(title: String, subtitle: String) {
-    item {
-        Column(Modifier.metaphorEntrance("title-$title", offsetYDp = 12f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Canvas(Modifier.size(8.dp)) { drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, CarmineBright) }
-                Caption(subtitle, Antique)
-            }
-            Headline(title, Modifier.padding(top = 2.dp, bottom = 6.dp), 35)
-            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-                val y = size.height / 2f
-                drawLine(
-                    Brush.horizontalGradient(listOf(CarmineBright, AntiqueBright, Color.Transparent)),
-                    Offset(0f, y), Offset(size.width * 0.78f, y), 1.6.dp.toPx(),
-                )
-            }
-        }
     }
 }

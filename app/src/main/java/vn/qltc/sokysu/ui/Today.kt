@@ -1,8 +1,5 @@
 package vn.qltc.sokysu.ui
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -11,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,14 +31,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -50,7 +42,6 @@ import java.util.Locale
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
 import vn.qltc.sokysu.data.APPROX
-import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Insight
 import vn.qltc.sokysu.data.Kind
@@ -349,81 +340,3 @@ private fun FirstEntry(label: String, click: () -> Unit) {
 }
 
 // The old look from here on: Goals, Analysis, CloseDay, MoneySummary, QuickAdd and Rates still call these. Each goes with its last caller.
-
-/** Fill = money used, tick = where the calendar stands. Fill left of the tick means there is room. */
-@Composable
-fun BudgetBar(budget: BudgetStatus, modifier: Modifier = Modifier) {
-    val s = LocalStrings.current
-    val color = when { budget.over -> Rose; budget.tight -> Antique; else -> Jade }
-    val used = (budget.used * 100).toInt()
-    val elapsed = (budget.elapsed * 100).toInt()
-    Canvas(modifier.fillMaxWidth().height(14.dp).semantics {
-        contentDescription = s.pick("Đã dùng $used% hạn mức, đã qua $elapsed% tháng", "$used% of the limit used, $elapsed% of the month gone")
-    }) {
-        val top = 3.dp.toPx()
-        val bar = androidx.compose.ui.geometry.Size(size.width, 8.dp.toPx())
-        val radius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
-        drawRoundRect(color.copy(alpha = .22f), Offset(0f, top), bar, radius)
-        val fill = budget.used.coerceIn(0f, 1f)
-        if (fill > 0) drawRoundRect(color, Offset(0f, top), bar.copy(width = maxOf(size.width * fill, 8.dp.toPx())), radius)
-        val x = (size.width * budget.elapsed).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
-        drawLine(InkDeep, Offset(x, 0f), Offset(x, size.height), 5.dp.toPx())
-        drawLine(Paper, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
-    }
-}
-
-@Composable
-fun WeekDots(week: List<Pair<LocalDate, Boolean>>) {
-    val s = LocalStrings.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        week.forEachIndexed { index, (day, closed) ->
-            val name = s.shortWeekday(day.dayOfWeek)
-            Column(
-                Modifier.semantics(mergeDescendants = true) { contentDescription = "$name: " + if (closed) s.pick("đã chốt", "closed") else s.pick("chưa chốt", "open") },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(name, color = if (index == week.lastIndex) AntiqueBright else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Box(
-                    Modifier.size(30.dp)
-                        .background(if (closed) Jade else InkDeep, DiamondShape())
-                        .border(1.2.dp, if (closed) JadeBright else if (index == week.lastIndex) Antique else OutlineInk, DiamondShape()),
-                    contentAlignment = Alignment.Center,
-                ) { if (closed) Sigil("check", InkDeep, Modifier.size(13.dp)) }
-            }
-        }
-    }
-}
-
-@Composable
-fun InsightRow(insight: Insight, click: (() -> Unit)? = null) {
-    val linked = click != null && (insight.category ?: insight.entryId ?: insight.merchant) != null
-    val (icon, color) = when (insight.tone) {
-        Tone.GOOD -> "check" to JadeBright
-        Tone.WATCH -> "alert" to Rose
-        Tone.INFO -> "trend" to Antique
-    }
-    val shape = Cut(8f)
-    Row(
-        Modifier.fillMaxWidth()
-            .then(if (linked) Modifier.tactileClickable(role = Role.Button, pressedScale = .98f, onClick = click!!) else Modifier)
-            .background(InkDeep.copy(alpha = 0.5f), shape).border(0.8.dp, OutlineInk.copy(alpha = .7f), shape)
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
-    ) {
-        Sigil(icon, color, Modifier.padding(top = 2.dp).size(17.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(insight.title, color = Paper, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
-            Quiet(insight.detail)
-        }
-        if (linked) Sigil("arrow", Muted, Modifier.align(Alignment.CenterVertically).size(13.dp))
-    }
-}
-
-/** The one large number of a screen, in the plain UI face so digits stay easy to scan. Shrinks rather than losing a digit. */
-@Composable
-fun Figure(text: String, modifier: Modifier = Modifier, color: Color = Paper, size: Int = 38) = BoxWithConstraints(modifier) {
-    // A bold digit is a little under 0.6 of the text size wide; separators are narrower.
-    val width = text.sumOf { if (it.isDigit() || it == '≈') 0.6 else 0.45 } * LocalDensity.current.fontScale
-    val fit = (maxWidth.value / width).coerceIn(12.0, size.toDouble())
-    Text(text, color = color, fontSize = fit.sp, lineHeight = (fit * 1.15).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-}

@@ -81,17 +81,14 @@ import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.JournalLine
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.LedgerIndex
-import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SpendingValue
-import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.journalLines
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.payMethod
-import vn.qltc.sokysu.data.resolveCard
 import vn.qltc.sokysu.data.searchText
 import vn.qltc.sokysu.data.totals
 import vn.qltc.sokysu.data.weekdayName
@@ -402,23 +399,6 @@ private fun EntryBar(entry: Entry, amount: Long, loose: Boolean, s: AppStrings, 
         }
     }
 }
-
-/** An entry outside the journal, as the user's own share. With [showDate] it is a card's history: by date and in full, because the bank settles whole bills. */
-@Composable
-fun TransactionRow(
-    entry: Entry, cards: List<WalletCard>, s: AppStrings,
-    showDate: Boolean = false, modifier: Modifier = Modifier, open: () -> Unit,
-) {
-    val whole = showDate || entry.effectiveKind != Kind.EXPENSE
-    EntryBar(
-        entry, if (whole) entry.amount else entry.myShare ?: entry.amount, remember(entry, cards) { isLoose(entry, cards) }, s, modifier,
-        if (showDate) displayDate(entry.date).take(5) else null, open,
-    )
-}
-
-/** The same question [LedgerIndex.isOpen] answers, for places that have no index. */
-private fun isLoose(entry: Entry, cards: List<WalletCard>) = entry.active &&
-    (entry.effectiveKind == Kind.EXPENSE && entry.category == OTHER || payMethod(entry) == null && resolveCard(entry, cards) == null)
 
 private fun looseLabel(s: AppStrings) = s.pick("Cần xử lý", "Needs a look")
 

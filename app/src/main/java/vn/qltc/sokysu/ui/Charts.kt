@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -31,17 +30,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,7 +66,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.abs
@@ -500,54 +495,3 @@ internal fun SpendingCalendar(points: List<SpendingPoint>, today: LocalDate, pic
 private fun Legend(text: String) = Text(text, color = Ef.colors.textMuted, style = EfType.ui, maxLines = 1)
 
 // The three parts below belong to the old design. Pages of other groups still draw them; they go once those are rebuilt.
-
-@Composable
-fun <T> Segments(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, select: (T) -> Unit) {
-    val shape = Cut(10f)
-    Row(
-        modifier.fillMaxWidth().selectableGroup().background(InkDeep.copy(alpha = 0.88f), shape)
-            .border(1.dp, OutlineInk, shape).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEachIndexed { index, (key, label) ->
-            Pill(label, key == selected, Modifier.weight(1f), shape = SegmentShape(index == 0, index == options.lastIndex)) { select(key) }
-        }
-    }
-}
-
-@Composable
-fun Pill(
-    label: String, selected: Boolean, modifier: Modifier = Modifier, outlined: Boolean = false, shape: Shape = Cut(7f), select: () -> Unit,
-) {
-    val edge = when { selected -> AntiqueBright.copy(alpha = 0.78f); outlined -> OutlineInk; else -> Color.Transparent }
-    Box(
-        modifier.heightIn(min = 44.dp).clip(shape)
-            .background(
-                if (selected) Brush.horizontalGradient(listOf(Carmine.copy(alpha = 0.88f), CarmineDeep))
-                else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
-            )
-            .border(0.95.dp, edge, shape)
-            .selectable(selected, role = Role.Tab, onClick = select)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = if (selected) Paper else Muted, fontSize = 13.5.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-    }
-}
-
-@Composable
-fun DataRow(title: String, detail: String?, value: String, open: (() -> Unit)? = null) {
-    Row(
-        Modifier.fillMaxWidth()
-            .then(if (open == null) Modifier else Modifier.heightIn(min = 48.dp).tactileClickable(pressedScale = .98f, onClick = open)),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail != null) Text(detail, Modifier.padding(top = 1.dp), color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp)
-        }
-        Text(value, color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-        if (open != null) Sigil("arrow", Muted, Modifier.size(13.dp))
-    }
-}

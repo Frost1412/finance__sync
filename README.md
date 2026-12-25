@@ -229,10 +229,10 @@ Các thư viện và font bên thứ ba giữ nguyên giấy phép gốc. Kho c�
 
 ## Hướng mỹ thuật
 
-Giao diện **Sổ Ký Sự** lấy cảm hứng từ cách dàn trang sách cổ và menu RPG tối màu: phông serif **Playfair Display**, nền obsidian – xanh ngọc trầm, điểm nhấn vàng đồng và đỏ son, khung vát góc kép có ngàm *filigree*, họa tiết la bàn thiên văn và chuyển động nhấn lò xo ngắn. Nguồn tham khảo về cách phối hội họa, typography và nhịp chuyển động: [Buổi nói chuyện của Koji Ise tại GDC](https://gdcvault.com/play/1035332/From-Persona-to-Metaphor-ReFantazio) và [ATLUS Exclusive Showcase](https://www.youtube.com/watch?v=AMO-eAwvvuY&t=1002s).
+Giao diện **Sổ Ký Sự** dựng bằng bộ component Compose trong gói `vn.qltc.sokysu.ui.ef`, chuyển từ Endfield UI Kit: mảng vàng vát chéo, số cực đậm trên lưới chấm, thanh có ô icon đầu dòng, nút viên có vạch và icon tròn. App theo nền sáng hoặc tối của máy. Component mẫu nằm ở `EfGallery.kt`; ảnh từng màn do các test trong `app/src/test/.../ui` chụp ra (đặt biến `EF_SHOTS` để chọn thư mục).
 
 - Tranh bìa: [astral_ledger.webp](app/src/main/res/drawable-nodpi/astral_ledger.webp) (tạo bằng công cụ ImageGen tích hợp, prompt gốc lưu bên dưới để tham khảo).
-- Giấy phép font: [PlayfairDisplay-OFL.txt](app/src/main/assets/licenses/PlayfairDisplay-OFL.txt).
+- Giấy phép: [HarmonyOS Sans](app/src/main/assets/licenses/HarmonyOS_Sans-LICENSE.txt) (chữ), [Phosphor Icons](app/src/main/assets/licenses/PhosphorIcons-LICENSE.txt) (icon).
 
 <details>
 <summary>Xem prompt gốc của tranh bìa</summary>

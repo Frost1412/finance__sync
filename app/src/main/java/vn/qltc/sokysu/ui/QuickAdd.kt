@@ -830,14 +830,6 @@ private val PICKER = Typography().run {
     )
 }
 
-/** The current currency in a pill; pressing it opens the list. */
-@Composable
-fun CurrencyMenu(currency: String, options: List<String>, select: (String) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    EfPill(currency, LocalStrings.current.changeCurrency(currency), { open = true })
-    if (open) CurrencySheet(currency, options, { open = false }) { open = false; select(it) }
-}
-
 @Composable
 internal fun CurrencySheet(currency: String, options: List<String>, close: () -> Unit, select: (String) -> Unit) {
     val s = LocalStrings.current

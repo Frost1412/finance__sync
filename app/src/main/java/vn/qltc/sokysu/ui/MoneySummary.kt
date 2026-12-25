@@ -5,11 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,39 +14,20 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
-import java.time.YearMonth
 import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.SpendingValue
-import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.received
 import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.totals
 import vn.qltc.sokysu.ui.ef.Ef
-import vn.qltc.sokysu.ui.ef.EfBar
 import vn.qltc.sokysu.ui.ef.EfFixedText
-import vn.qltc.sokysu.ui.ef.EfIcons
-import vn.qltc.sokysu.ui.ef.EfSection
 import vn.qltc.sokysu.ui.ef.EfSpace
 import vn.qltc.sokysu.ui.ef.EfType
-
-/** True on a page whose figures rest on exchange rates; every amount there, charts included, has to say so. */
-val LocalApprox = compositionLocalOf { false }
-
-@Composable
-fun amountText(amount: Long, currency: String, sign: String = ""): String =
-    (if (LocalApprox.current) APPROX else "") + sign + moneyText(amount, currency)
-
-/** The same for places that cannot read a composition local themselves, such as semantics. */
-@Composable
-fun moneyFormat(): (Long, String) -> String = LocalApprox.current.let { approx ->
-    { amount, currency -> (if (approx) APPROX else "") + moneyText(amount, currency) }
-}
 
 fun topupNote(topups: Map<String, Long>, s: AppStrings): String = amountsText(topups).let {
     s.pick("Nạp thẻ $it: tiền của bạn chuyển chỗ, không tính là thu hay chi.", "Card top-ups of $it: your own money moving, neither in nor out.")
@@ -127,31 +105,4 @@ private fun SumLine(amount: String, label: String, size: Dp, incoming: Boolean) 
 ) {
     Box(Modifier.weight(1f)) { EfFixedText(amount, if (incoming) Ef.colors.successText else Ef.colors.text, size, size * 1.12f) }
     Text(label, color = Ef.colors.textMuted, style = EfType.ui, maxLines = 1)
-}
-
-/** What moved on one card this month. The bank settles whole bills, so nothing is reduced to the user's share here. */
-fun LazyListScope.cardMonth(card: WalletCard, rows: List<Entry>, today: LocalDate, s: AppStrings) {
-    val month = YearMonth.from(today).toString()
-    val sums = rows.filter { it.active && it.currency == card.currency && it.date.startsWith(month) }
-        .groupBy(Entry::effectiveKind).mapValues { (_, entries) -> entries.sumOf(Entry::amount) }
-    if (sums.isNotEmpty()) item("card-month") {
-        Column {
-            EfSection(s.pick("Tháng này trên thẻ", "On this card this month"))
-            Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
-                sums.toSortedMap().forEach { (kind, amount) ->
-                    EfBar(s.kindTitle(kind), icon = if (kind == Kind.EXPENSE) EfIcons.ArrowUp else EfIcons.ArrowDown, amount = moneyText(amount, card.currency))
-                }
-            }
-            sums.keys.sorted().mapNotNull { kind ->
-                when (kind) {
-                    Kind.EXPENSE -> s.pick("Chi tiêu tính cả hóa đơn, chưa trừ phần của người khác.", "Expenses count whole bills, other people's shares included.")
-                    Kind.REFUND -> s.pick("Hoàn tiền giảm số đã chi.", "Refunds lower what was spent.")
-                    Kind.TOPUP -> s.pick("Tiền nạp là tiền của bạn chuyển vào thẻ, không phải thu nhập.", "Top-ups are your own money moved here, not income.")
-                    else -> null
-                }
-            }.takeIf { it.isNotEmpty() }?.let {
-                Text(it.joinToString(" "), Modifier.padding(top = 10.dp), color = Ef.colors.textMuted, style = EfType.ui)
-            }
-        }
-    }
 }
