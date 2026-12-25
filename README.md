@@ -1,6 +1,6 @@
 # Sổ Ký Sự
 
-**© 2026 Frost1412 · Bảo lưu mọi quyền.** [Thông báo bản quyền](LICENSE)
+**© 2026 Frost1412 · Bảo lưu mọi quyền.** [Thông báo bản quyền](LICENSE) · Thực hiện bởi **Frost1412** & **Duo**
 
 Sổ chi tiêu cá nhân chạy trên Android, viết bằng Kotlin, Jetpack Compose, Material 3 và Room. App hoạt động tốt ngay cả khi ngoại tuyến: bạn có thể ghi tay mọi khoản chi, theo dõi nhiều thẻ trả trước và trả sau, chia hóa đơn cùng bạn bè và xem nhịp chi tiêu theo ngày hoặc tháng. Nếu dùng iPhone để quẹt Apple Pay, bạn có thể nối thẳng giao dịch từ **Phím tắt** (*Shortcuts*) về Google Sheets để app Android tự kéo về.
 
@@ -20,7 +20,7 @@ Sổ chi tiêu cá nhân chạy trên Android, viết bằng Kotlin, Jetpack Com
 
 ## Vì sao làm sổ này?
 
-Mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, không phải gửi dữ liệu tài chính cá nhân cho máy chủ lạ. Toàn bộ giao dịch nằm ngay trên điện thoại và trong Google Sheet thuộc quyền sở hữu của chính bạn. Khi dùng song song **iPhone (Apple Pay)** và **Android**, chỉ cần một Web App Google Apps Script vài trăm dòng là hai máy nói chuyện được với nhau mà không cần thuê server.
+Tụi mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, không phải gửi dữ liệu tài chính cá nhân cho máy chủ lạ. Toàn bộ giao dịch nằm ngay trên điện thoại và trong Google Sheet thuộc quyền sở hữu của chính bạn. Khi dùng song song **iPhone (Apple Pay)** và **Android**, chỉ cần một Web App Google Apps Script vài trăm dòng là hai máy nói chuyện được với nhau mà không cần thuê server.
 
 ---
 
@@ -225,11 +225,18 @@ Lệnh build tạo `app/build/outputs/apk/release/app-release-unsigned.apk`, đ�
 
 ---
 
+## Nhóm thực hiện
+
+- **Frost1412** — Chủ dự án, phát triển và chủ sở hữu bản quyền.
+- **Duo** — Cộng tác phát triển dự án.
+
+---
+
 ## Quyền riêng tư và bản quyền
 
 Kho mã này chỉ chứa mã nguồn và tài sản giao diện chung. URL Apps Script, `API_TOKEN`, ID Google Sheet, khóa ký Android và toàn bộ dữ liệu giao dịch đều được lưu cục bộ ngoài GitHub. Bạn tự kiểm soát bảng tính Google và tài khoản của mình.
 
-Các thư viện và font bên thứ ba giữ nguyên giấy phép gốc. Kho công khai cho phép xem và fork theo điều khoản của GitHub; mọi việc sao chép, chỉnh sửa hoặc phân phối lại phần mã, tranh minh họa và tài nguyên gốc của **Sổ Ký Sự** cần tuân theo [thông báo bản quyền](LICENSE). ([Tài liệu GitHub về giấy phép kho mã](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository))
+Bản quyền toàn bộ mã nguồn, tranh minh họa, tài liệu và bản dựng gốc của **Sổ Ký Sự** thuộc về **Frost1412** (**© 2026 Frost1412 · Bảo lưu mọi quyền**). Các thư viện và font bên thứ ba giữ nguyên giấy phép gốc. Kho công khai cho phép xem và fork theo điều khoản của GitHub; mọi việc sao chép, chỉnh sửa hoặc phân phối lại phần tài nguyên gốc cần tuân theo [thông báo bản quyền](LICENSE). ([Tài liệu GitHub về giấy phép kho mã](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository))
 
 ---
 
