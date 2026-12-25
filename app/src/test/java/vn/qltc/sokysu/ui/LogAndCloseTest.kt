@@ -114,7 +114,7 @@ class LogAndCloseTest : AppShots() {
         shadowOf(RuntimeEnvironment.getApplication().getSystemService(AccessibilityManager::class.java)).setEnabled(true)
         var picked: LocalTime? = null
         show { PickTime(LocalTime.of(9, 5), {}) { picked = it } }
-        assertFalse(sees("20 hours"))
+        assertEquals(2, nodes().count { SemanticsActions.SetText in it.config })
         nodes().first { SemanticsActions.SetText in it.config }.config[SemanticsActions.SetText].action!!(AnnotatedString("20"))
         settle()
         shot("ghi-gio-go")

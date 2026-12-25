@@ -813,7 +813,13 @@ internal fun PickTime(start: LocalTime, close: () -> Unit, pick: (LocalTime) -> 
                 EfButton(s.close, close, Modifier.weight(.7f), EfIcons.Close, EfTone.Tertiary)
                 EfButton(s.pick("Dùng giờ này", "Use this time"), { pick(LocalTime.of(state.hour, state.minute)) }, Modifier.weight(1f), EfIcons.Check)
             },
-        ) { Modifier.align(Alignment.CenterHorizontally).let { if (typed) TimeInput(state, it) else TimePicker(state, it) } }
+        ) {
+            // The words inside come from the library, which would otherwise speak the phone's language.
+            val ours = remember(context, s) { context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(s.dateLocale) }) }
+            CompositionLocalProvider(LocalContext provides ours) {
+                Modifier.align(Alignment.CenterHorizontally).let { if (typed) TimeInput(state, it) else TimePicker(state, it) }
+            }
+        }
     }
 }
 
