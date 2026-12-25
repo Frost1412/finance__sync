@@ -259,25 +259,25 @@ class CardsSettingsTest : AppShots() {
         tap("Tiền tệ")
         shot("app-tien")
         press("Đổi loại tiền")
-        press("USD")
-        await { model.overview.value?.currency == "USD" }
-        shot("app-tien-usd")
+        press("GBP")
+        await { model.overview.value?.currency == "GBP" }
+        shot("app-tien-gbp")
         open("Chưa có tỷ giá")
         "1,08".forEach { tap("$it") }
         assertTrue(sees("Thử với khoản gần nhất"))
         press("Lưu tỷ giá")
-        await { model.overview.value?.exchange?.quote("EUR", "USD") != null }
-        assertEquals("1 EUR = 1,08\u00a0$", model.overview.value!!.exchange.quote("EUR", "USD")!!.text)
+        await { model.overview.value?.exchange?.quote("EUR", "GBP") != null }
+        assertEquals("1 EUR = 1,08\u00a0GBP", model.overview.value!!.exchange.quote("EUR", "GBP")!!.text)
         shot("app-luc-nay")
-        open("1 EUR = 1,08\u00a0$")
+        open("1 EUR = 1,08\u00a0GBP")
         press("Đổi chiều")
         "0,9".forEach { tap("$it") }
         press("Lưu tỷ giá")
-        await { model.overview.value!!.exchange.quote("EUR", "USD")!!.text == "1 USD = 0,9\u00a0€" }
+        await { model.overview.value!!.exchange.quote("EUR", "GBP")!!.text == "1 GBP = 0,9\u00a0€" }
         shot("app-luc-nay")
-        open("1 USD = 0,9\u00a0€")
+        open("1 GBP = 0,9\u00a0€")
         press("Bỏ tỷ giá")
-        await { model.overview.value!!.exchange.quote("EUR", "USD") == null }
+        await { model.overview.value!!.exchange.quote("EUR", "GBP") == null }
 
         tap("Chung")
         shot("app-luc-nay")

@@ -313,7 +313,7 @@ class AnalysisPageTest : AppShots() {
         val model = LedgerModel(app).apply { setLanguage(AppLang.VI) }
         runBlocking { model.showDemo() }
         put(true, AppLang.VI) { LedgerApp(model) }
-        wait { look("Phân tích") && model.overview.value != null }
+        wait { model.snapshot.value.demo && model.snapshot.value.loaded && model.overview.value != null && look("Phân tích") }
         tap("Phân tích"); wait { look("ĐÃ CHI") }
         tap("Tiền đi đâu"); tap("Nơi chi"); assertTrue(look("Nơi chi nhiều nhất"))
         tap("Edeka"); wait { !look("Nơi chi nhiều nhất") }
