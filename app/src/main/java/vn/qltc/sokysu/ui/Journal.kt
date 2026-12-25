@@ -1,79 +1,131 @@
 package vn.qltc.sokysu.ui
 
-import vn.qltc.sokysu.data.Overview
-import android.Manifest
-import android.app.TimePickerDialog
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vn.qltc.sokysu.Reminder
 import vn.qltc.sokysu.Snapshot
-import vn.qltc.sokysu.SyncState
-import vn.qltc.sokysu.data.Connection
+import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
-import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.JournalLine
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.LedgerIndex
+import vn.qltc.sokysu.data.OTHER
+import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.PayMethod
-import vn.qltc.sokysu.data.SYNCED
+import vn.qltc.sokysu.data.SpendingValue
 import vn.qltc.sokysu.data.WalletCard
-import vn.qltc.sokysu.data.dateHeading
+import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.displayDate
-import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.journalLines
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.payMethod
 import vn.qltc.sokysu.data.resolveCard
 import vn.qltc.sokysu.data.searchText
-import vn.qltc.sokysu.widget.WidgetPanel
+import vn.qltc.sokysu.data.totals
+import vn.qltc.sokysu.data.weekdayName
+import vn.qltc.sokysu.ui.ef.Ef
+import vn.qltc.sokysu.ui.ef.EfBar
+import vn.qltc.sokysu.ui.ef.EfButton
+import vn.qltc.sokysu.ui.ef.EfColors
+import vn.qltc.sokysu.ui.ef.EfEmpty
+import vn.qltc.sokysu.ui.ef.EfFill
+import vn.qltc.sokysu.ui.ef.EfFixedText
+import vn.qltc.sokysu.ui.ef.EfHeader
+import vn.qltc.sokysu.ui.ef.EfHeaderButton
+import vn.qltc.sokysu.ui.ef.EfIconButton
+import vn.qltc.sokysu.ui.ef.EfIconTone
+import vn.qltc.sokysu.ui.ef.EfIcons
+import vn.qltc.sokysu.ui.ef.EfNumber
+import vn.qltc.sokysu.ui.ef.EfNumberTone
+import vn.qltc.sokysu.ui.ef.EfRule
+import vn.qltc.sokysu.ui.ef.EfSection
+import vn.qltc.sokysu.ui.ef.EfSegmented
+import vn.qltc.sokysu.ui.ef.EfSize
+import vn.qltc.sokysu.ui.ef.EfSpace
+import vn.qltc.sokysu.ui.ef.EfTabs
+import vn.qltc.sokysu.ui.ef.EfTextField
+import vn.qltc.sokysu.ui.ef.EfTone
+import vn.qltc.sokysu.ui.ef.EfType
+import vn.qltc.sokysu.ui.ef.SwitchFace
+import vn.qltc.sokysu.ui.ef.drawRim
+import vn.qltc.sokysu.ui.ef.drawSlab
+import vn.qltc.sokysu.ui.ef.efCategoryIcon
+import vn.qltc.sokysu.ui.ef.efHatch
+import vn.qltc.sokysu.ui.ef.efRim
+import vn.qltc.sokysu.ui.ef.efSlab
+import vn.qltc.sokysu.ui.ef.tabular
 
 /** Narrows the journal; the analysis page opens it with the slice behind a number. */
 data class JournalFilter(
@@ -110,179 +162,543 @@ data class JournalFilter(
     }
 }
 
-/** The journal lines for one filter or one day. [totals] stays empty for the whole journal, which shows none. */
-private class JournalView(val lines: List<JournalLine>, val totals: Totals? = null)
-private class Totals(val count: Int, val money: MoneyRows)
-
-private fun journalView(index: LedgerIndex, date: String?, own: Boolean, filter: JournalFilter, s: AppStrings): JournalView {
-    val entries = if (date == null) filter.select(index, s) else index.visible.filter { it.date == date }
-    return JournalView(journalLines(entries), Totals(entries.size, moneyRows(entries, index.active, own)))
-}
-
-@Composable
-fun JournalPage(
-    state: Snapshot, today: LocalDate, date: String?, own: Boolean, filter: JournalFilter, setFilter: (JournalFilter) -> Unit,
-    openDay: (String) -> Unit, openEntry: (String) -> Unit, split: (List<String>) -> Unit, exchange: Exchange, add: () -> Unit,
-) {
-    val s = LocalStrings.current
-    val index = state.index
-    val whole = date == null && !filter.active
-    // The last result stays on screen until the next one is ready, so typing never waits for a long ledger.
-    val latest by produceState(if (whole) JournalView(index.journal) else null, index, date, own, filter, s) {
-        value = if (whole) JournalView(index.journal) else withContext(Dispatchers.Default) { journalView(index, date, own, filter, s) }
-    }
-    val view = latest ?: return
-    PageList {
-        item("title") { Headline(if (date == null) s.journalTitle else s.dateHeading(date, today), size = 32) }
-        if (date == null && index.visible.isNotEmpty()) item("filter") { JournalFilters(index, filter, setFilter) }
-        val totals = view.totals?.takeIf { it.count > 0 }
-        if (totals != null) item("total") {
-            LedgerPanel {
-                MoneySummary(totals.money, own, exchange)
-                Quiet(s.txCount(totals.count))
-            }
-        }
-        if (view.lines.isEmpty()) item("journal-empty") {
-            LedgerPanel {
-                Quiet(when {
-                    date != null -> s.dayEmpty
-                    filter.active -> s.pick("Không có giao dịch nào khớp.", "Nothing matches.")
-                    else -> s.journalEmpty
-                })
-                if (filter.active && date == null) Action(s.pick("Bỏ lọc", "Clear filters"), primary = false) { setFilter(JournalFilter()) }
-                else BigAction(s.pick("Ghi khoản chi", "Log an expense"), onClick = add)
-            }
-        } else if (date != null) item("add") { Action(s.pick("Thêm khoản cho ngày này", "Add an entry to this day"), primary = false, onClick = add) }
-        items(view.lines, key = { if (it is JournalLine.Day) "day-" + it.date else (it as JournalLine.Row).entry.id }, contentType = { it is JournalLine.Day }) { line ->
-            when (line) {
-                is JournalLine.Row -> TransactionRow(line.entry, state.cards, s) { openEntry(line.entry.id) }
-                is JournalLine.Day -> Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (date == null) Link(s.dateHeading(line.date, today) + "  ›", { openDay(line.date) }, Modifier.weight(1f), AntiqueBright)
-                        else Caption(s.transactionsCaps, Antique, Modifier.weight(1f))
-                        if (line.splittable.isNotEmpty() && (date != null || !filter.active)) Link(s.splitDay, { split(line.splittable) })
-                    }
-                    Rule(Antique.copy(alpha = 0.45f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun JournalFilters(index: LedgerIndex, filter: JournalFilter, change: (JournalFilter) -> Unit) {
-    val s = LocalStrings.current
-    val open = index.openCount
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(s.pick("Tìm nơi chi, ghi chú, thẻ", "Search places, notes, cards"), filter.query, { change(filter.copy(query = it)) })
-        val row = rememberLazyListState()
-        // A list keeps its place when something is inserted in front, which would hide "clear" and the chosen chip.
-        LaunchedEffect(filter.active, filter.category, filter.flow, filter.open) { row.scrollToItem(0) }
-        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (filter.active) item("clear") { Pill("✕ " + s.pick("Bỏ lọc", "Clear"), false, outlined = true) { change(JournalFilter()) } }
-            if (filter.from.isNotEmpty()) item("period") {
-                Pill("${displayDate(filter.from).take(5)} – ${displayDate(filter.to).take(5)}", true) { change(filter.copy(from = "", to = "")) }
-            }
-            if (index.hasIncome) items(listOf(Kind.EXPENSE, Kind.INCOME), key = { it.name }) { kind ->
-                val label = if (kind == Kind.INCOME) s.kindTitle(kind) else s.pick("Tiền ra", "Money out")
-                Pill(label, filter.flow == kind.name, outlined = true) { change(filter.copy(flow = if (filter.flow == kind.name) "" else kind.name)) }
-            }
-            if (open > 0 || filter.open) item("open") { Pill(s.pick("Cần xử lý ($open)", "Needs a look ($open)"), filter.open, outlined = true) { change(filter.copy(open = !filter.open)) } }
-            // The chosen one leads, so an active filter is never scrolled out of sight.
-            items(index.categories.sortedByDescending { it == filter.category }, key = { it }) { category ->
-                Pill(s.categoryLabel(category), filter.category == category, outlined = true) { change(filter.copy(category = if (filter.category == category) "" else category)) }
-            }
-        }
-    }
-}
-
-@Composable
-fun TransactionRow(
-    entry: Entry, cards: List<WalletCard>, s: AppStrings,
-    showDate: Boolean = false, modifier: Modifier = Modifier, open: () -> Unit,
-) {
-    val card = resolveCard(entry, cards)
-    val method = payMethod(entry)
-    val color = when {
-        card != null -> cardColor(card)
-        method != null -> methodColor(method)
-        else -> Rose
-    }
-    val name = card?.name ?: method?.let(s::methodLabel) ?: s.assignCardShort
-    val icon = if (entry.effectiveKind == Kind.TOPUP) "cards" else categoryIcon(entry.category)
-    val shape = Cut(10f)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .tactileClickable(role = Role.Button, pressedScale = 0.972f, onClick = open)
-            .clip(shape)
-            .background(Brush.horizontalGradient(listOf(PanelRaised.copy(alpha = 0.92f), Panel)))
-            .border(0.9.dp, OutlineInk, shape),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(3.5.dp).height(62.dp).background(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.35f)))))
-        Row(
-            Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DiamondIconCrest(icon, color, Modifier.size(38.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(entry.merchant, color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    (if (showDate) displayDate(entry.date) + " · " else "") + entry.time + " · " +
-                        when (entry.effectiveKind) {
-                            Kind.EXPENSE -> s.categoryLabel(entry.category)
-                            Kind.INCOME -> s.kindTitle(Kind.INCOME) + " · " + s.categoryLabel(entry.category)
-                            else -> s.kindTitle(entry.effectiveKind)
-                        },
-                    color = Muted, fontSize = 12.5.sp,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val prefix = when (entry.effectiveKind) {
-                    Kind.EXPENSE -> "−"
-                    Kind.REFUND, Kind.INCOME -> "+"
-                    // Moved between the user's own pockets: no gain, so no plus and no income color.
-                    Kind.TOPUP, Kind.VOID -> ""
-                }
-                Text(
-                    prefix + moneyText(entry.amount, entry.currency),
-                    color = when (entry.effectiveKind) {
-                        Kind.REFUND, Kind.INCOME -> JadeBright
-                        Kind.TOPUP -> Antique
-                        Kind.VOID -> Muted
-                        else -> Paper
-                    },
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                )
-                Badge(
-                    when {
-                        entry.effectiveKind == Kind.VOID -> s.voidedLabel
-                        entry.split -> "$name · ${s.splitSuffix}"
-                        else -> name
-                    },
-                    color,
-                )
-            }
-        }
-    }
-}
-
 class JournalActions(
     val filter: (JournalFilter) -> Unit, val day: (String) -> Unit, val entry: (String) -> Unit, val split: (List<String>) -> Unit,
     /** Opens quick add; null means now, a date means that day. */
     val add: (String?) -> Unit,
 )
 
-@Composable
-fun JournalScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boolean, filter: JournalFilter, act: JournalActions) =
-    OldPage(LocalStrings.current.tabJournal) {
-        JournalPage(state, today, null, own, filter, act.filter, act.day, act.entry, act.split, view.exchange) { act.add(null) }
+/** What one day came to. [month] is set on the newest day of a month other than the current one, which then gets a heading. */
+private class DaySum(val date: LocalDate, val count: Int, val spent: List<SpendingValue>, val earned: List<SpendingValue>, val month: Boolean)
+
+/** The journal for one filter or one day, with everything that takes a walk through the ledger already done. */
+private class JournalView(
+    val filter: JournalFilter, val lines: List<JournalLine>, val count: Int, val money: MoneyRows,
+    /** What each entry counts for, so that the lines add up to the figure above them. */
+    private val amounts: Map<String, Long>,
+    /** Only for the whole journal. */
+    val days: Map<String, DaySum>,
+) {
+    fun amount(entry: Entry) = abs(amounts[entry.id] ?: entry.amount)
+}
+
+private fun journalView(index: LedgerIndex, today: LocalDate, date: String?, own: Boolean, filter: JournalFilter, s: AppStrings): JournalView {
+    val whole = date == null && !filter.active
+    val entries = if (date != null) index.visible.filter { it.date == date } else if (whole) index.visible else filter.select(index, s)
+    val money = moneyRows(entries, index.active, own)
+    val amounts = HashMap<String, Long>()
+    money.spent.forEach { amounts[it.entry.id] = it.amount }
+    money.earned.forEach { amounts[it.entry.id] = it.amount }
+    return JournalView(filter, if (whole) index.journal else journalLines(entries), entries.size, money, amounts, if (whole) daySums(entries, money, today) else emptyMap())
+}
+
+private fun daySums(entries: List<Entry>, money: MoneyRows, today: LocalDate): Map<String, DaySum> {
+    val spent = money.spent.groupBy { it.entry.date }
+    val earned = money.earned.groupBy { it.entry.date }
+    var month = YearMonth.from(today)
+    return entries.groupingBy(Entry::date).eachCount().mapValues { (text, count) ->
+        val date = LocalDate.parse(text)
+        val turned = YearMonth.from(date) != month
+        month = YearMonth.from(date)
+        DaySum(date, count, spent[text].orEmpty(), earned[text].orEmpty(), turned)
     }
+}
+
+/** The last result stays on screen until the next one is ready, so typing never waits for a long ledger. */
+@Composable
+private fun rememberJournal(index: LedgerIndex, today: LocalDate, date: String?, own: Boolean, filter: JournalFilter): JournalView? {
+    val s = LocalStrings.current
+    val view by produceState<JournalView?>(null, index, today, date, own, filter, s) {
+        value = withContext(Dispatchers.Default) { journalView(index, today, date, own, filter, s) }
+    }
+    return view
+}
+
+/** Side margins stand on each line, so the panels among them can run out to the screen's edge. */
+private val LINE = Modifier.padding(horizontal = EfSpace.gutter)
+private val LIST_END = PaddingValues(bottom = 32.dp)
+
+private enum class JournalAsk { SEARCH, FILTER }
 
 @Composable
-fun DayScreen(state: Snapshot, view: Overview, today: LocalDate, date: String, own: Boolean, act: JournalActions, back: () -> Unit) =
-    OldPage(displayDate(date), back) {
-        JournalPage(state, today, date, own, JournalFilter(), {}, act.day, act.entry, act.split, view.exchange) { act.add(date) }
+fun JournalScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boolean, filter: JournalFilter, act: JournalActions) {
+    val s = LocalStrings.current
+    val index = state.index
+    val journal = rememberJournal(index, today, null, own, filter)
+    var asking by rememberSaveable { mutableStateOf<JournalAsk?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        EfHeader(s.journalTitle) {
+            if (index.visible.isEmpty()) return@EfHeader
+            EfHeaderButton(EfIcons.Search, s.pick("Tìm", "Search"), { asking = JournalAsk.SEARCH })
+            val label = if (filter.active) s.pick("Lọc, đang lọc", "Filter, on") else s.pick("Lọc", "Filter")
+            EfHeaderButton(EfIcons.Filter, label, { asking = JournalAsk.FILTER }, Modifier.filterMark(filter.active))
+        }
+        when {
+            index.visible.isEmpty() -> EfEmpty(
+                s.journalEmpty, LINE.weight(1f), icon = EfIcons.Bill, action = s.pick("Ghi khoản chi", "Log an expense"), actionIcon = EfIcons.Plus,
+            ) { act.add(null) }
+            journal == null -> Unit
+            !journal.filter.active -> WholeJournal(journal, index, today, view.exchange, own, act)
+            // Another filter starts from the top again.
+            else -> key(journal.filter) { FoundEntries(journal, index, today, view.exchange, own, act) }
+        }
     }
+    asking?.let { FilterSheet(index, filter, journal?.count ?: 0, it == JournalAsk.SEARCH, act.filter) { asking = null } }
+}
+
+@Composable
+private fun WholeJournal(journal: JournalView, index: LedgerIndex, today: LocalDate, exchange: Exchange, own: Boolean, act: JournalActions) {
+    val s = LocalStrings.current
+    val newest = journal.lines.first()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_END) {
+        items(
+            journal.lines, key = { if (it is JournalLine.Day) "day-" + it.date else (it as JournalLine.Row).entry.id },
+            contentType = { if (it === newest) 2 else if (it is JournalLine.Day) 1 else 0 },
+        ) { line ->
+            when (line) {
+                is JournalLine.Row -> EntryBar(line.entry, journal.amount(line.entry), index.isOpen(line.entry), s, LINE.padding(bottom = EfSpace.bars)) { act.entry(line.entry.id) }
+                is JournalLine.Day -> Column {
+                    val sum = journal.days.getValue(line.date)
+                    if (sum.month) EfSection(monthName(sum.date, today, s), LINE, above = if (line === newest) 8.dp else 22.dp)
+                    if (line === newest) NewestDay(sum, today, exchange, own) { act.day(line.date) } else DayHead(sum, today, exchange) { act.day(line.date) }
+                }
+            }
+        }
+    }
+}
+
+/** "Tháng 12", with the year once it is not the current one. */
+private fun monthName(date: LocalDate, today: LocalDate, s: AppStrings): String {
+    val name = date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+    return if (date.year == today.year) s.pick("Tháng ${date.monthValue}", name) else s.pick("Tháng ${date.monthValue}.${date.year}", "$name ${date.year}")
+}
+
+/** "Hôm nay", "Hôm qua" or the weekday. */
+internal fun dayName(date: LocalDate, today: LocalDate, s: AppStrings): String =
+    if (date == today || date == today.minusDays(1)) s.dateHeading(date.toString(), today) else weekdayName(date.dayOfWeek, s)
+
+private class DayMoney(val text: String, val incoming: Boolean)
+
+/** One side of a day on one line: in one currency when that can be done, side by side when not. Null when nothing counts. */
+private fun dayMoney(values: List<SpendingValue>, exchange: Exchange, earned: Boolean): DayMoney? {
+    if (values.isEmpty()) return null
+    val sums = totals(values)
+    val single = sums.size == 1
+    val total = if (single) sums.values.first() else exchange.total(values, exchange.report)
+    val incoming = earned || total != null && total < 0
+    val sign = if (incoming) "+" else ""
+    return DayMoney(
+        if (total == null) sign + amountsText(sums)
+        else (if (single) "" else APPROX) + sign + moneyText(abs(total), if (single) sums.keys.first() else exchange.report),
+        incoming,
+    )
+}
+
+/** The newest day stands out: its number on yellow that runs in from the edge, its total on the one inverted panel. */
+@Composable
+private fun NewestDay(sum: DaySum, today: LocalDate, exchange: Exchange, own: Boolean, open: () -> Unit) {
+    val s = LocalStrings.current
+    val colors = Ef.colors
+    val (spent, earned) = remember(sum, exchange) { dayMoney(sum.spent, exchange, false) to dayMoney(sum.earned, exchange, true) }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    // The panel is inverted, so its green comes from the other surface.
+    val green = (if (colors.dark) EfColors.Light else EfColors.Dark).successText
+    val name = dayName(sum.date, today, s) + if (own) "" else " · " + s.totalBill
+    Row(
+        Modifier.padding(end = EfSpace.gutter, bottom = 8.dp).fillMaxWidth().heightIn(min = 112.dp)
+            .clickable(source, null, role = Role.Button, onClick = open)
+            .clearAndSetSemantics { contentDescription = listOfNotNull(name, displayDate(sum.date.toString()), spent?.text, earned?.text, s.txCount(sum.count)).joinToString(", ") }
+            .drawWithCache {
+                val slab = Path().apply { lineTo(150.dp.toPx(), 0f); lineTo(128.dp.toPx(), size.height); lineTo(0f, size.height); close() }
+                val hatch = efHatch(Color.Black.copy(alpha = .12f))
+                val grey = efHatch(Color(0x24808080))
+                val edge = 120.dp.toPx()
+                onDrawBehind {
+                    drawRect(colors.selected)
+                    drawRect(grey, Offset(size.width - edge, 0f), Size(edge, size.height))
+                    drawRim(colors.controlRim, 0f)
+                    drawSlab(slab, hatch)
+                    if (pressed) drawRect(Color.Black.copy(alpha = .16f))
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(150.dp).padding(start = 12.dp), Alignment.Center) { EfFixedText("${sum.date.dayOfMonth}", EfFill.ink, 88.dp, 72.dp) }
+        Column(Modifier.weight(1f).padding(start = 4.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
+            Text(name, color = colors.selectedMuted, style = EfType.ui, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            (spent ?: earned)?.let {
+                EfNumber(it.text.replace('\u00a0', ' '), null, size = 42.dp, grid = false, ink = if (it.incoming) green else colors.selectedText)
+            }
+            if (spent != null) earned?.let { Text(it.text, color = green, style = EfType.barStrong.tabular(), maxLines = 1) }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.txCount(sum.count), color = colors.selectedMuted, style = EfType.ui, maxLines = 1)
+                Icon(EfIcons.ChevronRight, null, Modifier.size(14.dp), colors.selectedMuted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayHead(sum: DaySum, today: LocalDate, exchange: Exchange, open: () -> Unit) {
+    val s = LocalStrings.current
+    val colors = Ef.colors
+    val (spent, earned) = remember(sum, exchange) { dayMoney(sum.spent, exchange, false) to dayMoney(sum.earned, exchange, true) }
+    val name = dayName(sum.date, today, s)
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Row(
+        // The space around the line belongs to it, which makes it tall enough to press.
+        Modifier.clickable(source, null, role = Role.Button, onClick = open)
+            .clearAndSetSemantics { contentDescription = listOfNotNull(name, displayDate(sum.date.toString()), earned?.text, spent?.text).joinToString(", ") }
+            .drawBehind { if (pressed) drawRect(colors.text.copy(alpha = .08f)) }
+            .then(LINE).padding(top = 8.dp, bottom = 6.dp).fillMaxWidth().heightIn(min = 34.dp),
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.widthIn(min = 46.dp), Alignment.Center) { EfFixedText("${sum.date.dayOfMonth}", colors.text, 30.dp, 34.dp) }
+        Text(name, color = colors.textMuted, style = EfType.ui, maxLines = 1)
+        EfRule(Modifier.weight(1f))
+        Row(Modifier.widthIn(max = 220.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            listOfNotNull(earned, spent).forEach {
+                // Of two, the smaller one is the one worth reading in full.
+                val room = if (it === spent && earned != null) Modifier.widthIn(max = 110.dp) else Modifier.weight(1f, fill = false)
+                Text(
+                    it.text, room, color = if (it.incoming) colors.successText else colors.text,
+                    style = EfType.barStrong.tabular(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(EfIcons.ChevronRight, null, Modifier.padding(end = 12.dp).size(14.dp), colors.textMuted)
+        }
+    }
+}
+
+/**
+ * One entry on one line. [amount] is what it counts for. The orange mark at its head says that a card or a category is
+ * missing. [lead] replaces the category's icon with a time or a day.
+ */
+@Composable
+private fun EntryBar(entry: Entry, amount: Long, loose: Boolean, s: AppStrings, modifier: Modifier = Modifier, lead: String? = null, open: () -> Unit) {
+    val colors = Ef.colors
+    val kind = entry.effectiveKind
+    val incoming = kind == Kind.INCOME || kind == Kind.REFUND
+    val state = listOfNotNull(
+        if (kind == Kind.EXPENSE || kind == Kind.INCOME) s.categoryLabel(entry.category) else s.kindTitle(kind),
+        s.splitSuffix.takeIf { entry.split }, looseLabel(s).takeIf { loose },
+    ).joinToString(", ")
+    EfBar(
+        entry.merchant, modifier.semantics { stateDescription = state }.looseMark(loose), lead = lead, muted = kind == Kind.VOID, onClick = open,
+        icon = if (lead != null) null else if (kind == Kind.TOPUP) EfIcons.CreditCard else efCategoryIcon(entry.category),
+    ) {
+        Row(Modifier.padding(end = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            if (kind == Kind.VOID) Text(s.voidedLabel, color = colors.textMuted, style = EfType.ui, maxLines = 1)
+            // Moved between the user's own pockets: no gain, so no plus and no green.
+            val ink = if (incoming) colors.successText else if (kind == Kind.EXPENSE) colors.text else colors.textMuted
+            val sign = if (kind == Kind.TOPUP) EfIcons.Transfer else EfIcons.Split.takeIf { entry.split && kind == Kind.EXPENSE }
+            sign?.let { Icon(it, null, Modifier.size(15.dp), ink) }
+            Text(
+                remember(amount, entry.currency, incoming) { (if (incoming) "+" else "") + moneyText(amount, entry.currency) }, color = ink,
+                style = EfType.barStrong.tabular(), textDecoration = TextDecoration.LineThrough.takeIf { kind == Kind.VOID }, maxLines = 1,
+            )
+        }
+    }
+}
+
+/** An entry outside the journal, as the user's own share. With [showDate] it is a card's history: by date and in full, because the bank settles whole bills. */
+@Composable
+fun TransactionRow(
+    entry: Entry, cards: List<WalletCard>, s: AppStrings,
+    showDate: Boolean = false, modifier: Modifier = Modifier, open: () -> Unit,
+) {
+    val whole = showDate || entry.effectiveKind != Kind.EXPENSE
+    EntryBar(
+        entry, if (whole) entry.amount else entry.myShare ?: entry.amount, remember(entry, cards) { isLoose(entry, cards) }, s, modifier,
+        if (showDate) displayDate(entry.date).take(5) else null, open,
+    )
+}
+
+/** The same question [LedgerIndex.isOpen] answers, for places that have no index. */
+private fun isLoose(entry: Entry, cards: List<WalletCard>) = entry.active &&
+    (entry.effectiveKind == Kind.EXPENSE && entry.category == OTHER || payMethod(entry) == null && resolveCard(entry, cards) == null)
+
+private fun looseLabel(s: AppStrings) = s.pick("Cần xử lý", "Needs a look")
+
+private val NOTIFY = Color(0xFFFF7500)
+
+/** Orange square on its tip in the corner of a bar's head: this one still needs an answer. */
+internal fun Modifier.looseMark(on: Boolean): Modifier = if (!on) this else then(LINE_MARK)
+
+private val LINE_MARK = Modifier.drawWithContent {
+    drawContent()
+    drawTip(Offset(37.5.dp.toPx(), 8.5.dp.toPx()), 7.dp, NOTIFY)
+}
+
+private fun Modifier.filterMark(on: Boolean): Modifier = if (!on) this else drawWithContent {
+    drawContent()
+    val at = Offset(size.width - 11.5.dp.toPx(), 11.5.dp.toPx())
+    drawTip(at, 11.dp, EfFill.ink)
+    drawTip(at, 9.dp, EfFill.accent)
+}
+
+private fun DrawScope.drawTip(at: Offset, side: Dp, color: Color) = rotate(45f, at) {
+    val edge = side.toPx()
+    drawRect(color, at - Offset(edge / 2, edge / 2), Size(edge, edge))
+}
+
+// ---------- Search and filter ----------
+
+@Composable
+private fun FoundEntries(journal: JournalView, index: LedgerIndex, today: LocalDate, exchange: Exchange, own: Boolean, act: JournalActions) {
+    val s = LocalStrings.current
+    val rows = remember(journal) { journal.lines.filterIsInstance<JournalLine.Row>().map { it.entry } }
+    val parts = remember(journal, exchange) { moneyParts(journal.money, exchange) }
+    if (rows.isEmpty()) return Column {
+        FilterChips(journal.filter, act.filter)
+        EfEmpty(
+            s.pick("Không có giao dịch nào khớp.", "Nothing matches."), LINE.weight(1f), icon = EfIcons.Search,
+            action = s.pick("Bỏ lọc", "Clear filters"), actionIcon = EfIcons.Reset,
+        ) { act.filter(JournalFilter()) }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_END) {
+        item("total") { FoundTotal(parts.first(), journal.filter, own) }
+        item("chips") { FilterChips(journal.filter, act.filter) }
+        val more = parts.flatMap { part -> part.figures.map { part to it } }.drop(1)
+        val notes = moneyNotes(journal.money, parts, s)
+        if (more.isNotEmpty() || notes.isNotEmpty()) item("more") {
+            Column(LINE.padding(bottom = 4.dp), Arrangement.spacedBy(EfSpace.bars)) {
+                more.forEach { (part, figure) ->
+                    EfBar(part.title(own, s), lead = figure.first, control = {
+                        Text(
+                            figure.second, Modifier.padding(end = 4.dp), color = if (part.incoming) Ef.colors.successText else Ef.colors.text,
+                            style = EfType.barStrong.tabular(), maxLines = 1,
+                        )
+                    })
+                }
+                notes.forEach { Text(it, Modifier.padding(top = 3.dp), color = Ef.colors.textMuted, style = EfType.ui) }
+            }
+        }
+        item("count") { EfSection(s.txCount(rows.size), LINE, above = 14.dp) }
+        itemsIndexed(rows, key = { _, it -> it.id }, contentType = { _, _ -> 0 }) { at, entry ->
+            Column {
+                // The head of a line has room for day and month only.
+                val year = entry.date.take(4)
+                if (year != (rows.getOrNull(at - 1)?.date ?: today.toString()).take(4)) EfSection(year, LINE)
+                EntryBar(entry, journal.amount(entry), index.isOpen(entry), s, LINE.padding(bottom = EfSpace.bars), displayDate(entry.date).take(5)) { act.entry(entry.id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoundTotal(part: MoneyPart, filter: JournalFilter, own: Boolean) {
+    val icon = when {
+        filter.category.isNotEmpty() -> efCategoryIcon(filter.category)
+        filter.open -> EfIcons.Exclaim
+        part.incoming -> EfIcons.Coins
+        filter.query.isNotBlank() -> EfIcons.Search
+        else -> EfIcons.Bill
+    }
+    Box(Modifier.fillMaxWidth().height(206.dp).clipToBounds().efSlab(.743f, .5f)) {
+        Icon(icon, null, Modifier.align(Alignment.BottomEnd).offset(14.dp, 16.dp).size(172.dp), EfFill.ink)
+        // Never wider than the dark part at the height of the digits.
+        Box(Modifier.fillMaxWidth(.63f).padding(start = 28.dp, top = 18.dp)) {
+            EfNumber(part.figures.first().second.replace('\u00a0', ' '), part.title(own, LocalStrings.current).uppercase(), size = 72.dp)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterChips(filter: JournalFilter, change: (JournalFilter) -> Unit) {
+    val s = LocalStrings.current
+    Row(LINE.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+            if (filter.query.isNotBlank()) FilterChip("“${filter.query.trim()}”") { change(filter.copy(query = "")) }
+            if (filter.category.isNotEmpty()) FilterChip(s.categoryLabel(filter.category)) { change(filter.copy(category = "")) }
+            if (filter.flow.isNotEmpty()) FilterChip(if (filter.flow == Kind.INCOME.name) s.kindTitle(Kind.INCOME) else s.pick("Tiền ra", "Money out")) { change(filter.copy(flow = "")) }
+            if (filter.open) FilterChip(looseLabel(s)) { change(filter.copy(open = false)) }
+            if (filter.from.isNotEmpty()) FilterChip(periodText(filter)) { change(filter.copy(from = "", to = "")) }
+        }
+        Box(Modifier.heightIn(min = EfSpace.touch).clickable(null, null, role = Role.Button) { change(JournalFilter()) }, Alignment.Center) {
+            Text(s.pick("Bỏ lọc", "Clear"), color = Ef.colors.textMuted, style = EfType.ui, maxLines = 1)
+        }
+    }
+}
+
+private fun periodText(filter: JournalFilter) = "${displayDate(filter.from).take(5)} – ${displayDate(filter.to).take(5)}"
+
+@Composable
+private fun FilterChip(text: String, clear: () -> Unit) {
+    val s = LocalStrings.current
+    Box(
+        Modifier.heightIn(min = EfSpace.touch).clickable(null, null, role = Role.Button, onClick = clear)
+            .clearAndSetSemantics { contentDescription = s.pick("Bỏ lọc $text", "Clear $text") },
+        Alignment.Center,
+    ) {
+        Row(
+            Modifier.heightIn(min = 32.dp).background(EfFill.paper, CircleShape).efRim(Ef.colors.controlRim, 100.dp).padding(horizontal = 12.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            Text(text, Modifier.weight(1f, fill = false), color = EfFill.ink, style = EfType.ui, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(EfIcons.Close, null, Modifier.size(12.dp), EfFill.ink)
+        }
+    }
+}
+
+/** Every choice takes effect at once; the result already stands behind the sheet. */
+@Composable
+private fun FilterSheet(index: LedgerIndex, filter: JournalFilter, count: Int, typing: Boolean, change: (JournalFilter) -> Unit, close: () -> Unit) {
+    val s = LocalStrings.current
+    TaskSheet(s.pick("Tìm và lọc", "Search and filter"), close, EfIcons.Filter, foot = {
+        EfIconButton(EfIcons.Reset, s.pick("Bỏ lọc", "Clear filters"), { change(JournalFilter()) }, tone = EfIconTone.Secondary, size = EfSize.Large)
+        EfButton(s.pick("Xem ", "Show ") + s.txCount(count), close, Modifier.weight(1f), EfIcons.Search, size = EfSize.Large)
+    }) {
+        val focus = remember { FocusRequester() }
+        val hint = s.pick("Tìm nơi chi, ghi chú, thẻ", "Search places, notes, cards")
+        EfTextField(filter.query, { change(filter.copy(query = it)) }, null, Modifier.focusRequester(focus), placeholder = hint, description = hint, icon = EfIcons.Search, clearable = true)
+        if (typing) LaunchedEffect(Unit) { focus.requestFocus() }
+        val flows = listOf("", Kind.EXPENSE.name, Kind.INCOME.name)
+        if (index.hasIncome || filter.flow.isNotEmpty()) EfSegmented(
+            listOf(s.pick("Tất cả", "All"), s.pick("Tiền ra", "Money out"), s.kindTitle(Kind.INCOME)), flows.indexOf(filter.flow),
+            { change(filter.copy(flow = flows[it])) }, s.pick("Dòng tiền", "Direction"), Modifier.fillMaxWidth(),
+        )
+        Column(Modifier.selectableGroup()) {
+            // One that no entry uses any more can still be picked by the analysis page.
+            val names = listOf("") + (index.categories + filter.category).filter(String::isNotEmpty).distinct()
+            names.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { name ->
+                        val label = if (name.isEmpty()) s.pick("Mọi danh mục", "Every category") else s.categoryLabel(name)
+                        FilterTile(label, name == filter.category, Modifier.weight(1f)) { change(filter.copy(category = name)) }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
+            if (index.openCount > 0 || filter.open) EfBar(
+                looseLabel(s), Modifier.semantics { toggleableState = ToggleableState(filter.open) }, lead = "${index.openCount}", role = Role.Switch,
+                onClick = { change(filter.copy(open = !filter.open)) },
+            ) { Box(Modifier.padding(end = 4.dp)) { SwitchFace(filter.open, enabled = true, pressed = false) } }
+            if (filter.from.isNotEmpty()) EfBar(
+                periodText(filter), Modifier.semantics { stateDescription = s.pick("Bấm để bỏ", "Press to clear") }, EfIcons.Calendar, tail = EfIcons.Close,
+                onClick = { change(filter.copy(from = "", to = "")) },
+            )
+        }
+    }
+}
+
+/** One of several, as a framed tile with a ring; 40 dp to look at, 48 to press. */
+@Composable
+private fun FilterTile(label: String, on: Boolean, modifier: Modifier, select: () -> Unit) {
+    val colors = Ef.colors
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val ink = if (on) (if (colors.dark) EfFill.ink else colors.selectedText) else if (pressed) colors.text else colors.textMuted
+    // Calmer than the one inverted bar, because the sheet has a yellow button to look at.
+    val fill = if (colors.dark) Color(0xFFC6C4C4) else EfFill.slate
+    Row(
+        modifier.selectable(on, source, null, role = Role.RadioButton, onClick = select).padding(vertical = 4.dp).heightIn(min = 40.dp).drawBehind {
+            if (on) drawRect(fill)
+            drawRim(if (!on) colors.borderControl else if (colors.dark) Color(0xFFE0DEDE) else fill, 0f, 2.dp)
+        }.padding(horizontal = 14.dp, vertical = 4.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), color = ink, style = EfType.ui, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.size(16.dp).efRim(ink, 100.dp, 1.5.dp).drawBehind { if (on) drawCircle(ink, 3.dp.toPx()) })
+    }
+}
+
+// ---------- One day ----------
+
+@Composable
+fun DayScreen(state: Snapshot, view: Overview, today: LocalDate, date: String, own: Boolean, act: JournalActions, back: () -> Unit) {
+    val s = LocalStrings.current
+    // Turning the page stays on this screen, so Back leaves at once however many days were looked at.
+    var shown by rememberSaveable(date) { mutableStateOf(date) }
+    var tab by rememberSaveable(shown) { mutableIntStateOf(0) }
+    val journal = rememberJournal(state.index, today, shown, own, JournalFilter())
+    val add = s.pick("Thêm khoản cho ngày này", "Add an entry to this day")
+    Column(Modifier.fillMaxSize()) {
+        EfHeader(monthName(LocalDate.parse(shown), today, s), leading = { EfIconButton(EfIcons.ArrowLeft, s.back, back, tone = EfIconTone.Secondary, size = EfSize.Small) }) {
+            EfIconButton(EfIcons.Plus, add, { act.add(shown) }, tone = EfIconTone.Secondary, size = EfSize.Small)
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_END) {
+            item("day") { DayTurner(LocalDate.parse(shown), today) { shown = it.toString() } }
+            if (journal == null) return@LazyColumn
+            if (journal.count == 0) {
+                item("empty") {
+                    EfEmpty(s.dayEmpty, LINE.padding(top = 16.dp), icon = EfIcons.Calendar, action = s.pick("Ghi khoản chi", "Log an expense"), actionIcon = EfIcons.Plus) { act.add(shown) }
+                }
+                return@LazyColumn
+            }
+            val rows = journal.lines.filterIsInstance<JournalLine.Row>().map { it.entry }
+            val bills = journal.lines.filterIsInstance<JournalLine.Day>().flatMap { it.splittable }.toSet()
+            item("total") { Box(LINE.padding(top = 12.dp)) { MoneySummary(journal.money, own, view.exchange, size = 34) } }
+            item("tabs") {
+                Box(LINE) {
+                    if (bills.isEmpty()) EfSection(s.txCount(rows.size))
+                    else EfTabs(listOf(s.txCount(rows.size), s.pick("Chia chung", "Split bills")), tab, { tab = it })
+                }
+            }
+            if (tab == 0 || bills.isEmpty()) items(rows, key = Entry::id, contentType = { 0 }) { entry ->
+                EntryBar(entry, journal.amount(entry), state.index.isOpen(entry), s, LINE.padding(bottom = EfSpace.bars), entry.time) { act.entry(entry.id) }
+            } else item("split-$shown") { SplitPicker(rows.filter { it.id in bills }, act.split) }
+        }
+    }
+}
+
+/** The bills one table shared: tick them, then split them as one. */
+@Composable
+private fun SplitPicker(bills: List<Entry>, split: (List<String>) -> Unit) {
+    val s = LocalStrings.current
+    // Bills that were split already would lose that, so they start out unticked.
+    var picked by rememberSaveable { mutableStateOf(bills.filter { !it.split }.map { it.id }) }
+    val chosen = bills.filter { it.id in picked }
+    Column(LINE, Arrangement.spacedBy(EfSpace.bars)) {
+        bills.forEach { bill -> CheckBar(bill.merchant, moneyText(bill.amount, bill.currency), bill.id in picked) { on -> picked = if (on) picked + bill.id else picked - bill.id } }
+        val sum = amountsText(chosen.groupBy(Entry::currency).mapValues { (_, rows) -> rows.sumOf(Entry::amount) })
+        EfButton(
+            if (chosen.isEmpty()) s.pickOneBillError else s.pick("Chia ${chosen.size} khoản · $sum", (if (chosen.size == 1) "Split 1 bill" else "Split ${chosen.size} bills") + " · $sum"),
+            { split(chosen.map(Entry::id)) }, Modifier.fillMaxWidth().padding(top = 7.dp), EfIcons.Split, EfTone.Secondary, enabled = chosen.isNotEmpty(),
+        )
+    }
+}
+
+/** The day in the middle of its neighbours; a press on one of them turns to it. Days to come are locked. */
+@Composable
+private fun DayTurner(day: LocalDate, today: LocalDate, turn: (LocalDate) -> Unit) {
+    val s = LocalStrings.current
+    val near = dayName(day, today, s)
+    val name = weekdayName(day.dayOfWeek, s).let { if (near == it) it else "$it · $near" }
+    Box(
+        Modifier.fillMaxWidth().height(236.dp).drawWithCache {
+            val slab = Path().apply {
+                moveTo(size.width * .321f, 0f); lineTo(size.width * .821f, 0f); lineTo(size.width * .67f, size.height); lineTo(size.width * .17f, size.height); close()
+            }
+            val hatch = efHatch(Color.Black.copy(alpha = .12f))
+            onDrawBehind { drawSlab(slab, hatch) }
+        },
+    ) {
+        EfNumber("${day.dayOfMonth}", name.uppercase(), Modifier.align(Alignment.TopCenter).padding(top = 12.dp), 142.dp, EfNumberTone.OnSlab)
+        DayBeside(day.minusDays(1), s.pick("Ngày trước", "Previous day"), EfIcons.ArrowLeft, true, Modifier.align(Alignment.TopStart).padding(start = 16.dp), turn)
+        val ahead = day < today
+        DayBeside(day.plusDays(1), s.pick("Ngày sau", "Next day"), if (ahead) EfIcons.ArrowRight else EfIcons.Lock, ahead, Modifier.align(Alignment.TopEnd).padding(end = 16.dp), turn)
+    }
+}
+
+@Composable
+private fun DayBeside(day: LocalDate, label: String, icon: ImageVector, enabled: Boolean, modifier: Modifier, turn: (LocalDate) -> Unit) {
+    val s = LocalStrings.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Column(
+        modifier.widthIn(min = EfSpace.touch).clickable(source, null, enabled, role = Role.Button) { turn(day) }
+            .semantics { contentDescription = "$label, ${displayDate(day.toString())}" }
+            .padding(top = 46.dp).alpha(if (enabled) 1f else .4f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        EfFixedText("${day.dayOfMonth}", Ef.colors.text.copy(alpha = if (pressed) 1f else .62f), 52.dp, 48.dp)
+        Text(s.shortWeekday(day.dayOfWeek), Modifier.clearAndSetSemantics {}, style = EfType.ui, maxLines = 1)
+        Icon(icon, null, Modifier.padding(top = 8.dp).size(22.dp), Ef.colors.text)
+    }
+}

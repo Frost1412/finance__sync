@@ -1,90 +1,193 @@
 package vn.qltc.sokysu.ui
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import androidx.compose.foundation.Canvas
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.Typography
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneOffset
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.CASH
-import vn.qltc.sokysu.data.CardType
-import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SYNCED
-import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.currencyCode
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.equalShares
+import vn.qltc.sokysu.data.fractionDigits
 import vn.qltc.sokysu.data.incomeCategories
 import vn.qltc.sokysu.data.moneyText
-import vn.qltc.sokysu.data.newId
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.payMethod
 import vn.qltc.sokysu.data.resolveCard
+import vn.qltc.sokysu.data.searchText
 import vn.qltc.sokysu.data.suggestCategory
+import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
+import vn.qltc.sokysu.data.typedText
+import vn.qltc.sokysu.ui.ef.Ef
+import vn.qltc.sokysu.ui.ef.EfAlert
+import vn.qltc.sokysu.ui.ef.EfBar
+import vn.qltc.sokysu.ui.ef.EfButton
+import vn.qltc.sokysu.ui.ef.EfCheckbox
+import vn.qltc.sokysu.ui.ef.EfChoices
+import vn.qltc.sokysu.ui.ef.EfConfirm
+import vn.qltc.sokysu.ui.ef.EfDialog
+import vn.qltc.sokysu.ui.ef.EfFill
+import vn.qltc.sokysu.ui.ef.EfFixedText
+import vn.qltc.sokysu.ui.ef.EfFont
+import vn.qltc.sokysu.ui.ef.EfFooter
+import vn.qltc.sokysu.ui.ef.EfGauge
+import vn.qltc.sokysu.ui.ef.EfHeader
+import vn.qltc.sokysu.ui.ef.EfHeaderButton
+import vn.qltc.sokysu.ui.ef.EfIconButton
+import vn.qltc.sokysu.ui.ef.EfIconTone
+import vn.qltc.sokysu.ui.ef.EfIcons
+import vn.qltc.sokysu.ui.ef.EfMood
+import vn.qltc.sokysu.ui.ef.EfMotion
+import vn.qltc.sokysu.ui.ef.EfNumber
+import vn.qltc.sokysu.ui.ef.EfNumberTone
+import vn.qltc.sokysu.ui.ef.EfOption
+import vn.qltc.sokysu.ui.ef.EfSection
+import vn.qltc.sokysu.ui.ef.EfSegmented
+import vn.qltc.sokysu.ui.ef.EfSelectBar
+import vn.qltc.sokysu.ui.ef.EfSize
+import vn.qltc.sokysu.ui.ef.EfSpace
+import vn.qltc.sokysu.ui.ef.EfSurface
+import vn.qltc.sokysu.ui.ef.EfTabs
+import vn.qltc.sokysu.ui.ef.EfTextField
+import vn.qltc.sokysu.ui.ef.EfTone
+import vn.qltc.sokysu.ui.ef.EfType
+import vn.qltc.sokysu.ui.ef.PillFace
+import vn.qltc.sokysu.ui.ef.efCategoryIcon
+import vn.qltc.sokysu.ui.ef.efHatch
+import vn.qltc.sokysu.ui.ef.efMethodIcon
+import vn.qltc.sokysu.ui.ef.efPage
+import vn.qltc.sokysu.ui.ef.efRim
+import vn.qltc.sokysu.ui.ef.efShadow
+import vn.qltc.sokysu.ui.ef.efSlab
+import vn.qltc.sokysu.ui.ef.drawSlab
+import vn.qltc.sokysu.ui.ef.tabular
+
+// ---------- Write and edit ----------
 
 @Composable
 fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> Unit) {
@@ -107,53 +210,191 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
     var guessed by rememberSaveable { mutableStateOf(category) }
     var kind by rememberSaveable { mutableStateOf(entry?.kind ?: Kind.EXPENSE.name) }
     var note by rememberSaveable { mutableStateOf(entry?.note.orEmpty()) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     val lockedKind = editing && (entry!!.effectiveKind == Kind.TOPUP || entry.refundOf.isNotEmpty())
     val work = formWork()
-    Form(if (editing) s.editEntryTitle else s.newEntryTitle, work, close) {
-        Field(s.amountField, amount, { amount = it }, keyboard = KeyboardType.Decimal)
-        Field(s.merchantField, merchant, {
-            merchant = it
-            // Follow the merchant only while the category is still the untouched guess.
-            if (!editing && kind != Kind.INCOME.name && category == guessed) { guessed = suggestCategory(it, state.activeEntries); category = guessed }
-        })
-        if (!lockedKind) Choice(s.typeField, kind, listOf(Kind.EXPENSE, Kind.INCOME, Kind.REFUND).map { it.name to s.kindTitle(it) }) {
-            kind = it
-            val fitting = if (it == Kind.INCOME.name) incomeCategories else categories
-            if (category !in fitting) category = if (it == Kind.INCOME.name) fitting.first() else OTHER
-        }
-        Choice(s.methodField, method, buildList {
-            if (kind != Kind.TOPUP.name) addAll(PayMethod.entries.map { it.id to s.methodLabel(it) })
-            if (originalChoice == KEEP) add(KEEP to (entry?.cardRaw?.ifBlank { s.unknownCardLabel } ?: s.unknownCardLabel))
-            addAll(state.cards.filter { kind != Kind.TOPUP.name || it.prepaid }.map { it.id to "${it.name} · ${it.currency}" })
-        }) {
-            method = it
-            state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
-        }
-        if (state.cards.none { it.id == method }) Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
-        Choice(s.categoryField, category, ((if (kind == Kind.INCOME.name) incomeCategories else categories) + category).distinct().map { it to s.categoryLabel(it) }) { category = it }
-        TransactionDateTime(date, time, { date = it }, { time = it })
-        Field(s.noteField, note, { note = it }, multiline = true)
-        Action(s.saveEntry, Modifier.fillMaxWidth()) {
-            work.submit {
-                val unit = currencyCode(currency)
-                val selected = state.cards.find { it.id == method }
-                val value = entry ?: Entry(date = date, time = time, amount = 0, currency = unit, merchant = "")
-                val edited = value.copy(
-                    amount = parseMoney(amount, unit), currency = unit,
-                    merchant = merchant.trim().ifBlank { if (method == CASH) s.cashLabel else s.defaultMerchant },
-                    date = date, time = time, note = note.trim(), category = category,
-                    kind = kind, cardId = if (method == KEEP) value.cardId else method,
-                    cardName = selected?.name ?: PayMethod.of(method)?.storedName ?: value.cardName,
-                    cardRaw = if (method == originalChoice) value.cardRaw else "",
-                )
-                model.edit { save(edited, !editing || method != originalChoice) }
-                close()
+    fun save() = work.submit {
+        val unit = currencyCode(currency)
+        val selected = state.cards.find { it.id == method }
+        val value = entry ?: Entry(date = date, time = time, amount = 0, currency = unit, merchant = "")
+        val edited = value.copy(
+            amount = parseMoney(amount.trimEnd(',').ifEmpty { "0" }, unit), currency = unit,
+            merchant = merchant.trim().ifBlank { if (method == CASH) s.cashLabel else s.defaultMerchant },
+            date = date, time = time, note = note.trim(), category = category,
+            kind = kind, cardId = if (method == KEEP) value.cardId else method,
+            cardName = selected?.name ?: PayMethod.of(method)?.storedName ?: value.cardName,
+            cardRaw = if (method == originalChoice) value.cardRaw else "",
+        )
+        model.edit { save(edited, !editing || method != originalChoice) }
+        close()
+    }
+    TaskPage(if (editing) s.editEntryTitle else s.newEntryTitle, work, close, foot = {
+        EfButton(s.saveEntry, ::save, Modifier.weight(1f), EfIcons.Save, size = EfSize.Large, busy = work.busy)
+    }) {
+        AmountBand(amount, { amount = it }, currency, efCategoryIcon(category))
+        Column(Modifier.padding(horizontal = EfSpace.gutter)) {
+            EfTabs(listOf(s.pick("Nội dung", "Details"), s.pick("Trả bằng", "Paid with"), s.pick("Thời gian", "When")), tab, { tab = it })
+            when (tab) {
+                0 -> Column(verticalArrangement = Arrangement.spacedBy(EfSpace.x3)) {
+                    val kinds = listOf(Kind.EXPENSE, Kind.INCOME, Kind.REFUND)
+                    if (!lockedKind) EfSegmented(kinds.map(s::kindTitle), kinds.indexOfFirst { it.name == kind }, {
+                        kind = kinds[it].name
+                        val fitting = if (kind == Kind.INCOME.name) incomeCategories else categories
+                        if (category !in fitting) category = if (kind == Kind.INCOME.name) fitting.first() else OTHER
+                    }, s.typeField, Modifier.fillMaxWidth())
+                    EfTextField(merchant, {
+                        merchant = it
+                        // Follow the merchant only while the category is still the untouched guess.
+                        if (!editing && kind != Kind.INCOME.name && category == guessed) { guessed = suggestCategory(it, state.activeEntries); category = guessed }
+                    }, s.merchantField)
+                    val names = ((if (kind == Kind.INCOME.name) incomeCategories else categories) + category).distinct()
+                    EfSelectBar(s.categoryField, names.map { EfOption(it, s.categoryLabel(it), efCategoryIcon(it)) }, category, { category = it })
+                    EfTextField(note, { note = it }, s.noteField, singleLine = false)
+                }
+                1 -> Column(verticalArrangement = Arrangement.spacedBy(EfSpace.x3)) {
+                    EfChoices(buildList<EfOption<String>> {
+                        addAll(state.cards.filter { kind != Kind.TOPUP.name || it.prepaid }.map { EfOption(it.id, it.name, EfIcons.CreditCard, note = it.currency.takeIf { _ -> it.id != method }) })
+                        if (originalChoice == KEEP) add(EfOption(KEEP, entry?.cardRaw?.ifBlank { null } ?: s.unknownCardLabel, EfIcons.Help))
+                        if (kind != Kind.TOPUP.name) addAll(PayMethod.entries.map { EfOption(it.id, s.methodLabel(it), efMethodIcon(it)) })
+                    }, method, {
+                        method = it
+                        state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
+                    })
+                    if (state.cards.none { it.id == method }) EfTextField(currency, { currency = it.take(3).uppercase() }, s.currencyCodeField)
+                }
+                else -> MomentBars(date, time, { date = it }, { time = it })
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** The amount across the whole width, on yellow, and a field in itself. */
+@Composable
+private fun AmountBand(amount: String, change: (String) -> Unit, currency: String, icon: ImageVector) = Box(
+    Modifier.fillMaxWidth().height(126.dp).clipToBounds().drawWithCache {
+        val hatch = efHatch(Color.Black.copy(alpha = .12f))
+        onDrawBehind { drawRect(EfFill.slab); drawRect(hatch) }
+    },
+) {
+    Icon(
+        icon, null, Modifier.align(Alignment.TopEnd).offset((-14).dp, (-40).dp).wrapContentHeight(Alignment.Top, unbounded = true).size(190.dp),
+        EfFill.ink.copy(alpha = .12f),
+    )
+    Text(currency, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 14.dp).clearAndSetSemantics {}, color = EfFill.ink, style = EfType.barStrong)
+    AmountInput(
+        amount, change, currency, LocalStrings.current.amountField, 92.dp, Modifier.fillMaxSize().padding(start = 28.dp, end = 30.dp, bottom = 16.dp), tone = EfNumberTone.OnSlab,
+    )
+}
+
+/**
+ * The big number as a field of its own: typed on the phone's keyboard, shown grouped and with its currency, the caret always
+ * behind the last digit.
+ */
+@Composable
+internal fun AmountInput(
+    amount: String, change: (String) -> Unit, currency: String, label: String, size: Dp, modifier: Modifier = Modifier,
+    tone: EfNumberTone = EfNumberTone.Plain, ink: Color = Color.Unspecified, sign: String = "",
+) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    // A code still being typed says nothing about decimals yet.
+    val unit = remember(currency) { runCatching { currencyCode(currency) }.getOrDefault("EUR") }
+    val caret = ink.takeOrElse { if (tone == EfNumberTone.OnSlab) EfFill.ink else Ef.colors.text }
+    // The field's own text, cursor and handles stay out of sight; the number stands for them.
+    CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(Color.Transparent, Color.Transparent)) {
+        BasicTextField(
+            TextFieldValue(amount, TextRange(amount.length)), { change(typedInput(amount, it.text, unit)) },
+            modifier.semantics { contentDescription = "$label ($currency)" }, singleLine = true, interactionSource = source, cursorBrush = SolidColor(Color.Transparent),
+            textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            decorationBox = { field ->
+                Box(contentAlignment = Alignment.BottomStart) {
+                    Box(Modifier.size(1.dp).alpha(0f)) { field() }
+                    Box(Modifier.clearAndSetSemantics {}) {
+                        EfNumber(sign + typedText(amount, currency), label.uppercase(), Modifier.drawWithContent {
+                            drawContent()
+                            if (focused) drawRect(caret, Offset(this.size.width + 3.dp.toPx(), 0f), Size(4.dp.toPx(), this.size.height - 24.dp.toPx()))
+                        }, size, tone, ink = ink)
+                    }
+                }
+            },
+        )
+    }
+}
+
+/**
+ * What an amount becomes after the keyboard turned [old] into [raw]. A press that would break it changes nothing, and a point
+ * stands for the comma; pasted text such as "1.250,50 €" keeps its value.
+ */
+internal fun typedInput(old: String, raw: String, currency: String): String {
+    val added = raw.removePrefix(old)
+    return when {
+        old.startsWith(raw) -> raw
+        raw.startsWith(old) && added.length <= 3 -> added.fold(old) { text, key ->
+            if (key.isDigit()) typeAmount(text, "$key", currency) else if (key == ',' || key == '.') typeAmount(text, ",", currency) else text
+        }
+        else -> pastedAmount(if (raw.startsWith(old)) added else raw, currency)
+            // One digit too many behind the comma is no reason to read the comma as a thousands mark.
+            .takeUnless { raw.length == old.length + 1 && ',' in old && ',' !in it } ?: old
+    }
+}
+
+private fun pastedAmount(text: String, currency: String): String {
+    val plain = text.filter { it.isDigit() || it == ',' || it == '.' }
+    val cents = plain.length - 1 - plain.indexOfLast { !it.isDigit() }
+    val split = cents < plain.length && cents in 1..fractionDigits(currency)
+    val whole = plain.dropLast(if (split) cents else 0).filter(Char::isDigit).trimStart('0').take(12)
+    return if (split) whole.ifEmpty { "0" } + "," + plain.takeLast(cents) else whole
+}
+
+/** Date and time as two bars that open the phone-wide pickers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MomentBars(date: String, time: String, setDate: (String) -> Unit, setTime: (String) -> Unit) {
+    val s = LocalStrings.current
+    var picking by rememberSaveable { mutableStateOf("") }
+    val done = { picking = "" }
+    Column(verticalArrangement = Arrangement.spacedBy(EfSpace.x3)) {
+        EfBar(s.dateField, role = Role.DropdownList, onClick = { picking = "date" }) { PillFace(displayDate(date)) }
+        EfBar(s.timeField, role = Role.DropdownList, onClick = { picking = "time" }) { PillFace(time) }
+    }
+    val back: @Composable (Modifier) -> Unit = { EfButton(s.cancel, done, it, EfIcons.Close, EfTone.Tertiary, line = false) }
+    val choose = Ef.strings.choose
+    if (picking == "date") {
+        val state = remember { DatePickerState(s.dateLocale, LocalDate.parse(date).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()) }
+        DatePickerDialog(done, {
+            EfButton(choose, {
+                state.selectedDateMillis?.let { setDate(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) }
+                done()
+            }, Modifier.padding(end = 10.dp, bottom = 10.dp), EfIcons.Check, line = false)
+        }, dismissButton = { back(Modifier) }, shape = RoundedCornerShape(4.dp)) { PickerFace { DatePicker(state, title = null, headline = null, showModeToggle = false) } }
+    }
+    if (picking == "time") {
+        val at = LocalTime.parse(time)
+        val state = rememberTimePickerState(at.hour, at.minute, is24Hour = true)
+        EfDialog(s.timeField, done, dark = Ef.colors.dark, actions = {
+            back(Modifier.weight(1f))
+            EfButton(choose, { setTime(String.format(Locale.ROOT, "%02d:%02d", state.hour, state.minute)); done() }, Modifier.weight(1f), EfIcons.Check, line = false)
+        }) { PickerFace { TimePicker(state, Modifier.align(Alignment.CenterHorizontally)) } }
+    }
+}
+
+/** Material's pickers speak the phone's language in Roboto; here they follow the app. */
+@Composable
+private fun PickerFace(content: @Composable () -> Unit) {
+    val phone = LocalConfiguration.current
+    val locale = LocalStrings.current.dateLocale
+    CompositionLocalProvider(LocalConfiguration provides remember(phone, locale) { Configuration(phone).apply { setLocale(locale) } }) {
+        MaterialTheme(MaterialTheme.colorScheme, typography = PICKER_TYPE, content = content)
+    }
+}
+
+private val PICKER_TYPE = Typography().run {
+    fun TextStyle.own() = copy(fontFamily = EfFont)
+    copy(displayLarge = displayLarge.own(), bodyLarge = bodyLarge.own(), labelLarge = labelLarge.own(), titleSmall = titleSmall.own())
+}
+
+// ---------- One entry ----------
+
 @Composable
 fun EntryDetail(
     model: LedgerModel, state: Snapshot, entry: Entry, close: () -> Unit, edit: () -> Unit,
@@ -162,69 +403,250 @@ fun EntryDetail(
     val s = LocalStrings.current
     val work = formWork()
     val context = LocalContext.current
-    val card = resolveCard(entry, state.cards)
-    val method = payMethod(entry)
-    val plausible = state.cards.filter { it.currency == entry.currency }
-    var assign by rememberSaveable { mutableStateOf("") }
-    var confirmation by rememberSaveable { mutableStateOf("") }
-    Form(entry.merchant, work, close) {
-        Caption(s.kindTitle(entry.effectiveKind).uppercase(), Antique)
-        Headline(moneyText(entry.amount, entry.currency), size = 32)
-        Quiet("${displayDate(entry.date)} · ${entry.time} · ${s.categoryLabel(entry.category)}")
-        Badge(card?.name ?: method?.let(s::methodLabel) ?: s.unknownCardLabel, card?.let(::cardColor) ?: method?.let(::methodColor) ?: Rose)
-        if (entry.cardRaw.isNotBlank() && card == null && method == null) Quiet(s.walletRawPrefix + entry.cardRaw)
-        if (entry.note.isNotBlank()) Quiet(entry.note)
-        if (entry.location.isNotBlank()) Quiet(entry.location)
-        if (!state.demo) {
-            Badge(when (entry.sync) { SYNCED -> s.syncSynced; FAILED -> s.syncRetry; else -> s.syncPending }, if (entry.sync == FAILED) Rose else Jade)
-        }
-        if (entry.active && card == null && method == null) {
-            if (plausible.isEmpty()) Quiet(s.noMatchingCardHint(entry.currency))
-            if (plausible.isNotEmpty()) {
-                Choice(s.assignCardField, assign.ifBlank { s.chooseCard }, plausible.map { it.id to it.name }) { assign = it }
-                if (assign.isNotBlank()) Action(s.saveCardAlias) {
-                    work.submit { model.edit { assign(entry.id, assign) }; close() }
-                }
+    val today by model.today.collectAsStateWithLifecycle()
+    var menu by rememberSaveable { mutableStateOf(false) }
+    /** The question on screen: "split", "void", "delete" or none. */
+    var asked by rememberSaveable { mutableStateOf("") }
+    val act = EntryActions(
+        close, edit, split, refund, { menu = true }, { asked = "delete" },
+        { copy(context, entry.splitNote); notice(s.summaryCopied) },
+        { card -> work.submit { model.edit { assign(entry.id, card) }; close() } },
+    )
+    EntryPage(state, entry, today, work, act)
+    if (menu) TaskSheet(s.pick("Lệnh khác", "More"), { menu = false }) {
+        Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
+            fun pick(then: () -> Unit) = { menu = false; then() }
+            val expense = entry.effectiveKind == Kind.EXPENSE
+            // Where the page is about the missing card, its usual commands move in here.
+            if (expense && needsCard(state, entry)) {
+                EfBar(if (entry.split) s.resplit else s.splitBill, icon = EfIcons.Split, tail = EfIcons.ChevronRight, onClick = pick(split))
+                EfBar(s.refund, icon = EfIcons.Undo, tail = EfIcons.ChevronRight, onClick = pick(refund))
             }
+            if (expense && entry.split) EfBar(s.removeSplit, icon = EfIcons.Split, tail = EfIcons.ChevronRight, onClick = pick { asked = "split" })
+            EfBar(s.voidEntry, icon = EfIcons.Ban, note = s.pick("Vẫn còn trong sổ", "Stays in the journal"), tail = EfIcons.ChevronRight, onClick = pick { asked = "void" })
+            DangerBar(s.deleteEntry, EfIcons.Trash, pick { asked = "delete" })
         }
-        if (entry.split) {
-            Rule()
-            Caption(s.myShare.uppercase(), Jade)
-            Headline(moneyText(entry.myShare ?: entry.amount, entry.currency), size = 23)
-            if (entry.splitNote.isNotBlank()) Link(s.copySummary, { copy(context, entry.splitNote); notice(s.summaryCopied) })
-        }
-        if (entry.active) {
-            Rule()
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Action(s.edit, primary = false, onClick = edit)
-                if (entry.effectiveKind == Kind.EXPENSE) {
-                    Action(if (entry.split) s.resplit else s.splitBill, onClick = split)
-                    Action(s.refund, primary = false, onClick = refund)
-                    if (entry.split) Link(s.removeSplit, { confirmation = "split" })
-                }
-                Link(s.voidEntry, { confirmation = "void" }, color = Rose)
+    }
+    if (asked.isNotEmpty()) EfConfirm(
+        when (asked) { "delete" -> s.deleteEntry; "void" -> s.voidEntry; else -> s.removeSplit },
+        when (asked) { "delete" -> s.confirmDelete; "void" -> s.confirmVoid; else -> s.confirmClearSplit },
+        s.confirm, s.cancel, danger = asked == "delete", onDismiss = { asked = "" }, onConfirm = {
+            val answer = asked
+            asked = ""
+            work.submit {
+                model.edit { if (answer == "split") clearSplit(entry.id) else void(entry.id, deleted = answer == "delete") }
+                close()
             }
+        },
+    )
+}
+
+private class EntryActions(
+    val close: () -> Unit, val edit: () -> Unit, val split: () -> Unit, val refund: () -> Unit, val more: () -> Unit, val delete: () -> Unit,
+    val copy: () -> Unit, val assign: (String) -> Unit,
+)
+
+private fun needsCard(state: Snapshot, entry: Entry) = entry.active && payMethod(entry) == null && resolveCard(entry, state.cards) == null
+
+/** Everything about one entry. One whose card nobody knows opens on that question instead. [still] draws it as a mere background. */
+@Composable
+private fun EntryPage(state: Snapshot, entry: Entry, today: LocalDate, work: FormWork, act: EntryActions, still: Boolean = false) {
+    val s = LocalStrings.current
+    val asking = needsCard(state, entry)
+    // The card that shares a word with the name Wallet sent comes first and is already chosen.
+    val cards = remember(state.cards, entry) {
+        val words = searchText(entry.cardRaw).split(' ', '•').filter { it.length > 2 }
+        state.cards.filter { it.currency == entry.currency }.map { card -> card to words.any { it in searchText(card.name) } }.sortedByDescending { it.second }
+    }
+    var chosen by rememberSaveable { mutableStateOf(cards.firstOrNull { it.second }?.first?.id) }
+    val foot: @Composable RowScope.() -> Unit = {
+        if (!entry.active) EfButton(s.deleteEntry, act.delete, Modifier.weight(1f), EfIcons.Trash, EfTone.Tertiary, EfSize.Large, busy = work.busy)
+        else if (asking && cards.isNotEmpty()) {
+            EfButton(s.edit, act.edit, Modifier.weight(.55f), EfIcons.Edit, EfTone.Tertiary, EfSize.Large)
+            EfButton(s.saveCardAlias, { chosen?.let(act.assign) }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, enabled = chosen != null, busy = work.busy)
+        } else {
+            if (entry.effectiveKind == Kind.EXPENSE && !asking) EfButton(s.refund, act.refund, Modifier.weight(1f), EfIcons.Undo, EfTone.Tertiary, EfSize.Large)
+            EfButton(s.edit, act.edit, Modifier.weight(1f), EfIcons.Edit, size = EfSize.Large, busy = work.busy)
         }
-        Link(s.deleteEntry, { confirmation = "delete" }, color = Rose)
-        if (confirmation.isNotEmpty()) {
-            Quiet(when (confirmation) { "delete" -> s.confirmDelete; "void" -> s.confirmVoid; else -> s.confirmClearSplit })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action(s.confirm) {
-                    work.submit {
-                        model.edit {
-                            if (confirmation == "split") clearSplit(entry.id)
-                            else void(entry.id, deleted = confirmation == "delete")
-                        }
-                        close()
-                    }
-                }
-                Link(s.cancel, { confirmation = "" })
+    }
+    val top: @Composable ColumnScope.() -> Unit = {
+        if (!asking) EntryCover(entry, act)
+        else EfHeader(entry.merchant, leading = { EfIconButton(EfIcons.ArrowLeft, s.back, act.close, tone = EfIconTone.Secondary, size = EfSize.Small) }) {
+            EfHeaderButton(EfIcons.MoreVertical, s.pick("Lệnh khác", "More"), act.more)
+        }
+    }
+    TaskPage(entry.merchant, work, act.close, foot, top, still) {
+        if (asking) UnknownCard(entry)
+        Column(Modifier.padding(horizontal = EfSpace.gutter)) {
+            val moment = "${dayName(LocalDate.parse(entry.date), today, s)}, ${entry.time}"
+            if (asking) {
+                EfBar(moment, Modifier.padding(top = 14.dp).semantics { stateDescription = s.categoryLabel(entry.category) }, efCategoryIcon(entry.category), amount = moneyText(entry.amount, entry.currency))
+                EfSection(s.assignCardField)
+                if (cards.isEmpty()) EfAlert(s.noMatchingCardHint(entry.currency), EfMood.Info)
+                else EfChoices(cards.map { (card) -> EfOption(card.id, card.name, EfIcons.CreditCard, note = s.cardTypeTitle(card.prepaid).takeIf { card.id != chosen }) }, chosen, { chosen = it })
+                if (cards.isNotEmpty() && entry.cardRaw.isNotBlank()) Text(
+                    tightDots(entry.cardRaw.let { s.pick("Lần sau “$it” tự vào thẻ này.", "Next time “$it” goes to this card by itself.") }),
+                    Modifier.padding(top = 10.dp), color = Ef.colors.textMuted, style = EfType.ui,
+                )
+            }
+            if (entry.split) SplitShares(entry, act)
+            Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(EfSpace.bars)) {
+                if (!asking) EntryFacts(state, entry, moment, act.edit)
+                if (!state.demo) EfBar(
+                    when (entry.sync) { SYNCED -> s.syncSynced; FAILED -> s.syncRetry; else -> s.syncPending }, note = "Google Sheets",
+                    icon = when (entry.sync) { SYNCED -> EfIcons.CheckCircle; FAILED -> EfIcons.Warning; else -> EfIcons.Refresh },
+                )
+                if (!asking && entry.active && entry.effectiveKind == Kind.EXPENSE && !entry.split)
+                    EfBar(s.splitBill, Modifier.padding(top = 9.dp), EfIcons.Split, tail = EfIcons.ChevronRight, onClick = act.split)
+            }
+            // Free text, so it gets as many lines as it needs.
+            for ((title, text) in listOf(s.noteField to entry.note, s.pick("Địa điểm", "Place") to entry.location)) if (text.isNotBlank()) {
+                EfSection(title)
+                Text(text, style = EfType.body)
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EntryFacts(state: Snapshot, entry: Entry, moment: String, edit: () -> Unit) {
+    val s = LocalStrings.current
+    val card = resolveCard(entry, state.cards)
+    val method = payMethod(entry)
+    // Large text leaves no room for the weekday, which is the part the name often says already.
+    val weekday = if (LocalDensity.current.fontScale > 1.15f) "" else s.shortWeekday(LocalDate.parse(entry.date).dayOfWeek) + " "
+    EfBar(moment, icon = EfIcons.Clock, note = weekday + displayDate(entry.date))
+    val unsorted = entry.active && entry.effectiveKind == Kind.EXPENSE && entry.category == OTHER
+    EfBar(
+        s.categoryLabel(entry.category), Modifier.looseMark(unsorted), efCategoryIcon(entry.category), note = s.categoryField,
+        tail = EfIcons.ChevronRight.takeIf { unsorted }, onClick = edit.takeIf { unsorted },
+    )
+    when {
+        card != null -> EfBar(card.name, icon = EfIcons.CreditCard, note = s.cardTypeTitle(card.prepaid))
+        method != null -> EfBar(s.methodLabel(method), icon = efMethodIcon(method), note = s.methodField)
+        else -> EfBar(entry.cardRaw.ifBlank { s.unknownCardLabel }, icon = EfIcons.Help, note = s.unknownCardLabel.takeIf { entry.cardRaw.isNotBlank() })
+    }
+}
+
+/** What an entry is about, always on dark: the name, the whole amount, and the category's icon where a picture would be. */
+@Composable
+private fun EntryCover(entry: Entry, act: EntryActions) = EfSurface(dark = true) {
+    val s = LocalStrings.current
+    Box(
+        Modifier.fillMaxWidth().height(272.dp).clipToBounds().drawWithCache {
+            val night = Brush.horizontalGradient(.4f to Color(0xFF0E1011), 1f to Color(0xFF24282A))
+            val slab = Path().apply { moveTo(size.width * .43f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height); lineTo(size.width * .81f, size.height); close() }
+            val hatch = efHatch(Color.Black.copy(alpha = .12f))
+            onDrawBehind { drawRect(night); drawSlab(slab, hatch) }
+        },
+    ) {
+        Icon(efCategoryIcon(entry.category), null, Modifier.align(Alignment.TopEnd).offset(26.dp, 6.dp).size(236.dp), EfFill.ink)
+        // The slant leaves this much of the width dark behind the digits, and less behind the name above them.
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(.655f).padding(start = 16.dp, bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
+            Text(
+                entry.merchant, Modifier.fillMaxWidth(.79f).semantics { heading() },
+                style = EfType.heading.copy(fontSize = 23.sp, lineHeight = 29.sp, lineBreak = LineBreak.Heading),
+                maxLines = if (LocalDensity.current.fontScale > 1.1f) 2 else 3, overflow = TextOverflow.Ellipsis,
+            )
+            val sign = if (entry.effectiveKind == Kind.INCOME || entry.effectiveKind == Kind.REFUND) "+" else ""
+            EfNumber(
+                sign + moneyText(entry.amount, entry.currency), (if (entry.split) s.totalBill else s.kindTitle(entry.effectiveKind)).uppercase(),
+                Modifier.padding(start = 8.dp), 84.dp,
+            )
+        }
+        EfIconButton(EfIcons.ArrowLeft, s.back, act.close, Modifier.padding(10.dp), EfIconTone.Secondary, EfSize.Small)
+        if (entry.active) EfIconButton(EfIcons.MoreVertical, s.pick("Lệnh khác", "More"), act.more, Modifier.align(Alignment.TopEnd).padding(10.dp), EfIconTone.Secondary, EfSize.Small)
+    }
+}
+
+/** The card as Wallet named it, and a question mark as big as the question. */
+@Composable
+private fun UnknownCard(entry: Entry) {
+    val s = LocalStrings.current
+    Box(Modifier.fillMaxWidth().height(248.dp).clipToBounds().efSlab(.586f, .34f, mirrored = true)) {
+        Box(
+            Modifier.padding(start = 20.dp, top = 20.dp).fillMaxWidth(.627f).height(146.dp).rotate(-7f).efShadow(.45f, 8.dp, 10.dp, 24.dp)
+                .drawWithCache {
+                    val round = CornerRadius(8.dp.toPx())
+                    val face = Brush.linearGradient(listOf(Color(0xFF17191A), Color(0xFF33383B)))
+                    val hatch = efHatch(Color.White.copy(alpha = .05f))
+                    onDrawBehind { drawRoundRect(face, cornerRadius = round); drawRoundRect(hatch, cornerRadius = round) }
+                }.efRim(Color.White.copy(alpha = .25f), 8.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Spacer(Modifier.size(34.dp, 25.dp).clip(RoundedCornerShape(3.dp)).drawBehind {
+                drawRect(Color(0xFF8F8E8E))
+                repeat(4) { drawRect(Color(0xFF6B6A6A), Offset((7 + it * 8).dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }
+            })
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+                Text(tightDots(entry.cardRaw.ifBlank { s.unknownCardLabel }), color = EfFill.white, style = EfType.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (entry.cardRaw.isNotBlank()) Text(s.walletRawPrefix.substringBefore(" ·"), color = Color(0xFFCFCDCD), style = EfType.ui, maxLines = 1)
+            }
+        }
+        EfNumber("?", s.pick("Chưa xác định", "Unassigned").uppercase(), Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 26.dp), 150.dp)
+    }
+}
+
+/** "Visa •• 4021" with the dots as close as on a card; the typeface sets them a full letter apart. */
+private fun tightDots(text: String) = buildAnnotatedString {
+    append(text)
+    Regex("•+").findAll(text).forEach { addStyle(SpanStyle(letterSpacing = (-.45).em), it.range.first, it.range.last + 1) }
+}
+
+/**
+ * Who pays what. The people are only written down in the summary; when that covers several bills it says nothing about this
+ * one, so then the others stand together.
+ */
+@Composable
+private fun SplitShares(entry: Entry, act: EntryActions) {
+    val s = LocalStrings.current
+    val mine = entry.myShare ?: entry.amount
+    val noted = remember(entry) { splitShares(entry.splitNote, entry.currency) }
+    val shares = if (noted.sum() == entry.amount && noted.firstOrNull() == mine) noted.mapIndexed { i, share -> (if (i == 0) s.myPortionField else s.personNField(i + 1)) to share }
+    else listOf(s.myPortionField to mine, s.pick("Người khác", "Others") to entry.amount - mine)
+    var copied by remember { mutableStateOf(false) }
+    val open = entry.active && entry.effectiveKind == Kind.EXPENSE
+    EfSection(
+        if (noted.size > 1) s.pick("Chia ${noted.size} người", "Split between ${noted.size}") else s.splitSuffix,
+        action = s.resplit.takeIf { open }, onAction = act.split.takeIf { open },
+    )
+    Row(Modifier.fillMaxWidth().height(56.dp), Arrangement.spacedBy(4.dp)) {
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val columns = shares.size.coerceAtMost(3)
+            val width = (maxWidth - 4.dp * (columns - 1)) / columns
+            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
+                shares.forEachIndexed { index, (name, share) -> ShareTile(name, moneyText(share, entry.currency), index == 0, Modifier.width(width)) }
+            }
+        }
+        if (entry.splitNote.isNotBlank()) Box(
+            Modifier.size(48.dp, 56.dp).background(EfFill.paper).efRim(Ef.colors.controlRim).clickable(role = Role.Button) { act.copy(); copied = true }
+                .semantics { contentDescription = if (copied) s.summaryCopied else s.copySummary },
+            Alignment.Center,
+        ) { Icon(if (copied) EfIcons.Check else EfIcons.Copy, null, Modifier.size(22.dp), EfFill.ink) }
+    }
+}
+
+@Composable
+private fun ShareTile(name: String, share: String, mine: Boolean, modifier: Modifier) {
+    val colors = Ef.colors
+    Column(
+        modifier.height(56.dp).then(if (mine) Modifier.background(EfFill.slab).efRim(colors.controlRim) else Modifier.background(colors.bar).efRim(colors.barRim))
+            .clearAndSetSemantics { contentDescription = "$name: $share" }.padding(start = 12.dp, end = 4.dp),
+        Arrangement.Center,
+    ) {
+        EfFixedText(share, if (mine) EfFill.ink else colors.text, 18.dp, 22.dp)
+        Text(name, color = if (mine) EfFill.ink else colors.textMuted, style = EfType.ui, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The people's shares out of a stored summary, the user's own first; empty when it reads like nothing this app wrote. */
+internal fun splitShares(note: String, currency: String): List<Long> = runCatching {
+    note.lines().filter { it.matches(PERSON) }.map { parseMoney(it.substringAfterLast(" — "), currency) }
+}.getOrDefault(emptyList())
+
+private val PERSON = Regex("(Phần mình|Người \\d+) — .+")
+
+// ---------- Split and refund ----------
+
 @Composable
 fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notice: (String) -> Unit) {
     if (entries.isEmpty()) return
@@ -234,74 +656,248 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
     val currencies = entries.map(Entry::currency).distinct()
     var currency by rememberSaveable { mutableStateOf(currencies.first()) }
     var excluded by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    var people by rememberSaveable { mutableStateOf("2") }
+    var people by rememberSaveable { mutableIntStateOf(2) }
     var custom by rememberSaveable { mutableStateOf(false) }
-    var amounts by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    /** What was typed for each person; blank follows the even split. */
+    var typed by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var summary by rememberSaveable { mutableStateOf("") }
     val chosen = entries.filter { it.currency == currency && it.id !in excluded }
     val total = chosen.sumOf(Entry::amount)
-    val count = people.toIntOrNull()?.takeIf { it in 2..30 }
-    Form(s.splitTitle, work, close) {
-        if (summary.isNotBlank()) {
-            Quiet(summary)
-            Action(s.copySummary, Modifier.fillMaxWidth()) { copy(context, summary); notice(s.summaryCopied); close() }
-        } else {
-            if (currencies.size > 1) Choice(s.currencyField, currency, currencies.map { it to it }) { currency = it }
-            entries.filter { it.currency == currency }.forEach { entry ->
-                val included = entry.id !in excluded
-                fun toggle() { excluded = if (included) excluded + entry.id else excluded - entry.id }
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Checkbox, onClick = ::toggle).heightIn(min = 45.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(included, onCheckedChange = { toggle() }, colors = CheckboxDefaults.colors(checkedColor = Jade, checkmarkColor = InkDeep, uncheckedColor = OutlineInk))
-                    Quiet(entry.merchant, Modifier.weight(1f))
-                    Text(moneyText(entry.amount, currency), color = Paper, fontWeight = FontWeight.SemiBold)
+    val even = equalShares(total, people)
+    val amounts = List(people) { typed.getOrNull(it)?.ifEmpty { null } ?: typedAmount(even[it], currency) }
+    fun name(index: Int) = if (index == 0) s.myPortionField else s.personNField(index + 1)
+    TaskPage(s.splitTitle, work, close, foot = {
+        if (summary.isNotBlank()) EfButton(s.copySummary, { copy(context, summary); notice(s.summaryCopied); close() }, Modifier.weight(1f), EfIcons.Copy, size = EfSize.Large)
+        else EfButton(s.saveSplit, {
+            work.submit {
+                require(chosen.isNotEmpty()) { s.pickOneBillError }
+                val shares = if (custom) amounts.map { parseMoney(it.trimEnd(','), currency) } else even
+                summary = model.edit { split(chosen.map(Entry::id), shares) }
+            }
+        }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, busy = work.busy)
+    }) {
+        SplitHead(people, if (custom) typedText(amounts.first(), currency) else moneyText(even.first(), currency), summary.isBlank()) { people = it }
+        Column(Modifier.padding(horizontal = EfSpace.gutter)) {
+            ShareLine(people)
+            if (summary.isNotBlank()) {
+                EfSection(s.pick("Đã lưu kết quả chia", "Split saved"))
+                Text(summary, style = EfType.body)
+                return@Column
+            }
+            EfTabs(listOf(s.splitEven, s.splitCustom), if (custom) 1 else 0, { custom = it == 1 })
+            Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
+                repeat(people) { index ->
+                    if (!custom) EfBar(name(index), lead = "${index + 1}", amount = moneyText(even[index], currency))
+                    else EfBar(name(index), lead = "${index + 1}") {
+                        ShareInput(amounts[index], currency, name(index)) { text -> typed = List(maxOf(people, typed.size)) { if (it == index) text else typed.getOrNull(it).orEmpty() } }
+                    }
                 }
             }
-            Rule()
-            Headline(moneyText(total, currency), size = 24)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Action(s.splitEven, primary = !custom) { custom = false }
-                Action(s.splitCustom, primary = custom) { custom = true }
-            }
-            Field(s.peopleCountField, people, { people = it.take(2).filter(Char::isDigit) }, keyboard = KeyboardType.Number)
-            if (count != null && custom) repeat(count) { index ->
-                Field(if (index == 0) s.myPortionField else s.personNField(index + 1), amounts.getOrNull(index).orEmpty(), {
-                    amounts = List(maxOf(count, amounts.size)) { i -> if (i == index) it else amounts.getOrNull(i).orEmpty() }
-                }, keyboard = KeyboardType.Decimal)
-            }
-            if (count != null && !custom) Quiet(s.mySharePreview(moneyText(equalShares(total, count).first(), currency)))
-            Action(s.saveSplit, Modifier.fillMaxWidth()) {
-                work.submit {
-                    require(chosen.isNotEmpty()) { s.pickOneBillError }
-                    require(count != null) { s.invalidPeopleError }
-                    val shares = if (custom) List(count) { parseMoney(amounts.getOrNull(it).orEmpty(), currency) } else equalShares(total, count)
-                    summary = model.edit { split(chosen.map(Entry::id), shares) }
+            EfSection(s.pick("Hóa đơn", "Bills"), count = "${chosen.size}", action = moneyText(total, currency).takeIf { chosen.size > 1 })
+            Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
+                if (currencies.size > 1) EfSelectBar(s.currencyField, currencies.map { EfOption(it, it) }, currency, { currency = it; typed = emptyList() })
+                entries.filter { it.currency == currency }.forEach { entry ->
+                    CheckBar(entry.merchant, moneyText(entry.amount, currency), entry.id !in excluded) { excluded = if (it) excluded - entry.id else excluded + entry.id }
                 }
             }
         }
     }
 }
 
+/** How many people, on the slab, with the two buttons that change it; what is left for the user stands on the other side. */
+@Composable
+private fun SplitHead(people: Int, mine: String, open: Boolean, change: (Int) -> Unit) {
+    val s = LocalStrings.current
+    Box(Modifier.fillMaxWidth().height(242.dp).efSlab(.687f, .46f, mirrored = true)) {
+        Row(Modifier.padding(start = 36.dp, top = 20.dp)) {
+            EfNumber("$people", s.pick("Người", "People").uppercase(), size = if (people > 9) 92.dp else 150.dp, tone = EfNumberTone.OnSlab)
+            if (open) Column(Modifier.padding(start = if (people > 9) 12.dp else 20.dp, top = 10.dp), Arrangement.spacedBy(10.dp)) {
+                InkDisc(EfIcons.Plus, s.pick("Thêm người", "One more person"), people < 30) { change(people + 1) }
+                InkDisc(EfIcons.Minus, s.pick("Bớt người", "One person less"), people > 2) { change(people - 1) }
+            }
+        }
+        Column(Modifier.align(Alignment.BottomEnd).fillMaxWidth(.46f).padding(end = 16.dp, bottom = 18.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
+            Text(s.myPortionField, style = EfType.ui, maxLines = 1)
+            EfNumber(mine, null, size = 46.dp, grid = false)
+        }
+    }
+}
+
+/** Black disc for use on the slab. */
+@Composable
+private fun InkDisc(icon: ImageVector, label: String, enabled: Boolean, press: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        Modifier.size(EfSpace.touch).clickable(source, null, enabled, role = Role.Button, onClick = press).semantics { contentDescription = label }.alpha(if (enabled) 1f else .35f),
+        Alignment.Center,
+    ) {
+        Box(Modifier.size(44.dp).background(if (pressed) EfFill.greyPress else EfFill.ink, CircleShape), Alignment.Center) { Icon(icon, null, Modifier.size(20.dp), EfFill.accent) }
+    }
+}
+
+/** One piece for each person, the user's own in yellow. */
+@Composable
+private fun ShareLine(people: Int) {
+    val colors = Ef.colors
+    Spacer(Modifier.fillMaxWidth().padding(top = 12.dp).height(10.dp).drawBehind {
+        val gap = (if (people > 12) 2.dp else 3.dp).toPx()
+        val piece = (size.width - gap * (people - 1)) / people
+        repeat(people) {
+            val at = Offset(it * (piece + gap), 0f)
+            if (it == 0) drawRect(colors.controlRim, at - Offset(1.dp.toPx(), 1.dp.toPx()), Size(piece + 2.dp.toPx(), size.height + 2.dp.toPx()))
+            drawRect(if (it == 0) EfFill.slab else colors.textMuted, at, Size(piece, size.height))
+        }
+    })
+}
+
+/** An amount typed at the end of a bar. */
+@Composable
+private fun ShareInput(amount: String, currency: String, name: String, change: (String) -> Unit) {
+    val colors = Ef.colors
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    BasicTextField(
+        amount, { change(typedInput(amount, it, currency)) }, Modifier.width(118.dp).heightIn(min = EfSpace.touch).semantics { contentDescription = name }, singleLine = true,
+        textStyle = EfType.uiStrong.tabular().copy(color = colors.text, textAlign = TextAlign.End), interactionSource = source, cursorBrush = SolidColor(if (colors.dark) EfFill.accent else EfFill.ink),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        decorationBox = { field ->
+            Box(Modifier.heightIn(min = EfSpace.touch), Alignment.Center) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 36.dp).background(colors.surfaceInset, RoundedCornerShape(4.dp))
+                        .efRim(if (focused) colors.focus else colors.borderControl, 4.dp, if (focused) 2.dp else 1.dp).padding(horizontal = 10.dp),
+                    Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) { field() }
+                    Text(moneyText(0, currency).substringAfterLast('\u00a0'), Modifier.clearAndSetSemantics {}, color = colors.textMuted, style = EfType.ui, maxLines = 1)
+                }
+            }
+        },
+    )
+}
+
+/** A bar with a tick at its head; pressing it anywhere flips that. */
+@Composable
+internal fun CheckBar(title: String, amount: String, checked: Boolean, change: (Boolean) -> Unit) = Box {
+    EfBar(title, Modifier.toggleable(checked, null, null, role = Role.Checkbox, onValueChange = change), lead = "", amount = amount)
+    EfCheckbox(checked, change, Modifier.padding(start = 11.dp).clearAndSetSemantics {})
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RefundForm(model: LedgerModel, state: Snapshot, entry: Entry, close: () -> Unit) {
     val s = LocalStrings.current
     val work = formWork()
+    val today by model.today.collectAsStateWithLifecycle()
     val available = entry.amount - state.activeEntries.filter { it.refundOf == entry.id }.sumOf(Entry::amount)
     var amount by rememberSaveable { mutableStateOf(typedAmount(available.coerceAtLeast(0), entry.currency)) }
     var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var time by rememberSaveable { mutableStateOf(nowTime()) }
-    Form(s.refundTitle, work, close) {
-        Quiet(entry.merchant + s.refundablePrefix + moneyText(available, entry.currency))
-        Field("${s.refundAmountField} (${entry.currency})", amount, { amount = it }, keyboard = KeyboardType.Decimal)
-        TransactionDateTime(date, time, { date = it }, { time = it })
-        Action(s.saveRefund, Modifier.fillMaxWidth()) {
+    val nothing = {}
+    EntryPage(state, entry, today, formWork(), EntryActions(close, nothing, nothing, nothing, nothing, nothing, nothing, {}), still = true)
+    TaskSheet(s.refundTitle, { if (!work.busy) close() }, EfIcons.Undo, foot = {
+        EfButton(s.saveRefund, {
             work.submit {
-                val value = parseMoney(amount, entry.currency)
+                val value = parseMoney(amount.trimEnd(',').ifEmpty { "0" }, entry.currency)
                 model.edit { refund(entry.id, value, date, time) }
                 close()
             }
+        }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, busy = work.busy)
+    }) {
+        AmountInput(
+            amount, { amount = it }, entry.currency, s.refundAmountField, 96.dp, Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 12.dp),
+            ink = Ef.colors.successText, sign = "+",
+        )
+        val left = s.refundablePrefix.removePrefix(" · ") + moneyText(available, entry.currency)
+        val value = runCatching { parseMoney(amount.trimEnd(','), entry.currency) }.getOrDefault(0L)
+        Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
+            EfGauge(if (available > 0) value.toFloat() / available else 0f, left)
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Text(entry.merchant, Modifier.padding(end = 12.dp), color = Ef.colors.textMuted, style = EfType.ui, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(left, color = Ef.colors.textMuted, style = EfType.ui.tabular(), maxLines = 1)
+            }
         }
+        MomentBars(date, time, { date = it }, { time = it })
+        if (work.error.isNotBlank()) EfAlert(work.error, EfMood.Danger)
+    }
+}
+
+// ---------- Pages and sheets for one task ----------
+
+/**
+ * A task that covers the whole app until it is done or left. The page itself is there at once and swallows every touch; what
+ * stands on it moves in like any other page. [top] and [foot] stay while the rest scrolls, and the foot rises with the keyboard.
+ */
+@Composable
+internal fun TaskPage(
+    title: String, work: FormWork, close: () -> Unit, foot: @Composable RowScope.() -> Unit,
+    top: @Composable ColumnScope.() -> Unit = {
+        val s = LocalStrings.current
+        EfHeader(title) { EfIconButton(EfIcons.Close, s.close, { if (!work.busy) close() }, tone = EfIconTone.Secondary, size = EfSize.Small) }
+    },
+    still: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler { if (!work.busy) close() }
+    val shown = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(240, easing = EfMotion.EaseOut)) }
+    Column(
+        Modifier.fillMaxSize().efPage().pointerInput(Unit) {}.semantics { paneTitle = title }
+            .graphicsLayer { alpha = shown.value; translationX = size.width / 14 * (1 - shown.value) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(Modifier.weight(1f).widthIn(max = 680.dp).fillMaxWidth().statusBarsPadding().displayCutoutPadding()) {
+            top()
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), content = content)
+            if (work.error.isNotBlank()) EfAlert(work.error, EfMood.Danger, Modifier.padding(horizontal = EfSpace.gutter, vertical = EfSpace.x2))
+        }
+        EfFooter(insets = WindowInsets.navigationBars.union(WindowInsets.ime), content = foot)
+    }
+}
+
+/** The kit's sheet with its name in the middle and a dark foot that stays while the rest scrolls. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TaskSheet(
+    title: String, close: () -> Unit, watermark: ImageVector? = null, foot: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = Ef.colors
+    val round = RoundedCornerShape(4.dp)
+    ModalBottomSheet(
+        close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RectangleShape, containerColor = Color.Transparent,
+        contentColor = colors.text, tonalElevation = 0.dp, scrimColor = colors.scrim, dragHandle = null, contentWindowInsets = { WindowInsets(0) },
+    ) {
+        Column(
+            Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(8.dp).fillMaxWidth().semantics { paneTitle = title }
+                .background(colors.surface, round).efRim(colors.border, 4.dp).clip(round),
+        ) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).drawBehind { drawRect(colors.border, Offset(0f, size.height - 1.dp.toPx())) }, Alignment.Center) {
+                Text(title, Modifier.padding(horizontal = 52.dp, vertical = 8.dp).semantics { heading() }, style = EfType.name, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                EfHeaderButton(EfIcons.Close, Ef.strings.close, close, Modifier.align(Alignment.CenterEnd).padding(end = 2.dp))
+            }
+            Box(Modifier.weight(1f, fill = false)) {
+                watermark?.let { Icon(it, null, Modifier.align(Alignment.BottomEnd).offset(24.dp, 20.dp).size(220.dp), colors.text.copy(alpha = .05f)) }
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(EfSpace.x3), content = content)
+            }
+            foot?.let { EfFooter(insets = WindowInsets(0), content = it) }
+        }
+    }
+}
+
+/** A bar for what cannot be undone. */
+@Composable
+private fun DangerBar(title: String, icon: ImageVector, press: () -> Unit) {
+    val colors = Ef.colors
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = EfSpace.touch).clickable(source, null, role = Role.Button, onClick = press).drawBehind {
+            if (pressed) drawRect(colors.barPress) else drawRect(colors.bar)
+            drawRect(colors.barLead, size = Size(46.dp.toPx(), size.height))
+        }.efRim(colors.barRim),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(46.dp), Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), colors.dangerText) }
+        Text(title, Modifier.weight(1f).padding(start = 14.dp, end = 12.dp), color = colors.dangerText, style = EfType.bar, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(EfIcons.ChevronRight, null, Modifier.padding(end = 12.dp).size(14.dp), colors.dangerText)
     }
 }
