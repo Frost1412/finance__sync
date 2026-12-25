@@ -9,7 +9,7 @@ import java.time.LocalDate
 
 /** Marks a figure that rests on a rate. The space does not break, so the sign stays with its number. */
 const val APPROX = "≈\u00a0"
-private const val REPORT = "report_currency"
+internal const val REPORT = "report_currency"
 private const val RATE_DECIMALS = 6
 private const val RATE_DIGITS = 8
 
@@ -28,7 +28,7 @@ fun dualMoneyText(amount: Long, currency: String, exchange: Exchange): String? {
 }
 
 /** How much [to] one [from] is worth, kept as an exact fraction so that only the final amount is ever rounded. */
-data class Quote(val from: String, val to: String, val times: BigDecimal, val per: BigDecimal, val date: String, val via: List<String>) {
+data class Quote(val from: String, val to: String, val times: BigDecimal, val per: BigDecimal, val date: String, val via: List<String>, val manual: Boolean = false) {
     /** Half a minor unit rounds away from zero, so a refund always cancels the purchase it undoes. Null when the result is beyond any real amount. */
     fun convert(amount: Long): Long? = runCatching {
         exactMinor(decimal(amount, from).multiply(times).divide(per, fractionDigits(to), RoundingMode.HALF_UP), to)
@@ -69,6 +69,7 @@ data class Exchange(val rates: List<Rate> = emptyList(), val report: String = ""
             // A chain is only as fresh as its oldest link.
             date = (out + back).minOfOrNull(Rate::date).orEmpty(),
             via = (upwards.take(out.size + 1) + downwards.take(back.size)).distinct() - from - to,
+            manual = (out + back).any(Rate::manual),
         )
     }
 
@@ -97,7 +98,7 @@ fun amountsText(amounts: Map<String, Long>): String =
 /** Turns the rows around so that [root] is what everything else is compared with. Both sides are kept as typed, so no rate changes. */
 private fun rerooted(rates: List<Rate>, root: String): List<Rate> {
     val path = Exchange(rates).path(root)
-    val turned = path.map { Rate(it.against, it.worth, it.currency, it.units, it.date) }
+    val turned = path.map { Rate(it.against, it.worth, it.currency, it.units, it.date, it.manual) }
     val moved = path.map(Rate::currency) + turned.map(Rate::currency)
     return rates.filter { it.currency !in moved } + turned
 }
@@ -137,6 +138,7 @@ suspend fun Repository.saveRate(rate: Rate) {
         "Tỷ giá phải lớn hơn 0"
     }
     dao.quote(rate)
+    settleCharges()
 }
 
 suspend fun Repository.removeRate(currency: String, report: String) = dao.unquote(currency, report)

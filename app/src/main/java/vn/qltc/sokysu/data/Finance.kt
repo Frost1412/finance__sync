@@ -2,6 +2,7 @@ package vn.qltc.sokysu.data
 
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.math.RoundingMode
 import java.text.NumberFormat
 import java.text.Normalizer
 import java.time.LocalDate
@@ -190,14 +191,22 @@ fun resolveCard(entry: Entry, cards: List<WalletCard>): WalletCard? {
     return sameUnit.singleOrNull() ?: if (sameUnit.isEmpty()) matched.singleOrNull() else null
 }
 
-/** Converts an entry amount into [card]'s currency; returns null when a cross-currency rate is still missing. */
-fun entryInCardCurrency(entry: Entry, card: WalletCard, exchange: Exchange = Exchange()): Long? =
-    if (entry.currency == card.currency) entry.amount
-    else exchange.quote(entry.currency, card.currency)?.convert(entry.amount)
+/** What [entry] took from [card]: the amount fixed when it was booked, or today's rate until one is fixed. Null without any rate. */
+fun entryInCardCurrency(entry: Entry, card: WalletCard, exchange: Exchange = Exchange()): Long? = when {
+    entry.currency == card.currency -> entry.amount
+    entry.charged != null && entry.chargedCurrency == card.currency -> entry.charged
+    else -> exchange.quote(entry.currency, card.currency)?.convert(entry.amount)
+}
 
+/** [amount] for a part of something that cost [whole] and was charged as [charged]; keeps the rate of that day. */
+fun chargedPart(charged: Long, amount: Long, whole: Long): Long =
+    BigDecimal.valueOf(charged).multiply(BigDecimal.valueOf(amount)).divide(BigDecimal.valueOf(whole), 0, RoundingMode.HALF_UP).toLong()
+
+/** Starts from the opening balance again at the last reset; whatever is dated before it no longer counts, however late it arrives. */
 fun balance(card: WalletCard, entries: List<Entry>, topups: List<Topup>, exchange: Exchange = Exchange()): Long {
+    val since = cycleStart(card, topups)
     val entryIds = entries.mapTo(HashSet(), Entry::id)
-    val changes = entries.filter(Entry::active).sumOf { entry ->
+    val changes = entries.filter { it.active && it.date >= since }.sumOf { entry ->
         val converted = entryInCardCurrency(entry, card, exchange) ?: return@sumOf 0L
         when (entry.effectiveKind) {
             Kind.EXPENSE -> -converted
@@ -206,7 +215,7 @@ fun balance(card: WalletCard, entries: List<Entry>, topups: List<Topup>, exchang
         }
     }
     val additions = topups.filter {
-        it.cardId == card.id && it.currency == card.currency && !it.voided && it.id !in entryIds
+        it.cardId == card.id && it.currency == card.currency && !it.voided && it.date >= since && it.id !in entryIds
     }.sumOf(Topup::amount)
     return card.initial + changes + additions
 }

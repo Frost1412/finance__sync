@@ -51,6 +51,8 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
+import vn.qltc.sokysu.data.decodeBackup
+import vn.qltc.sokysu.data.entryInCardCurrency
 import vn.qltc.sokysu.data.exportBackupJson
 import vn.qltc.sokysu.data.exportCsv
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +60,7 @@ import kotlinx.coroutines.withContext
 import vn.qltc.sokysu.Reminder
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
+import vn.qltc.sokysu.data.Backup
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
@@ -71,6 +74,7 @@ import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.isReset
 import vn.qltc.sokysu.data.isResetDue
 import vn.qltc.sokysu.data.nextResetDate
 import vn.qltc.sokysu.data.income
@@ -331,14 +335,14 @@ fun LazyListScope.cardDetail(
     val book = state.index.book(card)
     val foreignLinked = book.history.filter { it.active && it.currency != card.currency }
     if (foreignLinked.isNotEmpty()) item {
-        val missing = foreignLinked.any { state.exchange.quote(it.currency, card.currency) == null }
+        val missing = foreignLinked.any { entryInCardCurrency(it, card, state.exchange) == null }
         LedgerPanel(accent = if (missing) Rose else Antique) {
             Quiet(if (missing) s.pick(
                 "Có giao dịch ngoại tệ chưa có tỷ giá. Vào Cài đặt → Tiền tệ và tỷ giá để cập nhật.",
                 "Some foreign entries are missing a rate. Open Settings → Currencies and rates to update.",
             ) else s.pick(
-                "Tự động quy đổi giao dịch ngoại tệ sang ${card.currency} để tính số dư thẻ (cập nhật ngầm ~03:30 hằng ngày).",
-                "Automatically converts foreign entries to ${card.currency} for this card balance (auto-refreshed daily ~03:30).",
+                "Giao dịch ngoại tệ được trừ bằng ${card.currency} theo tỷ giá lúc ghi. Tỷ giá đổi về sau không làm số dư đổi theo.",
+                "Foreign entries are deducted in ${card.currency} at the rate of the day they were booked. Later rates do not move the balance.",
             ))
         }
     }
@@ -347,8 +351,8 @@ fun LazyListScope.cardDetail(
     if (topups.isNotEmpty()) item { Column { Section(s.topupsSection) } }
     items(topups, key = { "topup-" + it.id }) {
         LedgerPanel(accent = Jade) {
-            Caption(if (it.adjustment) s.reconciliationCaps else s.topupCaps, JadeBright)
-            Headline(moneyText(it.amount, it.currency), size = 21)
+            Caption(if (it.isReset) s.pick("RESET SỐ DƯ", "BALANCE RESET") else if (it.adjustment) s.reconciliationCaps else s.topupCaps, JadeBright)
+            if (!it.isReset) Headline(moneyText(it.amount, it.currency), size = 21)
             Quiet(displayDate(it.date) + if (it.note.isBlank()) "" else " · " + it.note)
         }
     }
@@ -435,7 +439,7 @@ fun TransactionRow(
 
 fun LazyListScope.settings(
     state: Snapshot, sync: SyncState, connection: Connection?, lang: AppLang, setLang: (AppLang) -> Unit, s: AppStrings,
-    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, currencies: LazyListScope.() -> Unit, cards: () -> Unit,
+    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, restore: suspend (Backup) -> Int, currencies: LazyListScope.() -> Unit, cards: () -> Unit,
 ) {
     pageTitle(s.settingsTitle, s.settingsSubtitle)
     // Prominent 1-tap Language switcher at top of Settings
@@ -494,7 +498,7 @@ fun LazyListScope.settings(
             Link(s.manageCards, cards)
         }
     }
-    if (!state.demo) item("export") { ExportPanel(state, Modifier.metaphorEntrance("set-export", delayMs = 120)) }
+    if (!state.demo) item("export") { ExportPanel(state, restore, Modifier.metaphorEntrance("set-export", delayMs = 120)) }
     item("demo") {
         LedgerPanel(Modifier.metaphorEntrance("set-demo", delayMs = 140), accent = Antique) {
             Headline(s.demoTitle, size = 22)
@@ -553,7 +557,7 @@ private fun ReminderPanel(modifier: Modifier) {
 }
 
 @Composable
-private fun ExportPanel(state: Snapshot, modifier: Modifier) {
+private fun ExportPanel(state: Snapshot, restore: suspend (Backup) -> Int, modifier: Modifier) {
     val s = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -590,16 +594,38 @@ private fun ExportPanel(state: Snapshot, modifier: Modifier) {
     val jsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         write(
             uri,
-            { exportBackupJson(state.entries, state.cards, state.topups, state.goals, state.checks, state.exchange) },
+            { exportBackupJson(state.entries, state.cards, state.topups, state.goals, state.checks, state.exchange, resetRules = state.resetRules) },
             s.pick("Đã lưu bản sao lưu JSON đầy đủ.", "Full JSON backup saved."),
         )
+    }
+
+    var restoring by remember { mutableStateOf(false) }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null || restoring) return@rememberLauncherForActivityResult
+        restoring = true
+        scope.launch {
+            runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot open file")
+                }
+                restore(withContext(Dispatchers.Default) { decodeBackup(text) })
+            }.onSuccess { count ->
+                failed = false
+                status = if (count > 0) s.pick("Đã khôi phục $count giao dịch.", "Restored $count entries.")
+                else s.pick("Sổ đã có đủ giao dịch trong tệp này.", "The ledger already has every entry in this file.")
+            }.onFailure {
+                failed = true
+                status = if (it is Exception) s.saveError(it) else s.genericSaveError
+            }
+            restoring = false
+        }
     }
 
     LedgerPanel(modifier, accent = Jade) {
         Headline(s.pick("Sao lưu & xuất dữ liệu", "Backup & export"), size = 22)
         Quiet(s.pick(
-            "Lưu bảng CSV (mở được bằng Excel) hoặc bản sao lưu JSON cục bộ ngay trên máy. Không cần cấp quyền bộ nhớ.",
-            "Save a CSV spreadsheet or a full local JSON backup on this device. No storage permission required.",
+            "Lưu bảng CSV (mở được bằng Excel) hoặc bản sao lưu JSON ngay trên máy. Khôi phục chỉ thêm những gì sổ còn thiếu, không ghi đè.",
+            "Save a CSV spreadsheet or a full JSON backup on this device. Restoring only adds what the ledger is missing and overwrites nothing.",
         ))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action(s.pick("Xuất CSV", "Export CSV"), primary = false) {
@@ -609,6 +635,8 @@ private fun ExportPanel(state: Snapshot, modifier: Modifier) {
                 jsonLauncher.launch("so-ky-su-backup-${LocalDate.now()}.json")
             }
         }
+        if (restoring) Quiet(s.pick("Đang khôi phục...", "Restoring..."))
+        else Link(s.pick("Khôi phục từ tệp JSON", "Restore from a JSON file"), { restoreLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream")) })
         if (status.isNotBlank()) {
             Text(status, color = if (failed) Rose else JadeBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }

@@ -41,7 +41,7 @@ class LedgerStorageTest {
         }
         // Opening validates the migrated tables against the entities, so a wrong column fails here.
         return Room.databaseBuilder(context, LedgerDatabase::class.java, name)
-            .addMigrations(LedgerDatabase.GOALS_AND_CHECKS, LedgerDatabase.RATES).allowMainThreadQueries().build().also { opened += it }
+            .addMigrations(*LedgerDatabase.MIGRATIONS).allowMainThreadQueries().build().also { opened += it }
     }
 
     @Test
@@ -77,6 +77,24 @@ class LedgerStorageTest {
         assertEquals(listOf(Goal("EUR", amount = 80_000)), dao.goals().first())
         assertEquals(listOf("2026-12-23"), dao.allDayChecks())
         assertEquals(Exchange(), dao.exchange().first())
+    }
+
+    @Test
+    fun upgradeFromVersionThreeFixesWhatOldEntriesWereCharged() = runBlocking {
+        val database = upgraded(3) { old ->
+            old.execSQL("INSERT INTO Transactions VALUES ('a','2026-12-24','18:42',5000,'EUR','Lidl','','c','Thẻ VN'," +
+                "'','Siêu thị','EXPENSE','',0,'',NULL,0,'','SYNCED','r1')")
+            old.execSQL("INSERT INTO Cards VALUES ('c','Thẻ VN','','PREPAID',54000000,'VND','#79B9A6','SYNCED','r2')")
+            old.execSQL("INSERT INTO Rates VALUES ('VND','27789','EUR','1','2026-12-24')")
+        }
+        val repository = Repository(database)
+        assertEquals(false, repository.dao.allRates().single().manual)
+        repository.settleCharges()
+        val entry = repository.dao.allEntries().single()
+        assertEquals(1_389_450L to "VND", entry.charged to entry.chargedCurrency)
+        assertEquals("Các máy khác cũng cần con số này", PENDING, entry.sync)
+        repository.settleCharges()
+        assertEquals("Chốt rồi thì không gửi lại", entry, repository.dao.allEntries().single())
     }
 
     private val euro = Rate("EUR", "1", "VND", "27500.25", "2026-12-24")

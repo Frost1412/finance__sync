@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -15,7 +16,14 @@ import java.time.LocalTime
 
 private const val DELETED_CARDS = "deleted_cards"
 
-class Repository(private val database: LedgerDatabase, private val config: ConnectionStore? = null) {
+/** Enough to send a year of entries in a few requests and still finish well within the time Apps Script allows. */
+private const val BATCH = 50
+
+class Repository(
+    private val database: LedgerDatabase,
+    private val config: SyncStore? = null,
+    private val sheets: (Connection) -> Sheets = { Sheets(it) },
+) {
     val dao = database.ledger()
     private val syncLock = Mutex()
 
@@ -108,18 +116,21 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
         if (previous != null) {
             require(previous.currency == card.currency || (
                 dao.allEntries().none { resolveCard(it, cards)?.id == card.id } &&
-                    dao.allTopups().none { it.cardId == card.id }
+                    dao.allTopups().none { it.cardId == card.id && !it.isReset }
                 )) { "Không thể đổi tiền tệ của thẻ đã có lịch sử" }
         }
         dao.upsert(card.copy(aliases = names.joinToString("\n"), sync = PENDING, revision = newId()))
+        // A new alias can give older entries their card.
+        settleCharges()
     }
 
     suspend fun deleteCard(cardId: String) = database.withTransaction {
         val card = dao.card(cardId) ?: return@withTransaction
         val cards = dao.allCards()
         val hasEntries = dao.allEntries().any { it.active && resolveCard(it, cards)?.id == card.id }
-        val hasTopups = dao.allTopups().any { !it.voided && it.cardId == card.id }
-        require(!hasEntries && !hasTopups) { "Không thể xóa thẻ đã có giao dịch hoặc lịch sử nạp tiền" }
+        val (resets, topups) = dao.allTopups().filter { !it.voided && it.cardId == card.id }.partition { it.isReset }
+        require(!hasEntries && topups.isEmpty()) { "Không thể xóa thẻ đã có giao dịch hoặc lịch sử nạp tiền" }
+        resets.forEach { dao.upsert(it.copy(voided = true, sync = PENDING, revision = newId())) }
         dao.deleteCard(card.id)
         dao.deletePreference(resetPrefKey(card.id))
         if (config?.linked == true) {
@@ -185,6 +196,7 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
         dao.upsert(Preference(key, encodeResetRule(CardResetRule(day, auto, last))))
     }
 
+    /** Back to the opening balance right now. What today already holds is made up for; what comes later today counts. */
     suspend fun resetCard(
         cardId: String,
         today: LocalDate = LocalDate.now(),
@@ -193,35 +205,34 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
         val card = dao.card(cardId) ?: error("Không tìm thấy thẻ")
         require(card.prepaid) { "Chỉ reset được thẻ trả trước" }
         val cards = dao.allCards()
-        val entries = dao.allEntries().filter { resolveCard(it, cards)?.id == cardId }
-        val current = balance(card, entries, dao.allTopups(), Exchange(dao.allRates()))
-        val difference = card.initial - current
-        if (difference != 0L) {
-            dao.upsert(Topup(
-                cardId = cardId,
-                date = today.toString(),
-                amount = difference,
-                currency = card.currency,
-                note = note.ifBlank { "Reset chu kỳ thẻ về số dư gốc" },
-                adjustment = true,
-                sync = PENDING,
-            ))
-        }
-        val key = resetPrefKey(cardId)
-        decodeResetRule(dao.preferenceValue(key))?.let { rule ->
-            dao.upsert(Preference(key, encodeResetRule(rule.copy(lastReset = today.toString()))))
+        val since = today.toString()
+        val entries = dao.allEntries().filter { it.date >= since && resolveCard(it, cards)?.id == cardId }
+        val topups = dao.allTopups().filter { it.date >= since && !it.isReset }
+        val used = balance(card, entries, topups, Exchange(dao.allRates())) - card.initial
+        drawReset(card, since, -used, note.ifBlank { "Reset chu kỳ thẻ về số dư gốc" }, lastReset = since)
+    }
+
+    /** Resets on the day the cycle began, however many days later the app is opened. */
+    suspend fun autoResetDueCards(today: LocalDate = LocalDate.now()) = database.withTransaction {
+        dao.preferencesList(CARD_RESET_PREFIX).forEach { pref ->
+            val rule = decodeResetRule(pref.value) ?: return@forEach
+            if (!rule.auto || !isResetDue(rule, today)) return@forEach
+            val card = dao.card(pref.name.removePrefix(CARD_RESET_PREFIX)) ?: return@forEach
+            val cycle = cycleDateFor(today, rule.day).toString()
+            if (!card.prepaid) return@forEach
+            // Another phone may have reset this cycle already.
+            if (cycleStart(card, dao.allTopups()) >= cycle) dao.upsert(Preference(pref.name, encodeResetRule(rule.copy(lastReset = cycle))))
+            else drawReset(card, cycle, 0, "Tự động reset chu kỳ thẻ", lastReset = cycle)
         }
     }
 
-    suspend fun autoResetDueCards(today: LocalDate = LocalDate.now()) = database.withTransaction {
-        val prefs = dao.preferencesList(CARD_RESET_PREFIX)
-        prefs.forEach { pref ->
-            val cardId = pref.name.removePrefix(CARD_RESET_PREFIX)
-            val rule = decodeResetRule(pref.value) ?: return@forEach
-            if (!rule.auto || !isResetDue(rule, today)) return@forEach
-            val card = dao.card(cardId) ?: return@forEach
-            if (card.prepaid) resetCard(cardId, today, "Tự động reset chu kỳ thẻ")
-        }
+    private suspend fun drawReset(card: WalletCard, date: String, amount: Long, note: String, lastReset: String) {
+        dao.upsert(Topup(
+            id = resetId(card.id, date), cardId = card.id, date = date, amount = amount,
+            currency = card.currency, note = note, adjustment = true, sync = PENDING,
+        ))
+        val key = resetPrefKey(card.id)
+        decodeResetRule(dao.preferenceValue(key))?.let { dao.upsert(Preference(key, encodeResetRule(it.copy(lastReset = lastReset)))) }
     }
 
     suspend fun reconcile(cardId: String, actual: Long, note: String) = database.withTransaction {
@@ -261,7 +272,7 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
     }
 
     private suspend fun writeEntry(entry: Entry) {
-        dao.upsert(entry.copy(sync = PENDING, revision = newId()))
+        dao.upsert(withCharge(entry, dao.entry(entry.id), dao.allCards()) { Exchange(dao.allRates()) }.copy(sync = PENDING, revision = newId()))
         val history = dao.topup(entry.id)
         if (entry.effectiveKind == Kind.TOPUP || history != null) {
             dao.upsert(Topup(
@@ -272,93 +283,183 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
         }
     }
 
+    /**
+     * Fixes what a card in another currency was charged, so that a new rate never moves a balance made of old entries.
+     * A changed amount keeps the rate of [before], and a refund the rate of its purchase.
+     */
+    private suspend fun withCharge(entry: Entry, before: Entry?, cards: List<WalletCard>, exchange: suspend () -> Exchange): Entry {
+        val unit = resolveCard(entry, cards)?.currency
+        if (unit == null || unit == entry.currency) return entry.copy(charged = null, chargedCurrency = "")
+        val known = listOfNotNull(before, entry.refundOf.takeIf(String::isNotEmpty)?.let { dao.entry(it) })
+            .firstOrNull { it.charged != null && it.chargedCurrency == unit && it.currency == entry.currency }
+        val charged = known?.let { chargedPart(it.charged!!, entry.amount, it.amount) }
+            ?: exchange().quote(entry.currency, unit)?.convert(entry.amount)
+        return entry.copy(charged = charged, chargedCurrency = if (charged == null) "" else unit)
+    }
+
+    /** Fixes the charge of every entry that had no card or no rate until now, or comes from before charges were kept. */
+    suspend fun settleCharges() = database.withTransaction {
+        val cards = dao.allCards()
+        val exchange = Exchange(dao.allRates())
+        // Purchases first, because a refund takes its rate from there.
+        dao.allEntries().filter(Entry::active).sortedBy { it.refundOf.isNotEmpty() }.forEach { entry ->
+            val unit = resolveCard(entry, cards)?.currency ?: return@forEach
+            if (unit == entry.currency || entry.charged != null && entry.chargedCurrency == unit) return@forEach
+            val settled = withCharge(entry, null, cards) { exchange }
+            if (settled.charged == null) return@forEach
+            // A restored entry keeps giving way to the sheet.
+            dao.upsert(settled.copy(sync = if (entry.sync == RESTORED) RESTORED else PENDING, revision = newId()))
+        }
+    }
+
+    /** Adds what the ledger does not have yet and never replaces what it has. Returns how many entries were added. */
+    suspend fun restore(backup: Backup): Int = syncLock.withLock {
+        // The next pull starts over and shows which of the restored rows the sheet knows better.
+        withContext(Dispatchers.IO) { config?.saveCursor("") }
+        database.withTransaction {
+            val local = dao.allCards()
+            // The same card added again after reinstalling has a new id, but still its name and currency.
+            val sameCard = backup.cards.associate { card ->
+                card.id to (local.find { it.id == card.id } ?: local.find { it.currency == card.currency && it.name.equals(card.name, true) })?.id
+            }
+            fun cardId(id: String) = sameCard[id] ?: id
+            backup.cards.filter { sameCard[it.id] == null }.forEach { dao.upsert(it) }
+            val restoredIds = backup.cards.mapTo(HashSet(), WalletCard::id)
+            val queued = dao.preferenceValue(DELETED_CARDS).orEmpty().lines().filter { it.isNotBlank() && it !in restoredIds }
+            dao.upsert(Preference(DELETED_CARDS, queued.joinToString("\n")))
+            val entries = backup.entries.filter { !it.deleted && dao.entry(it.id) == null }
+            entries.forEach { dao.upsert(it.copy(cardId = cardId(it.cardId))) }
+            backup.topups.filter { !it.voided && dao.topup(it.id) == null }.forEach { dao.upsert(it.copy(cardId = cardId(it.cardId))) }
+            val goals = dao.allGoals().map { it.currency to it.category }.toSet()
+            backup.goals.filter { it.currency to it.category !in goals }.forEach { dao.upsert(it) }
+            backup.checks.forEach { dao.upsert(it) }
+            backup.rates.forEach { rate ->
+                val current = Exchange(dao.allRates()).quote(rate.currency, rate.against)
+                if (current == null || rate.manual && !current.manual) dao.quote(rate)
+            }
+            if (backup.report.isNotEmpty() && dao.preferenceValue(REPORT) == null) reportIn(backup.report)
+            backup.resetRules.forEach { (id, rule) ->
+                val key = resetPrefKey(cardId(id))
+                if (dao.preferenceValue(key) == null) dao.upsert(Preference(key, encodeResetRule(rule)))
+            }
+            settleCharges()
+            entries.size
+        }
+    }
+
     suspend fun sync(): String = syncLock.withLock {
         withContext(Dispatchers.IO) {
             val connection = config?.read() ?: return@withContext ""
-            val client = Sheets(connection)
-            var pushed = 0
-            var failed = 0
-            var unavailable = false
-            suspend fun upload(kind: String, record: org.json.JSONObject, status: suspend (String) -> Unit) {
-                if (unavailable) return
-                try {
-                    client.push(kind, record)
-                    status(SYNCED)
-                    pushed++
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    status(FAILED)
-                    failed++
-                    log("PUSH", FAILED, syncError(error), kind)
-                    unavailable = error is UnknownHostException || error is ConnectException ||
-                        error is SocketTimeoutException || error is SheetsFailure && error.code != 400
-                }
-            }
-            dao.pendingCards().forEach { card ->
-                upload("card", card.json()) { dao.cardStatus(card.id, card.revision, it) }
-            }
-            dao.pendingEntries().forEach { entry ->
-                upload("transaction", entry.json()) { dao.entryStatus(entry.id, entry.revision, it) }
-            }
-            dao.pendingTopups().forEach { topup ->
-                upload("topup", topup.json()) { dao.topupStatus(topup.id, topup.revision, it) }
-            }
-            val queuedDeletes = dao.preferenceValue(DELETED_CARDS).orEmpty().lineSequence().filter(String::isNotBlank).toList()
-            val remainingDeletes = mutableListOf<String>()
-            queuedDeletes.forEach { cardId ->
-                if (unavailable) {
-                    remainingDeletes += cardId
-                } else {
-                    try {
-                        client.push("delete_card", org.json.JSONObject().put("card_id", cardId))
-                        pushed++
-                    } catch (error: Exception) {
-                        if (error is CancellationException) throw error
-                        failed++
-                        remainingDeletes += cardId
-                        log("PUSH", FAILED, syncError(error), "delete_card")
-                        unavailable = error is UnknownHostException || error is ConnectException ||
-                            error is SocketTimeoutException || error is SheetsFailure && error.code != 400
-                    }
-                }
-            }
-            if (queuedDeletes.isNotEmpty()) {
-                dao.upsert(Preference(DELETED_CARDS, remainingDeletes.joinToString("\n")))
-            }
-            val blockedCards = remainingDeletes.toSet()
-            if (pushed > 0) log("PUSH", SYNCED, preview = "$pushed bản ghi")
+            val client = sheets(connection)
             try {
-                val received = client.pull(config.cursor())
-                database.withTransaction {
-                    received.cards.forEach { if (it.id !in blockedCards && dao.card(it.id)?.sync in listOf(null, SYNCED)) dao.upsert(it) }
-                    received.entries.forEach { if (dao.entry(it.id)?.sync in listOf(null, SYNCED)) dao.upsert(it) }
-                    received.topups.forEach { topup ->
-                        if (dao.topup(topup.id)?.sync in listOf(null, SYNCED) &&
-                            dao.entry(topup.id)?.sync in listOf(null, SYNCED)) dao.upsert(topup)
-                    }
-                    received.purgedIds.forEach { id ->
-                        dao.deleteVoidedEntry(id)
-                        dao.deleteVoidedTopup(id)
-                    }
-                }
-                config.saveCursor(received.cursor)
-                val unread = received.skipped
-                log("PULL", if (unread.isEmpty()) SYNCED else FAILED, preview = "${received.entries.size} giao dịch",
-                    message = if (unread.isEmpty()) "" else
-                        "Không đọc được ${unread.size} dòng trên Sheets: ${unread.take(3).joinToString()}")
+                // A backup can be older than the sheet, so what the sheet has comes first.
+                if (dao.restoredCount() > 0) pull(client, config)
+                val failed = push(client)
+                val unread = pull(client, config)
                 when {
                     failed > 0 -> "$failed bản ghi chờ gửi lại"
-                    unread.isNotEmpty() -> "Đã đồng bộ, bỏ qua ${unread.size} dòng lỗi"
+                    unread > 0 -> "Đã đồng bộ, bỏ qua $unread dòng lỗi"
                     else -> "Đã đồng bộ"
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                val message = syncError(error)
-                log("PULL", FAILED, message)
-                message
+                syncError(error).also { log("PULL", FAILED, it) }
             }
         }
     }
+
+    private class Upload(val item: Outgoing, val done: suspend (String) -> Unit)
+
+    private fun offline(error: Exception) = error is UnknownHostException || error is ConnectException ||
+        error is SocketTimeoutException || error is SheetsFailure && error.code != 400
+
+    /** Sends everything that waits and returns how many records could not be stored. */
+    private suspend fun push(client: Sheets): Int {
+        val deletes = dao.preferenceValue(DELETED_CARDS).orEmpty().lines().filter(String::isNotBlank)
+        val gone = mutableSetOf<String>()
+        val queue = dao.pendingCards().map { card -> Upload(Outgoing("card", card.json())) { dao.cardStatus(card.id, card.revision, it) } } +
+            dao.pendingEntries().map { entry -> Upload(Outgoing("transaction", entry.json())) { dao.entryStatus(entry.id, entry.revision, it) } } +
+            dao.pendingTopups().map { topup -> Upload(Outgoing("topup", topup.json())) { dao.topupStatus(topup.id, topup.revision, it) } } +
+            deletes.map { id -> Upload(Outgoing("delete_card", JSONObject().put("card_id", id))) { if (it == SYNCED) gone += id } }
+        var pushed = 0
+        var failed = 0
+        suspend fun settle(upload: Upload, error: Exception?) {
+            upload.done(if (error == null) SYNCED else FAILED)
+            if (error == null) pushed++ else failed++
+        }
+        suspend fun refused(error: Exception, preview: String) = log("PUSH", FAILED, syncError(error), preview)
+        /** False once the sheet cannot be reached, so the rest stays queued without trying. */
+        suspend fun one(upload: Upload): Boolean = try {
+            client.push(upload.item)
+            settle(upload, null)
+            true
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            settle(upload, error)
+            refused(error, upload.item.kind)
+            !offline(error)
+        }
+
+        var batches = true
+        for (part in queue.chunked(BATCH)) {
+            val codes = if (!batches || part.size == 1) null else try {
+                client.pushAll(part.map(Upload::item))
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                part.forEach { settle(it, error) }
+                refused(error, "${part.size} bản ghi")
+                if (offline(error)) break else continue
+            }
+            if (codes == null) {
+                if (part.size > 1) batches = false
+                if (!part.all { one(it) }) break
+            } else part.zip(codes).forEach { (upload, code) ->
+                val error = if (code == 0) null else SheetsFailure(code, "Google Sheets từ chối dữ liệu ($code)")
+                settle(upload, error)
+                if (error != null) refused(error, upload.item.kind)
+            }
+        }
+        if (deletes.isNotEmpty()) database.withTransaction {
+            // Read again: another card may have been deleted while this was on its way.
+            val left = dao.preferenceValue(DELETED_CARDS).orEmpty().lines().filter { it.isNotBlank() && it !in gone }
+            dao.upsert(Preference(DELETED_CARDS, left.joinToString("\n")))
+        }
+        if (pushed > 0) log("PUSH", SYNCED, preview = "$pushed bản ghi")
+        return failed
+    }
+
+    /** Takes over what changed on the sheet and returns how many rows could not be read. */
+    private suspend fun pull(client: Sheets, config: SyncStore): Int {
+        val received = client.pull(config.cursor())
+        val replaceable = listOf(null, SYNCED, RESTORED)
+        database.withTransaction {
+            val deleted = dao.preferenceValue(DELETED_CARDS).orEmpty().lines().toSet()
+            received.cards.forEach { if (it.id !in deleted && dao.card(it.id)?.sync in replaceable) dao.upsert(it) }
+            received.entries.forEach { entry ->
+                val local = dao.entry(entry.id)
+                if (local?.sync in replaceable) dao.upsert(keepCharge(entry, local))
+            }
+            received.topups.forEach { topup ->
+                if (dao.topup(topup.id)?.sync in replaceable && dao.entry(topup.id)?.sync in replaceable) dao.upsert(topup)
+            }
+            received.purgedIds.forEach { id ->
+                dao.deleteVoidedEntry(id)
+                dao.deleteVoidedTopup(id)
+            }
+            settleCharges()
+        }
+        config.saveCursor(received.cursor)
+        val unread = received.skipped
+        log("PULL", if (unread.isEmpty()) SYNCED else FAILED, preview = "${received.entries.size} giao dịch",
+            message = if (unread.isEmpty()) "" else
+                "Không đọc được ${unread.size} dòng trên Sheets: ${unread.take(3).joinToString()}")
+        return unread.size
+    }
+
+    /** An older script drops the charge, and an amount edited on the sheet clears it. Neither changes the rate of that day. */
+    private fun keepCharge(entry: Entry, local: Entry?): Entry =
+        if (entry.charged != null || local?.charged == null || local.currency != entry.currency) entry
+        else entry.copy(charged = chargedPart(local.charged, entry.amount, local.amount), chargedCurrency = local.chargedCurrency)
 
     private suspend fun log(direction: String, status: String, message: String = "", preview: String = "") {
         database.withTransaction {

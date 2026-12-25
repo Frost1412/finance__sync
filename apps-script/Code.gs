@@ -2,7 +2,7 @@ const SCHEMA = {
   Transactions: [
     'id', 'date', 'time', 'amount', 'currency', 'merchant', 'card_raw', 'card_id', 'card_name',
     'location', 'category', 'tx_type', 'note', 'is_split', 'split_note', 'my_share', 'deleted',
-    'refund_of', 'sync_status', 'updated_at',
+    'refund_of', 'sync_status', 'updated_at', 'charged_amount', 'charged_currency',
   ],
   Cards: ['card_id', 'card_name', 'aliases', 'card_type', 'initial_balance', 'currency', 'color_hex', 'updated_at'],
   CardTopups: ['topup_id', 'card_id', 'date', 'amount', 'currency', 'note', 'adjustment', 'voided', 'updated_at'],
@@ -26,77 +26,180 @@ function doPost(event) {
     return unauthorized();
   }
   if (!input || !authorized(input.token, props)) return unauthorized();
-  return locked(props, (book) => {
-    const record = input.record || input;
-    switch (input.kind || 'transaction') {
-      case 'transaction': {
-        const table = book.Transactions;
-        const id = validId(record.id || Utilities.getUuid());
-        const previous = findRow(table, 'Transactions', id);
-        const entry = transaction(Object.assign({}, previous && previous.record, record, {id}), props);
-        const topups = book.CardTopups;
-        const history = findRow(topups, 'CardTopups', id);
-        putRow(table, 'Transactions', entry, previous);
-        if ((entry.tx_type === 'TOPUP' && entry.card_id) || history) {
-          const topup = {
-            topup_id: id, card_id: entry.card_id || history.record.card_id, date: entry.date,
-            amount: entry.amount, currency: entry.currency, note: entry.note, adjustment: false,
-            voided: entry.deleted || entry.tx_type !== 'TOPUP',
-          };
-          putRow(topups, 'CardTopups', topup, history);
+  return locked(props, (book, cursor) => {
+    // Reads go through here so the token stays in the request body instead of the address.
+    if (input.kind === 'pull') return pull(book, props, input, cursor);
+    const store = openStore(book, cursor);
+    if (input.kind === 'batch') {
+      if (!Array.isArray(input.records) || input.records.length > MAX_BATCH) throw new InputError('Invalid batch');
+      const results = input.records.map((item) => {
+        try {
+          return Object.assign({status: 'ok'}, apply(store, props, item && item.kind, item && item.record));
+        } catch (error) {
+          // One refused record must not hold back the others; a storage error still fails the whole batch.
+          if (!(error instanceof InputError)) throw error;
+          return {status: 'error', code: 400, message: error.message};
         }
-        return {id};
-      }
-      case 'card': {
-        const card = normalizeCard(record);
-        const previous = findRow(book.Cards, 'Cards', card.card_id);
-        putRow(book.Cards, 'Cards', card, previous);
-        return {id: card.card_id};
-      }
-      case 'delete_card': {
-        const cardId = validId(record.card_id);
-        const previous = findRow(book.Cards, 'Cards', cardId);
-        if (previous) book.Cards.deleteRow(previous.index);
-        return {id: cardId, deleted: Boolean(previous)};
-      }
-      case 'topup': {
-        const topup = normalizeTopup(record);
-        const previous = findRow(book.CardTopups, 'CardTopups', topup.topup_id);
-        putRow(book.CardTopups, 'CardTopups', topup, previous);
-        return {id: topup.topup_id};
-      }
-      default:
-        throw new InputError('Unknown kind');
+      });
+      store.commit();
+      return {results};
     }
+    const result = apply(store, props, input.kind || 'transaction', input.record || input);
+    store.commit();
+    return result;
   });
 }
 
+const MAX_BATCH = 200;
+const CHARGE_INPUTS = ['amount', 'currency', 'card_raw', 'card_id', 'card_name'];
+
+/** Checks one record completely before it changes anything in [store]. */
+function apply(store, props, kind, record) {
+  if (!record || typeof record !== 'object') throw new InputError('Invalid record');
+  switch (kind) {
+    case 'transaction': {
+      const id = validId(record.id || Utilities.getUuid());
+      const previous = store.find('Transactions', id);
+      const merged = Object.assign({}, previous && previous.record, record, {id});
+      // Older apps do not send what the card was charged, and it no longer fits once these change.
+      if (previous && !('charged_amount' in record) &&
+          CHARGE_INPUTS.some((key) => key in record && String(record[key]) !== String(previous.record[key]))) {
+        merged.charged_amount = '';
+        merged.charged_currency = '';
+      }
+      const entry = transaction(merged, props);
+      const history = store.find('CardTopups', id);
+      store.put('Transactions', entry, previous);
+      if ((entry.tx_type === 'TOPUP' && entry.card_id) || history) {
+        store.put('CardTopups', {
+          topup_id: id, card_id: entry.card_id || history.record.card_id, date: entry.date,
+          amount: entry.amount, currency: entry.currency, note: entry.note, adjustment: false,
+          voided: entry.deleted || entry.tx_type !== 'TOPUP',
+        }, history);
+      }
+      return {id};
+    }
+    case 'card': {
+      const card = normalizeCard(record);
+      store.put('Cards', card, store.find('Cards', card.card_id));
+      return {id: card.card_id};
+    }
+    case 'delete_card': {
+      const cardId = validId(record.card_id);
+      return {id: cardId, deleted: store.remove('Cards', cardId)};
+    }
+    case 'topup': {
+      const topup = normalizeTopup(record);
+      store.put('CardTopups', topup, store.find('CardTopups', topup.topup_id));
+      return {id: topup.topup_id};
+    }
+    default:
+      throw new InputError('Unknown kind');
+  }
+}
+
+/** Reads each table once and writes neighbouring rows together, so a long batch costs a handful of calls. */
+function openStore(book, stamp) {
+  const loaded = {};
+  const load = (name) => {
+    if (!loaded[name]) {
+      const rows = new Map();
+      records(book[name], name).forEach((record) => {
+        const id = record[SCHEMA[name][0]];
+        if (!rows.has(id)) rows.set(id, {index: record._sheet_row, record});
+      });
+      loaded[name] = {rows, next: book[name].getLastRow() + 1, changed: new Map()};
+    }
+    return loaded[name];
+  };
+  const write = (name) => {
+    const changed = loaded[name].changed;
+    let run = [];
+    [...changed.keys()].sort((a, b) => a - b).forEach((index, at, all) => {
+      run.push(changed.get(index));
+      if (all[at + 1] === index + 1) return;
+      putRows(book[name], name, index - run.length + 1, run, stamp);
+      run = [];
+    });
+    changed.clear();
+  };
+  return {
+    find: (name, id) => load(name).rows.get(id) || null,
+    put(name, record, previous) {
+      const table = load(name);
+      const index = previous ? previous.index : table.next++;
+      table.rows.set(record[SCHEMA[name][0]], {index, record});
+      table.changed.set(index, record);
+    },
+    remove(name, id) {
+      const row = load(name).rows.get(id);
+      if (!row) return false;
+      // Deleting moves the rows below, so finish the writes first and read the table again after.
+      write(name);
+      book[name].deleteRow(row.index);
+      delete loaded[name];
+      return true;
+    },
+    commit: () => Object.keys(loaded).forEach(write),
+  };
+}
+
+/** Kept for app versions that still read with GET. */
 function doGet(event) {
   const props = PropertiesService.getScriptProperties();
   const params = event.parameter || {};
   if (!authorized(params.token, props)) return unauthorized();
-  return locked(props, (book, cursor) => {
-    const since = params.since ? Date.parse(params.since) : -Infinity;
-    if (Number.isNaN(since)) throw new InputError('Invalid since');
-    const nowMs = Date.parse(cursor);
-    const purgedIds = purgeOldVoided(book, props, nowMs, since);
-    // Version 1.1.0 and older stop syncing for good on a type they do not know, so it is never sent to them.
-    const knowsIncome = Number(params.v || 1) >= 2;
-    const read = (name) => records(book[name], name).filter((record) => {
-      const updated = Date.parse(record.updated_at);
-      return updated > since || Number.isNaN(updated);
-    }).map((record) => {
+  return locked(props, (book, cursor) => pull(book, props, params, cursor));
+}
+
+function pull(book, props, params, cursor) {
+  const since = params.since ? Date.parse(params.since) : -Infinity;
+  if (Number.isNaN(since)) throw new InputError('Invalid since');
+  const purgedIds = purgeOldVoided(book, props, Date.parse(cursor), since);
+  // Version 1.1.0 and older stop syncing for good on a type they do not know, so it is never sent to them.
+  const knowsIncome = Number(params.v || 1) >= 2;
+  const read = (name) => {
+    const rows = records(book[name], name).map((record) => ({record, updated: Date.parse(record.updated_at)}));
+    // Typed or edited by hand, see onEdit. Stamping them now lets every device fetch them exactly once.
+    rows.filter(({updated}) => Number.isNaN(updated)).forEach(({record}) => {
+      const cell = book[name].getRange(record._sheet_row, SCHEMA[name].indexOf('updated_at') + 1, 1, 1);
+      cell.setNumberFormats([['@']]);
+      cell.setValues([[cursor]]);
+    });
+    return rows.filter(({updated}) => updated > since || Number.isNaN(updated)).map(({record}) => {
       delete record.updated_at;
       delete record._sheet_row;
       return record;
     });
-    const transactions = read('Transactions').filter((row) => knowsIncome || row.tx_type !== 'INCOME');
-    return {transactions, cards: read('Cards'), topups: read('CardTopups'), purged_ids: purgedIds, server_time: cursor};
-  });
+  };
+  const transactions = read('Transactions').filter((row) => knowsIncome || row.tx_type !== 'INCOME');
+  return {transactions, cards: read('Cards'), topups: read('CardTopups'), purged_ids: purgedIds, server_time: cursor};
+}
+
+/**
+ * Runs by itself whenever someone edits the spreadsheet by hand. An empty updated_at marks the row as new
+ * for the next pull; without it the phones would never hear about the change.
+ */
+function onEdit(event) {
+  const range = event && event.range;
+  if (!range) return;
+  const sheet = range.getSheet();
+  const columns = SCHEMA[sheet.getName()];
+  const first = Math.max(range.getRow(), 2);
+  const count = range.getLastRow() - first + 1;
+  if (!columns || count < 1 || range.getColumn() > columns.length) return;
+  sheet.getRange(first, columns.indexOf('updated_at') + 1, count, 1).clearContent();
+  const edited = columns.slice(range.getColumn() - 1, range.getLastColumn());
+  if (columns.includes('charged_amount') && !edited.includes('charged_amount') && edited.some((key) => CHARGE_INPUTS.includes(key))) {
+    sheet.getRange(first, columns.indexOf('charged_amount') + 1, count, 2).clearContent();
+  }
 }
 
 const VOID_RETENTION_MS = 5 * 24 * 60 * 60 * 1000;
 const PURGED_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
+const PURGED_LIMIT = 1000;
+// A script property holds 9 KB. Even at three bytes per character a part stays below that.
+const PURGED_PART = 2500;
 
 function cleanupVoidedRows() {
   const props = PropertiesService.getScriptProperties();
@@ -111,43 +214,59 @@ function cleanupVoidedRows() {
   }
 }
 
+function readPurged(props, nowMs) {
+  const stored = props.getProperties();
+  const parts = Object.keys(stored).filter((key) => /^PURGED_IDS(_\d+)?$/.test(key));
+  return parts.flatMap((key) => {
+    try {
+      const items = JSON.parse(stored[key]);
+      return Array.isArray(items) ? items : [];
+    } catch (_) {
+      return [];
+    }
+  }).filter((item) => item && item.id && nowMs - item.at <= PURGED_KEEP_MS).sort((a, b) => a.at - b.at);
+}
+
+function writePurged(props, history) {
+  const parts = [[]];
+  let size = 0;
+  history.forEach((item) => {
+    const length = JSON.stringify(item).length + 1;
+    if (size + length > PURGED_PART && size > 0) {
+      parts.push([]);
+      size = 0;
+    }
+    parts[parts.length - 1].push(item);
+    size += length;
+  });
+  parts.forEach((items, i) => props.setProperty(`PURGED_IDS_${i}`, JSON.stringify(items)));
+  Object.keys(props.getProperties()).forEach((key) => {
+    const part = /^PURGED_IDS(?:_(\d+))?$/.exec(key);
+    if (part && (part[1] === undefined || Number(part[1]) >= parts.length)) props.deleteProperty(key);
+  });
+}
+
 function purgeOldVoided(book, props, nowMs, sinceMs) {
-  let history = [];
-  try {
-    const parsed = JSON.parse(props.getProperty('PURGED_IDS') || '[]');
-    if (Array.isArray(parsed)) history = parsed.filter((item) => item && item.id && nowMs - item.at <= PURGED_KEEP_MS);
-  } catch (_) {
-    history = [];
-  }
-  const seen = new Set(history.map((item) => item.id));
-  const recordPurged = (id) => {
-    if (id && !seen.has(id)) {
+  let history = readPurged(props, nowMs);
+  const expired = (name, gone) => records(book[name], name)
+    .filter((row) => gone(row) && nowMs - Date.parse(row.updated_at) >= VOID_RETENTION_MS)
+    .sort((a, b) => b._sheet_row - a._sheet_row);
+  const txRows = expired('Transactions', (row) => bool(row.deleted) || row.tx_type === 'VOID');
+  const topupRows = expired('CardTopups', (row) => bool(row.voided));
+
+  if (txRows.length || topupRows.length) {
+    const seen = new Set(history.map((item) => item.id));
+    txRows.map((row) => row.id).concat(topupRows.map((row) => row.topup_id)).forEach((id) => {
+      if (seen.has(id)) return;
       seen.add(id);
       history.push({id, at: nowMs});
-    }
-  };
-  let changed = false;
-
-  const txRows = records(book.Transactions, 'Transactions')
-    .filter((row) => (bool(row.deleted) || row.tx_type === 'VOID') && nowMs - Date.parse(row.updated_at) >= VOID_RETENTION_MS)
-    .sort((a, b) => b._sheet_row - a._sheet_row);
-  txRows.forEach((row) => {
-    book.Transactions.deleteRow(row._sheet_row);
-    recordPurged(row.id);
-    changed = true;
-  });
-
-  const topupRows = records(book.CardTopups, 'CardTopups')
-    .filter((row) => bool(row.voided) && nowMs - Date.parse(row.updated_at) >= VOID_RETENTION_MS)
-    .sort((a, b) => b._sheet_row - a._sheet_row);
-  topupRows.forEach((row) => {
-    book.CardTopups.deleteRow(row._sheet_row);
-    recordPurged(row.topup_id);
-    changed = true;
-  });
-
-  if (history.length > 500) history = history.slice(history.length - 500);
-  if (changed) props.setProperty('PURGED_IDS', JSON.stringify(history));
+    });
+    history = history.slice(-PURGED_LIMIT);
+    // Remember first, delete second: a row gone without a note would stay on the phones forever.
+    writePurged(props, history);
+    txRows.forEach((row) => book.Transactions.deleteRow(row._sheet_row));
+    topupRows.forEach((row) => book.CardTopups.deleteRow(row._sheet_row));
+  }
   return history.filter((item) => item.at > sinceMs).map((item) => item.id);
 }
 
@@ -191,7 +310,7 @@ function styleLedger(tables) {
   }
 
   const widths = {
-    Transactions: [155, 102, 68, 105, 80, 215, 150, 120, 130, 160, 115, 92, 220, 72, 180, 100, 74, 120, 96, 175],
+    Transactions: [155, 102, 68, 105, 80, 215, 150, 120, 130, 160, 115, 92, 220, 72, 180, 100, 74, 120, 96, 175, 130, 110],
     Cards: [140, 160, 230, 105, 125, 85, 95, 175],
     CardTopups: [145, 135, 105, 115, 85, 240, 95, 76, 175],
   };
@@ -251,6 +370,8 @@ function styleLedger(tables) {
   tx.getRange(2, 16, txRows, 1).setHorizontalAlignment('right').setNumberFormat('#,##0.##');
   tx.getRange(2, 17, txRows, 1).setHorizontalAlignment('center');
   tx.getRange(2, 19, txRows, 1).setHorizontalAlignment('center');
+  tx.getRange(2, 21, txRows, 1).setHorizontalAlignment('right').setNumberFormat('#,##0.##');
+  tx.getRange(2, 22, txRows, 1).setHorizontalAlignment('center');
 
   // Conditional formatting on Transactions
   const fullTxRange = tx.getRange(2, 1, txRows, SCHEMA.Transactions.length);
@@ -422,8 +543,16 @@ function openBook(props) {
       table.getRange(1, 1, 1, columns.length).setValues([columns]);
       table.setFrozenRows(1);
     }
-    if (table.getRange(1, 1, 1, columns.length).getValues()[0].join('|') !== columns.join('|')) {
-      throw new Error('Unexpected columns');
+    const wide = table.getMaxColumns();
+    if (wide < columns.length) table.insertColumnsAfter(wide, columns.length - wide);
+    const header = table.getRange(1, 1, 1, columns.length).getValues()[0];
+    if (header.join('|') !== columns.join('|')) {
+      // A sheet from before the last columns were added gets their names; anything else was rearranged by hand.
+      const known = header.filter((title) => title !== '').length;
+      const extendable = known > columns.indexOf('updated_at') &&
+        header.every((title, i) => title === (i < known ? columns[i] : ''));
+      if (!extendable) throw new Error('Unexpected columns');
+      table.getRange(1, 1, 1, columns.length).setValues([columns]);
     }
     return [name, table];
   }));
@@ -444,22 +573,18 @@ function records(table, name) {
     }));
 }
 
-function findRow(table, name, id) {
-  const record = records(table, name).find((row) => row[SCHEMA[name][0]] === id);
-  return record ? {index: record._sheet_row, record} : null;
-}
-
-function putRow(table, name, record, previous) {
+function putRows(table, name, first, list, stamp) {
   const columns = SCHEMA[name];
-  const index = previous ? previous.index : table.getLastRow() + 1;
-  const stamp = new Date(Number(PropertiesService.getScriptProperties().getProperty('LAST_CURSOR_MS'))).toISOString();
-  const range = table.getRange(index, 1, 1, columns.length);
-  const values = columns.map((key) => key === 'updated_at' ? stamp : record[key]);
-  range.setNumberFormats([values.map((value) => typeof value === 'string' ? '@' : 'General')]);
-  range.setValues([values.map((value) => {
+  const last = first + list.length - 1;
+  const height = table.getMaxRows();
+  if (last > height) table.insertRowsAfter(height, last - height);
+  const range = table.getRange(first, 1, list.length, columns.length);
+  const rows = list.map((record) => columns.map((key) => key === 'updated_at' ? stamp : record[key]));
+  range.setNumberFormats(rows.map((values) => values.map((value) => typeof value === 'string' ? '@' : 'General')));
+  range.setValues(rows.map((values) => values.map((value) => {
     if (value === null || value === undefined) return '';
     return typeof value === 'string' && /^[=+\-@']/.test(value) ? "'" + value : value;
-  })]);
+  })));
 }
 
 function decodeCell(value, key, zone) {
@@ -502,6 +627,9 @@ function transaction(raw, props) {
       !['EXPENSE', 'INCOME', 'REFUND', 'TOPUP', 'VOID'].includes(type) || amount <= 0) throw new InputError('Invalid transaction');
   const share = raw.my_share === '' || raw.my_share == null ? null : number(raw.my_share, unit);
   if (share !== null && (share < 0 || share > amount)) throw new InputError('Invalid split share');
+  // What the card was charged in its own currency, fixed when the entry was booked.
+  const charged = [raw.charged_amount, raw.charged_currency].every((value) => value !== '' && value != null);
+  const chargedUnit = charged ? currency(raw.charged_currency) : '';
   const merchant = valueString(raw.merchant, 240).replace(/\s+/g, ' ') || 'Apple Pay';
   return {
     id: raw.id, date: validateDate(raw.date || Utilities.formatDate(now, zone, 'yyyy-MM-dd')), time,
@@ -511,6 +639,7 @@ function transaction(raw, props) {
     category: valueString(raw.category, 120) || (type === 'INCOME' ? 'Khác' : categoryFor(merchant)), tx_type: type, note: valueString(raw.note, 3500),
     is_split: bool(raw.is_split), split_note: valueString(raw.split_note, 45000), my_share: share,
     deleted: bool(raw.deleted), refund_of: raw.refund_of ? validId(raw.refund_of) : '', sync_status: 'SYNCED',
+    charged_amount: charged ? number(raw.charged_amount, chargedUnit) : null, charged_currency: chargedUnit,
   };
 }
 
