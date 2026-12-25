@@ -289,7 +289,6 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                     }
                 }
             }
-            EfToastHost(toasts, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
         }
     }
 
@@ -329,6 +328,8 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
             null -> Unit
         }
     }
+    // Last, so a page that covers the screen does not cover the message it caused.
+    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = if (state.demo) 140.dp else 92.dp), Alignment.BottomCenter) { EfToastHost(toasts) }
 }
 
 /** Keeps drawing the last value while it slides away, after the caller has already cleared it. */

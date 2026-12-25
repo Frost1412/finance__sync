@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-private val AMOUNT = Regex("([−+≈-]*\\s?[\\d.]+?)((?:,\\d*|\\.000)?\\s?\\D{1,4})")
+private val AMOUNT = Regex("([−+≈-]*[\\s\\u00a0]?[\\d.]+?)((?:,\\d*|\\.000)?\\s?\\D{1,4})")
 
 /** "42,15 €" → "42" and ",15 €"; "1.250.000 ₫" → "1.250" and ".000 ₫". Anything else stays whole. */
 internal fun splitAmount(value: String): Pair<String, String> =

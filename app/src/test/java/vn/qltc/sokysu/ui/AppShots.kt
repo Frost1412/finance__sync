@@ -115,9 +115,13 @@ abstract class AppShots {
     }
 
     /** Moves the clock frame by frame, so animations and delays run as on a phone. */
-    protected fun settle(millis: Long = 700) = repeat((millis / 16).toInt()) {
-        StateSnapshot.sendApplyNotifications()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+    protected fun settle(millis: Long = 700) {
+        repeat((millis / 16).toInt()) {
+            StateSnapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+        }
+        // Lazy lists only compose their rows once they are measured, which nothing asks for here until a picture is taken.
+        screen?.get()?.window?.decorView?.let { view -> roots(view).forEach { it.measureAndLayoutForTest() } }
     }
 
     /** Saves what is on screen, with the topmost open dialog over it, as [name].png. */
