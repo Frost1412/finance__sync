@@ -7,12 +7,8 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -116,11 +112,13 @@ import kotlinx.coroutines.launch
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Reminder
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.StepHost
 import vn.qltc.sokysu.data.BACKSPACE
 import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.Guide
 import vn.qltc.sokysu.data.GuideStep
 import vn.qltc.sokysu.data.NextMove
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.Wish
 import vn.qltc.sokysu.data.budgetStatus
@@ -135,7 +133,6 @@ import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.data.typedText
-import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.khoi.ef.BASELINE_DROP
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfBar
@@ -218,11 +215,7 @@ fun Onboarding(
         Overlay({ if (back != null) store.save(back) else if (guide.asked) end() else activity?.moveTaskToBack(true) }, fullHeight = true) {
             Column((if (guide.step == GuideStep.DONE) GLOW else Modifier).statusBarsPadding().displayCutoutPadding()) {
                 if (back != null) GuideHeader(guide, { store.save(back) }, { end() }.takeIf { guide.step != GuideStep.DONE })
-                AnimatedContent(
-                    guide, Modifier.weight(1f),
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(1)) },
-                    contentKey = { if (it.onCover) GuideStep.WELCOME else it.step }, label = "GuideStep",
-                ) { page ->
+                StepHost(guide, guide.step.ordinal, Modifier.weight(1f), { (if (it.onCover) GuideStep.WELCOME else it.step).name }) { page ->
                     when (page.step) {
                         GuideStep.LANGUAGE, GuideStep.WELCOME ->
                             Cover(lang, model::setLanguage, { store.save(page.begin()) }, { end() }, page.asked, demo, connect.takeIf { !connected })

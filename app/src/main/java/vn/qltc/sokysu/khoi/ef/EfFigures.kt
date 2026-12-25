@@ -1,5 +1,8 @@
 package vn.qltc.sokysu.khoi.ef
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,10 +43,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,9 +68,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.roundToInt
+import vn.qltc.sokysu.Rolling
 import vn.qltc.sokysu.data.NumberStyle
 
 private val AMOUNTS = NumberStyle.entries.associateWith { style ->
@@ -238,7 +243,7 @@ fun EfHero(
  * red. [description] is read aloud, for example "Đã chi 705,89 € trên 800 €".
  */
 @Composable
-fun EfGauge(used: Float, description: String, modifier: Modifier = Modifier, today: Float? = null) {
+fun EfGauge(used: Float, description: String, modifier: Modifier = Modifier, today: Float? = null, rolling: Rolling? = null, whole: Long = 1) {
     val colors = Ef.colors
     Spacer(
         modifier.fillMaxWidth().height(10.dp)
@@ -247,10 +252,16 @@ fun EfGauge(used: Float, description: String, modifier: Modifier = Modifier, tod
                 val dp = 1.dp.toPx()
                 drawRect(colors.borderControl, size = Size(size.width, 4 * dp))
                 repeat(10) { drawRect(colors.textMuted, Offset(size.width * it / 10, 5 * dp), Size(dp, 5 * dp)) }
-                val filled = size.width * used.coerceIn(0f, 1f)
+                fun part(value: Double) = (value / whole.coerceAtLeast(1)).coerceIn(0.0, 1.0).toFloat()
+                val filled = size.width * (rolling?.let { part(it.value) } ?: used.coerceIn(0f, 1f))
                 if (filled > 0) {
                     drawRect(colors.controlRim, Offset(-dp, -dp), Size(filled + 2 * dp, 6 * dp))
                     drawRect(if (used > 1f) EfFill.danger else EfFill.accent, size = Size(filled, 4 * dp))
+                }
+                // The stretch that was just added is red until it joins the rest.
+                if (rolling != null && rolling.moving && rolling.change > 0) {
+                    val from = size.width * part(rolling.start)
+                    drawRect(EfFill.danger.copy(alpha = 1 - rolling.time), Offset(from, 0f), Size((size.width * part(rolling.end) - from).coerceAtLeast(0f), 4 * dp))
                 }
                 today?.let { drawRect(colors.text, Offset(size.width * it.coerceIn(0f, 1f), -3 * dp), Size(2 * dp, 13 * dp)) }
             },
@@ -276,8 +287,11 @@ fun EfDays(days: List<EfDay>, modifier: Modifier = Modifier, onSelect: ((Int) ->
             val spoken = listOf(
                 strings.today.takeIf { day.current && onSelect == null }.orEmpty(), day.weekday, day.number, if (day.closed) strings.done else day.foot,
             ).filter(String::isNotEmpty).joinToString(", ")
+            // The foot of a day that has just been closed snaps shut.
+            val shut by animateFloatAsState(if (day.closed) 1f else 0f, spring(dampingRatio = .45f, stiffness = Spring.StiffnessMediumLow), label = "Closed")
             Column(
                 Modifier.weight(1f).fillMaxHeight()
+                    .graphicsLayer { val pop = 1 + .22f * (shut * (1 - shut) * 4).coerceIn(-.3f, 1f); scaleX = pop; scaleY = pop }
                     .then(if (onSelect == null) Modifier else Modifier.selectable(day.current, role = Role.RadioButton, interactionSource = null, indication = null) { onSelect(index) })
                     .clearAndSetSemantics { contentDescription = spoken }
                     .drawBehind {

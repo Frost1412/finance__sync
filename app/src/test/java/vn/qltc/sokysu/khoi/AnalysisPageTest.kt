@@ -42,6 +42,7 @@ import vn.qltc.sokysu.data.Rate
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.analyze
 import vn.qltc.sokysu.data.insights
+import vn.qltc.sokysu.data.lessThanUsual
 import vn.qltc.sokysu.data.windowOf
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfNavBar
@@ -345,11 +346,12 @@ class AnalysisPageTest : AppShots() {
         page(true, AppLang.VI) {
             val state by model.snapshot.collectAsStateWithLifecycle()
             val view by model.overview.collectAsStateWithLifecycle()
+            val day by model.today.collectAsStateWithLifecycle()
             var open by remember { mutableStateOf<Goal?>(null) }
             view?.takeIf { state.demo }?.let { overview ->
                 // Covered pages are silent in the app as well.
-                Box(if (open == null) Modifier else Modifier.clearAndSetSemantics {}) { GoalsScreen(overview, state.savings, model.today.value, { heard += "rate $it" }, { open = it }, {}, {}, { heard += "back" }) }
-                open?.let { goal -> key(goal) { GoalForm(model, state, overview, goal, model.today.value) { open = null } } }
+                Box(if (open == null) Modifier else Modifier.clearAndSetSemantics {}) { GoalsScreen(overview, state.savings, day, { heard += "rate $it" }, { open = it }, {}, {}, { heard += "back" }) }
+                open?.let { goal -> key(goal) { GoalForm(model, state, overview, goal, day) { open = null } } }
             }
         }
         wait { look("Đổi hạn mức tháng") }

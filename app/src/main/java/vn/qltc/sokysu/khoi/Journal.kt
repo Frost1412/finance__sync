@@ -80,6 +80,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.arriving
 import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
@@ -115,10 +116,10 @@ import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfNumber
 import vn.qltc.sokysu.khoi.ef.EfNumberTone
 import vn.qltc.sokysu.khoi.ef.EfOption
-import vn.qltc.sokysu.khoi.ef.EfSelectBar
 import vn.qltc.sokysu.khoi.ef.EfRule
 import vn.qltc.sokysu.khoi.ef.EfSection
 import vn.qltc.sokysu.khoi.ef.EfSegmented
+import vn.qltc.sokysu.khoi.ef.EfSelectBar
 import vn.qltc.sokysu.khoi.ef.EfSheet
 import vn.qltc.sokysu.khoi.ef.EfSize
 import vn.qltc.sokysu.khoi.ef.EfSpace
@@ -135,6 +136,8 @@ import vn.qltc.sokysu.khoi.ef.efRim
 import vn.qltc.sokysu.khoi.ef.efSlab
 import vn.qltc.sokysu.khoi.ef.gridPoints
 import vn.qltc.sokysu.khoi.ef.tabular
+import vn.qltc.sokysu.rememberTurn
+import vn.qltc.sokysu.turning
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.MoneyRows
@@ -448,7 +451,7 @@ private fun EntryBar(
             }
         }
     }
-    val bar = modifier.semantics { stateDescription = state }.looseMark(loose)
+    val bar = modifier.arriving(entry.id, EfFill.accent).semantics { stateDescription = state }.looseMark(loose)
     val icon = if (lead != null) null else if (kind == Kind.TOPUP) EfIcons.CreditCard else efCategoryIcon(entry.category)
     if (cut >= 0) EfBar(entry.merchant, bar, icon, lead, muted = void, onClick = open, control = end)
     else TileFrame(entry.merchant, bar, icon, lead, wide = true, muted = void, onClick = open) { Box(Modifier.padding(end = 8.dp)) { end() } }
@@ -646,6 +649,8 @@ fun DayScreen(state: Snapshot, view: Overview, today: LocalDate, date: String, o
     val journal = rememberJournal(state.index, today, shown, own, JournalFilter())
     val add = s.pick("Thêm khoản cho ngày này", "Add an entry to this day")
     val room = rememberNameRoom()
+    val turned = rememberTurn(LocalDate.parse(shown).toEpochDay().toInt())
+    val shelf = rememberTurn(tab)
     Column(Modifier.fillMaxSize()) {
         EfHeader(monthName(LocalDate.parse(shown), today, s), leading = { EfHeaderButton(EfIcons.ArrowLeft, s.back, back) }) {
             EfHeaderButton(EfIcons.Plus, add, { act.add(shown) })
@@ -655,22 +660,22 @@ fun DayScreen(state: Snapshot, view: Overview, today: LocalDate, date: String, o
             if (journal == null) return@LazyColumn
             if (journal.count == 0) {
                 item("empty") {
-                    EfEmpty(s.dayEmpty, LINE.padding(top = 16.dp), icon = EfIcons.Calendar, action = s.pick("Ghi khoản chi", "Log an expense"), actionIcon = EfIcons.Plus) { act.add(shown) }
+                    EfEmpty(s.dayEmpty, LINE.turning(turned).padding(top = 16.dp), icon = EfIcons.Calendar, action = s.pick("Ghi khoản chi", "Log an expense"), actionIcon = EfIcons.Plus) { act.add(shown) }
                 }
                 return@LazyColumn
             }
             val rows = journal.lines.filterIsInstance<JournalLine.Row>().map { it.entry }
             val bills = journal.lines.filterIsInstance<JournalLine.Day>().flatMap { it.splittable }.toSet()
-            item("total") { Box(LINE.padding(top = 12.dp)) { MoneySummary(journal.money, own, view.exchange, size = 34) } }
+            item("total") { Box(LINE.turning(turned).padding(top = 12.dp)) { MoneySummary(journal.money, own, view.exchange, size = 34) } }
             item("tabs") {
-                Box(LINE) {
+                Box(LINE.turning(turned)) {
                     if (bills.isEmpty()) EfSection(s.txCount(rows.size))
                     else EfTabs(listOf(s.txCount(rows.size), s.pick("Chia chung", "Split bills")), tab, { tab = it })
                 }
             }
             if (tab == 0 || bills.isEmpty()) items(rows, key = Entry::id, contentType = { 0 }) { entry ->
-                EntryBar(entry, journal.amount(entry), state.index.isOpen(entry), s, view.exchange, room, LINE.padding(bottom = EfSpace.bars), entry.time) { act.entry(entry.id) }
-            } else item("split-$shown") { SplitPicker(rows.filter { it.id in bills }, act.split) }
+                EntryBar(entry, journal.amount(entry), state.index.isOpen(entry), s, view.exchange, room, LINE.turning(turned).turning(shelf).padding(bottom = EfSpace.bars), entry.time) { act.entry(entry.id) }
+            } else item("split-$shown") { Box(Modifier.turning(turned).turning(shelf)) { SplitPicker(rows.filter { it.id in bills }, act.split) } }
         }
     }
 }

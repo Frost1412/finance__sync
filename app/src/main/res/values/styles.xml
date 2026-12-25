@@ -5,4 +5,7 @@
         <item name="android:navigationBarColor">#0C1012</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+    <!-- The block skin has a light surface by day; only the still picture at the start asks for it. -->
+    <style name="Theme.Ledger.Block" parent="Theme.Ledger" />
+    <color name="opening_block">#DCDADA</color>
 </resources>

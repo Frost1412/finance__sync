@@ -1,10 +1,8 @@
 package vn.qltc.sokysu.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -12,9 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -28,7 +26,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -193,40 +190,17 @@ fun Modifier.foilShimmer(
     }.graphicsLayer() // The banner underneath keeps its recording while the sheen passes over it.
 }
 
-/**
- * Staggered JRPG entrance animation: crisp upward/diagonal snap + spring settle + fade-in.
- */
+/** Lifts something into place once. It waits until the first frames are through, so the movement is seen from its beginning. */
 @Composable
-fun Modifier.metaphorEntrance(
-    key: Any = Unit,
-    delayMs: Int = 0,
-    offsetYDp: Float = 18f,
-): Modifier {
-    var visible by remember(key) { mutableStateOf(false) }
+fun Modifier.metaphorEntrance(key: Any = Unit, delayMs: Int = 0, offsetYDp: Float = 18f): Modifier {
+    val shown = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
-        if (delayMs > 0) delay(delayMs.toLong())
-        visible = true
+        repeat(2) { withFrameNanos {} }
+        shown.animateTo(1f, tween(300, delayMs, CubicBezierEasing(.05f, .7f, .1f, 1f)))
     }
-    val alpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-        label = "EntranceAlpha",
-    )
-    val offsetY by animateFloatAsState(
-        targetValue = if (visible) 0f else offsetYDp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-        label = "EntranceY",
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (visible) 1f else 0.965f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-        label = "EntranceScale",
-    )
-    return this.graphicsLayer {
-        this.alpha = alpha
-        this.translationY = offsetY * density
-        this.scaleX = scale
-        this.scaleY = scale
+    return graphicsLayer {
+        alpha = (shown.value * 1.6f).coerceAtMost(1f)
+        translationY = (1 - shown.value) * offsetYDp * density
     }
 }
 

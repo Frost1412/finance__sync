@@ -1,20 +1,27 @@
 package vn.qltc.sokysu.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -23,20 +30,29 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import vn.qltc.sokysu.Place
 import vn.qltc.sokysu.Snapshot
-import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.Analysis
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Cadence
+import vn.qltc.sokysu.data.CategoryTrend
 import vn.qltc.sokysu.data.DashboardRange
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
@@ -50,14 +66,19 @@ import vn.qltc.sokysu.data.SpendingPoint
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.Window
 import vn.qltc.sokysu.data.analyze
+import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.changePercent
 import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.insights
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.payerKey
+import vn.qltc.sokysu.data.perDay
 import vn.qltc.sokysu.data.previousLabel
 import vn.qltc.sokysu.data.weekdayName
 import vn.qltc.sokysu.data.windowOf
+import vn.qltc.sokysu.rememberTurn
+import vn.qltc.sokysu.turning
 
 /** Stands in for a currency code when every currency is counted together. */
 private const val ALL = "*"
@@ -68,135 +89,329 @@ class AnalysisActions(
     val insight: (Insight) -> Unit, val journal: (JournalFilter) -> Unit, val rate: (String) -> Unit,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+private enum class Why { YOUNG, WEEKDAYS, NUMBERS }
+
+/** How long the ledger must be before a month end or a weekday can be told from chance; see `forecast` and `weekdays`. */
+private const val FORECAST_DAYS = 15
+private const val WEEKDAY_DAYS = 28
+
+/** The figures on screen name their own currency and period: the controls may already be one tap ahead. [since] is the first day counted. */
+private class Report(val data: Analysis, val since: LocalDate?, val payer: String, val without: List<String>, val exchange: Exchange?) {
+    val days = since?.let { (ChronoUnit.DAYS.between(it, data.window.through) + 1).toInt() } ?: 0
+    /** Too young to say how this month compares; the page then tells what comes when. */
+    val young get() = data.window.range == DashboardRange.MONTH && data.window.current && data.previousNet == null && !data.empty
+}
+
+private fun report(state: Snapshot, window: Window, currency: String, own: Boolean, exchange: Exchange?, payer: String, without: List<String>): Report {
+    val entries = narrow(state.activeEntries, state.cards, payer, without)
+    val today = window.today.toString()
+    val priced = HashMap<String, Boolean>()
+    fun counted(entry: Entry) = entry.date <= today && (entry.effectiveKind == Kind.EXPENSE || entry.effectiveKind == Kind.REFUND) &&
+        priced.getOrPut(entry.currency) { entry.currency == currency || exchange?.quote(entry.currency, currency) != null }
+    return Report(
+        analyze(entries, state.cards, window, currency, own, exchange),
+        entries.filter(::counted).minOfOrNull(Entry::date)?.let(LocalDate::parse), payer, without, exchange,
+    )
+}
+
 @Composable
-fun AnalysisPage(state: Snapshot, view: Overview, today: LocalDate, own: Boolean, setOwn: (Boolean) -> Unit, act: AnalysisActions) {
+fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boolean, setOwn: (Boolean) -> Unit, guide: GuideStore, act: AnalysisActions) = Column(Modifier.fillMaxSize()) {
     val s = LocalStrings.current
+    val title = s.pick("Phân tích", "Analysis")
+    if (view.currencies.isEmpty()) {
+        PageHead(title)
+        PageList {
+            item("empty") {
+                LedgerPanel {
+                    Headline(s.pick("Chưa có gì để phân tích", "Nothing to analyze yet"), size = 22)
+                    Quiet(s.pick("Vài khoản chi đầu tiên là đủ để thấy tiền đi đâu.", "A few entries are enough to see where money goes."))
+                    BigAction(s.pick("Ghi khoản đầu tiên", "Log the first one"), onClick = act.add)
+                }
+            }
+        }
+        return@Column
+    }
     var range by rememberSaveable { mutableStateOf(DashboardRange.MONTH) }
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var wanted by rememberSaveable { mutableStateOf<String?>(null) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    /** One card or way to pay, and categories to leave out. Both reach every figure on the page. */
+    var payer by rememberSaveable { mutableStateOf("") }
+    var without by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    var counting by rememberSaveable { mutableStateOf(false) }
+    var why by rememberSaveable { mutableStateOf<Why?>(null) }
     val foreign = view.currencies - view.currency
     // Nothing is logged in the report currency itself: only the converted view has something to show.
     val all = foreign.isNotEmpty() && (wanted == ALL || view.currency !in view.currencies && wanted !in view.currencies)
     val currency = wanted?.takeIf { it in view.currencies } ?: view.currency
     val exchange = view.exchange.takeIf { all }
-    /** One card or way to pay, and categories to leave out. Both reach every figure on the page. */
-    var payer by rememberSaveable { mutableStateOf("") }
-    var without by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    var filtering by rememberSaveable { mutableStateOf(false) }
-    val narrowed = payer.isNotEmpty() || without.isNotEmpty()
     val window = windowOf(range, today, offset)
+    val shared = remember(state.index) { state.activeEntries.any { it.split } }
     // The previous result stays on screen until the next one is ready.
-    val data by produceState<Analysis?>(null, state.activeEntries, state.cards, window, currency, own, exchange, payer, without) {
-        value = withContext(Dispatchers.Default) { analyze(narrow(state.activeEntries, state.cards, payer, without), state.cards, window, currency, own, exchange) }
+    val shown by produceState<Report?>(null, state.index, window, currency, own, exchange, payer, without) {
+        value = withContext(Dispatchers.Default) { report(state, window, currency, own, exchange, payer, without) }
     }
+    PageHead(title) {
+        IconAction("filter", if (payer.isNotEmpty() || without.isNotEmpty()) s.pick("Lọc, đang lọc", "Filter, on") else s.pick("Lọc", "Filter"), mark = payer.isNotEmpty() || without.isNotEmpty()) { filtering = true }
+        if (foreign.isNotEmpty() || shared) IconAction("sliders", s.pick("Cách tính: loại tiền, phần chia, tỷ giá", "What is counted: currency, split bills, rates")) { counting = true }
+    }
+    Column(Modifier.padding(horizontal = PAGE_SIDE).padding(top = 8.dp)) {
+        Segments(DashboardRange.entries.map { it to s.rangeLabel(it) }, range) { range = it; offset = 0 }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconAction("back", s.pick("Kỳ trước", "Previous period")) { offset-- }
+            Text(windowTitle(window, s), Modifier.weight(1f), color = Paper, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            if (offset < 0) IconAction("arrow", s.pick("Kỳ sau", "Next period")) { offset++ } else Spacer(Modifier.size(48.dp))
+        }
+        Folio(listOf(s.pick("Tổng quan", "Overview"), s.pick("Tiền đi đâu", "Where to"), s.pick("Nhịp chi", "Rhythm"), s.pick("Vào và ra", "In and out")), tab) { tab = it }
+    }
+    val report = shown ?: return@Column
+    val data = report.data
     // A limit only belongs next to figures that count the same money: this month, own share, the same currencies.
-    val budget = data?.let { result ->
-        view.budget?.takeIf { !narrowed && own && result.window.range == DashboardRange.MONTH && result.window.current && it.goal.currency == result.currency && it.spent == result.net }
+    val budget = view.budget?.takeIf {
+        report.payer.isEmpty() && report.without.isEmpty() && own && data.window.range == DashboardRange.MONTH && data.window.current && it.goal.currency == data.currency && it.spent == data.net
     }
-
-    CompositionLocalProvider(LocalApprox provides (data?.converted == true)) { PageList {
-        item("title") { Headline(s.pick("Phân tích", "Analysis"), size = 32) }
-        if (view.currencies.isEmpty()) {
-            item("empty") {
-                LedgerPanel {
-                    Quiet(s.pick("Chưa có gì để phân tích. Vài khoản chi đầu tiên là đủ để thấy tiền đi đâu.",
-                        "Nothing to analyze yet. A few entries are enough to see where money goes."))
-                    BigAction(s.pick("Ghi khoản đầu tiên", "Log the first one"), onClick = act.add)
+    val turn = rememberTurn(tab)
+    CompositionLocalProvider(LocalApprox provides data.converted) {
+        key(tab, data.window.range) {
+            PageList(Modifier.turning(turn)) {
+                if (foreign.isNotEmpty() || !own) item("counting") { CountingStrip(data, report.exchange, foreign, own) { counting = true } }
+                if (!state.demo) item("hint") {
+                    OneTimeHint(guide, Hint.ANALYSIS, s.pick("Chạm một danh mục hay nơi chi để xem các khoản phía sau.", "Tap a category or place to see the entries behind it."))
+                }
+                if (report.payer.isNotEmpty() || report.without.isNotEmpty()) item("filters") {
+                    Bar(listOfNotNull(
+                        report.payer.takeIf(String::isNotEmpty)?.let { s.pick("Chỉ tính ", "Only ") + payerName(it, state.cards, s) },
+                        report.without.takeIf { it.isNotEmpty() }?.let { names -> s.pick("Không tính ", "Without ") + names.joinToString { s.categoryLabel(it) } },
+                    ).joinToString(" · "), icon = "filter", tail = "arrow") { filtering = true }
+                }
+                if (data.empty && tab < 3) {
+                    item("nothing") {
+                        LedgerPanel { Quiet(if (report.exchange == null) s.noCurrencyActivity(data.currency) else s.pick("Chưa có khoản chi nào tính được trong kỳ này.", "No spending could be counted in this period.")) }
+                    }
+                    if (data.leftOut.isNotEmpty()) item("left-out") { LeftOutPanel(data, act.rate) }
+                    return@PageList
+                }
+                when (tab) {
+                    0 -> overview(report, budget, foreign, s, act, { tab = 2 }, { why = it }) { range = DashboardRange.MONTH; offset = it }
+                    1 -> places(report, s, act)
+                    2 -> rhythm(report, today, act) { why = it }
+                    else -> flow(report, s, act)
                 }
             }
-            return@PageList
         }
-        item("filters") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Segments(DashboardRange.entries.map { it to s.rangeLabel(it) }, range) { range = it; offset = 0 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconAction("back", s.pick("Kỳ trước", "Previous period")) { offset-- }
-                    Text(windowTitle(window, s), Modifier.weight(1f), color = Paper, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    if (offset < 0) IconAction("arrow", s.pick("Kỳ sau", "Next period")) { offset++ } else androidx.compose.foundation.layout.Spacer(Modifier.size(48.dp))
+    }
+    if (filtering) FilterSheet(state, payer, { payer = it }, without, { without = it }) { filtering = false }
+    if (counting) CountingSheet(view, foreign, if (all) ALL else currency, { wanted = it }, own.takeIf { shared || !own }, setOwn, data, { counting = false }) { counting = false; act.rate(it) }
+    why?.let { WhySheet(it) { why = null } }
+}
+
+private fun LazyListScope.overview(
+    r: Report, budget: BudgetStatus?, foreign: List<String>, s: AppStrings, act: AnalysisActions, weekdays: () -> Unit, explain: (Why) -> Unit, openMonth: (Int) -> Unit,
+) {
+    val data = r.data
+    if (data.leftOut.isNotEmpty()) item("left-out") { LeftOutPanel(data, act.rate) }
+    item("total") { TotalPanel(data, budget, r.exchange, foreign, act.openDay, openMonth) }
+    if (r.young) item("track") { FirstDays(r) { explain(Why.YOUNG) } }
+    data.forecast?.let { item("forecast") { ForecastPanel(it, budget, data.currency) } }
+    val notes = insights(data, budget, s)
+    if (notes.isNotEmpty()) item("insights") {
+        Panel(s.pick("Có gì đáng chú ý?", "What stands out?")) {
+            notes.forEach { note ->
+                InsightRow(note) {
+                    if (note.category == null) act.insight(note)
+                    else act.journal(JournalFilter(payer = r.payer, category = note.category, flow = Kind.EXPENSE.name, from = data.window.start.toString(), to = data.window.through.toString()))
                 }
-                if (foreign.isNotEmpty()) FlowRow(
-                    Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    view.currencies.forEach { Pill(it, !all && it == currency, outlined = true) { wanted = it } }
-                    Pill(s.pick("Tất cả ", "All ") + APPROX + view.currency, all, outlined = true) { wanted = ALL }
-                }
-                val payers = remember(state.index) { state.activeEntries.map { payerKey(it, state.cards) }.distinct() }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill(s.pick("Lọc", "Filter") + if (filtering) " ▴" else " ▾", narrowed, outlined = true) { filtering = !filtering }
-                    if (narrowed) Pill("✕ " + s.pick("Bỏ lọc", "Clear"), false, outlined = true) { payer = ""; without = emptyList() }
-                }
-                if (filtering) {
-                    Choice(s.pick("Trả bằng", "Paid with"), payer, listOf("" to s.pick("Mọi thẻ và cách trả", "Every card and method")) + payers.map { it to payerName(it, state.cards, s) }) { payer = it }
-                    Caption(s.pick("CHẠM ĐỂ BỎ DANH MỤC KHỎI PHÂN TÍCH", "TAP TO LEAVE A CATEGORY OUT"), Antique)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        remember(state.index) { state.activeEntries.filter { it.effectiveKind == Kind.EXPENSE }.map { it.category }.distinct() }.forEach { name ->
-                            val out = name in without
-                            Pill((if (out) "✕ " else "") + s.categoryLabel(name), out, outlined = true) { without = if (out) without - name else without + name }
+            }
+            if (data.weekdays.values.any { it > 0 }) Link(s.pick("Nhịp chi theo thứ ›", "Spending by weekday ›"), weekdays)
+        }
+    }
+}
+
+/** The same money split three ways. */
+private fun LazyListScope.places(r: Report, s: AppStrings, act: AnalysisActions) = item("shares") {
+    val data = r.data
+    val unit = data.currency
+    val from = data.window.start.toString()
+    val to = data.window.through.toString()
+    var by by rememberSaveable { mutableIntStateOf(0) }
+    val turn = rememberTurn(by)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        data.categories.firstOrNull()?.let { TopCategory(it, data) }
+        Segments(listOf(0 to s.pick("Danh mục", "Category"), 1 to s.pick("Nơi chi", "Place"), 2 to s.pick("Cách trả", "Paid with")), by) { by = it }
+        Column(Modifier.turning(turn), Arrangement.spacedBy(10.dp)) {
+            if (data.net != data.charts.expenses) Quiet(amountText(data.refunds, unit).let { s.pick("Trước khi trừ $it hoàn tiền.", "Before $it in refunds.") })
+            when (by) {
+                0 -> Panel(s.pick("Tiền đi đâu?", "Where does it go?")) {
+                    if (data.previousNet != null) Quiet(s.pick("Mũi tên so với ${data.window.previousLabel(s)}.", "Arrows compare with ${data.window.previousLabel(s)}."))
+                    data.categories.forEach { row ->
+                        CategoryBar(row, data.categories.first().amount, data.charts.expenses, unit) {
+                            act.journal(JournalFilter(payer = r.payer, category = row.label, flow = Kind.EXPENSE.name, from = from, to = to))
                         }
                     }
                 }
-                if (narrowed) Quiet(listOfNotNull(
-                    payer.takeIf(String::isNotEmpty)?.let { s.pick("Chỉ tính ", "Only ") + payerName(it, state.cards, s) },
-                    without.takeIf { it.isNotEmpty() }?.let { names -> s.pick("Không tính ", "Without ") + names.joinToString { s.categoryLabel(it) } },
-                ).joinToString(" · "))
-                if (state.activeEntries.any { it.split }) Segments(listOf(true to s.myShare, false to s.totalBill), own, select = setOwn)
-            }
-        }
-        val result = data ?: return@PageList
-        // What is on screen names its own currency and period; the buttons above may already be one tap ahead.
-        val unit = result.currency
-        val from = result.window.start.toString()
-        val to = result.window.through.toString()
-        if (result.leftOut.isNotEmpty()) item("left-out") { LeftOutPanel(result, act.rate) }
-        item("total") { TotalPanel(result, budget, exchange, foreign, act.openDay) { range = DashboardRange.MONTH; offset = it } }
-        if (result.income > 0 || (result.previousIncome ?: 0) > 0) item("flow") { FlowPanel(result) { act.journal(JournalFilter(payer = payer, flow = Kind.INCOME.name, from = from, to = to)) } }
-        if (result.empty) return@PageList
-        result.forecast?.let { item("forecast") { ForecastPanel(it, budget, unit) } }
-        val notes = insights(result, budget, s)
-        if (notes.isNotEmpty()) item("insights") {
-            Panel(s.pick("Có gì đáng chú ý?", "What stands out?")) { notes.forEach { note ->
-                InsightRow(note) {
-                    if (note.category == null) act.insight(note)
-                    else act.journal(JournalFilter(payer = payer, category = note.category, flow = Kind.EXPENSE.name, from = from, to = to))
-                }
-            } }
-        }
-        if (result.window.range == DashboardRange.MONTH) item("calendar") { CalendarPanel(result, today, act.openDay) }
-        if (result.categories.isNotEmpty()) item("categories") {
-            Panel(s.pick("Tiền đi đâu?", "Where does it go?")) {
-                if (result.net != result.charts.expenses) Quiet(amountText(result.refunds, unit).let { s.pick("Trước khi trừ $it hoàn tiền.", "Before $it in refunds.") })
-                result.categories.forEach { row ->
-                    CategoryBar(row, result.categories.first().amount, result.charts.expenses, unit) {
-                        act.journal(JournalFilter(payer = payer, category = row.label, flow = Kind.EXPENSE.name, from = from, to = to))
+                1 -> Panel(s.pick("Chi nhiều nhất ở đâu?", "Which places cost the most?")) {
+                    if (data.merchants.isEmpty()) Quiet(s.pick("Chưa có khoản nào ghi tên nơi chi.", "No entry names a place yet."))
+                    data.merchants.take(5).forEach { place ->
+                        DataRow(place.name, "${place.count} × ${amountText(place.amount / place.count, unit)}", amountText(place.amount, unit)) {
+                            act.journal(JournalFilter(payer = r.payer, query = place.name, from = from, to = to))
+                        }
                     }
                 }
+                else -> if (data.charts.payments.isNotEmpty()) PaymentCard(data.charts.payments, data.charts.expenses, unit, act.openCard)
             }
         }
-        item("stats") { StatsPanel(result) }
-        if (result.merchants.size > 1) item("merchants") {
-            Panel(s.pick("Chi nhiều nhất ở đâu?", "Which places cost the most?")) {
-                result.merchants.take(5).forEach { place ->
-                    val each = amountText(place.amount / place.count, unit)
-                    val visits = s.pick("${place.count} lần · mỗi lần $each", "${place.count}× · $each each")
-                    DataRow(place.name, visits, amountText(place.amount, unit)) {
-                        act.journal(JournalFilter(payer = payer, query = place.name, from = from, to = to))
-                    }
-                }
+    }
+}
+
+@Composable
+private fun TopCategory(top: CategoryTrend, data: Analysis) = LedgerPanel(accent = AntiqueBright) {
+    val s = LocalStrings.current
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        DiamondIconCrest(categoryIcon(top.label), AntiqueBright, Modifier.size(76.dp))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Caption(s.categoryLabel(top.label).uppercase(), Antique)
+            Figure(shareText(top.amount, data.charts.expenses, s), size = 40)
+            Quiet(s.pick("${amountText(top.amount, data.currency)} trong ${amountText(data.charts.expenses, data.currency)}", "${amountText(top.amount, data.currency)} of ${amountText(data.charts.expenses, data.currency)}"))
+        }
+    }
+}
+
+private fun LazyListScope.rhythm(r: Report, today: LocalDate, act: AnalysisActions, explain: (Why) -> Unit) {
+    if (r.data.window.range == DashboardRange.MONTH) item("calendar") { CalendarPanel(r.data, today, act.openDay) }
+    if (r.data.weekdays.values.any { it > 0 }) item("weekdays") { WeekdayPanel(r) { explain(Why.WEEKDAYS) } }
+    item("stats") { StatsPanel(r.data) { explain(Why.NUMBERS) } }
+}
+
+private fun LazyListScope.flow(r: Report, s: AppStrings, act: AnalysisActions) {
+    val data = r.data
+    if (data.income > 0 || (data.previousIncome ?: 0) > 0) item("flow") {
+        FlowPanel(data) { act.journal(JournalFilter(payer = r.payer, flow = Kind.INCOME.name, from = data.window.start.toString(), to = data.window.through.toString())) }
+    } else item("no-income") {
+        LedgerPanel {
+            Headline(s.pick("Chưa có tiền vào trong kỳ này", "No money in during this period"), size = 21)
+            if (!data.empty) Quiet(amountText(data.net, data.currency).let { s.pick("Tiền ra: $it", "Money out: $it") })
+            if (data.topups.isNotEmpty()) Quiet(topupNote(data.topups, s))
+        }
+    }
+    if (data.recurring.isNotEmpty() && data.window.current) item("recurring") {
+        RecurringPanel(data.recurring, data.currency) { act.journal(JournalFilter(payer = r.payer, query = it.name)) }
+    }
+}
+
+/** Says what the figures count whenever that is not simply everything there is. */
+@Composable
+private fun CountingStrip(data: Analysis, exchange: Exchange?, foreign: List<String>, own: Boolean, open: () -> Unit) {
+    val s = LocalStrings.current
+    val quotes = foreign.mapNotNull { exchange?.quote(it, data.currency) }
+    val missing = data.leftOut.joinToString { it.currency }
+    Bar(
+        when {
+            foreign.isEmpty() -> s.pick("Tính theo tổng hóa đơn", "Counting full bills")
+            missing.isNotEmpty() -> s.pick("Gộp mọi loại tiền", "All currencies")
+            exchange != null -> s.pick("Gộp mọi loại tiền, quy về ${data.currency}", "All currencies, in ${data.currency}")
+            else -> s.pick("Chỉ tính ${data.currency}", "${data.currency} only")
+        }, icon = if (foreign.isEmpty()) "split" else "transfer", tint = if (missing.isEmpty()) Antique else Rose, tail = "arrow",
+        note = when {
+            missing.isNotEmpty() -> s.pick("Thiếu tỷ giá $missing", "No rate for $missing")
+            foreign.isEmpty() -> null
+            !own -> s.totalBill
+            exchange == null -> foreign.joinToString().let { s.pick("Không gồm $it", "Without $it") }
+            else -> quotes.singleOrNull()?.text ?: s.pick("${quotes.size} tỷ giá", "${quotes.size} rates")
+        }, onClick = open,
+    )
+}
+
+/** What the page can tell already, and when the rest will come. */
+@Composable
+private fun FirstDays(r: Report, why: () -> Unit) = LedgerPanel(accent = Antique) {
+    val s = LocalStrings.current
+    val first = r.since ?: r.data.window.today
+    // Three quiet days at the start of a month are forgiven, as in the comparison itself.
+    val compared = YearMonth.from(first).plusMonths(if (first.dayOfMonth <= 4) 1 else 2).atDay(1).format(dayMonth)
+    val ready = s.pick("Đã có", "Ready")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Headline(s.pick("Sổ mới được ${r.days} ngày", "${s.days(r.days)} on record"), Modifier.weight(1f), size = 21)
+        Link(s.pick("Vì sao?", "Why?"), why)
+    }
+    @Composable fun step(name: String, state: String, reached: Boolean) = Row(
+        Modifier.fillMaxWidth().heightIn(min = 34.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(11.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(20.dp).background(if (reached) Jade else InkDeep, DiamondShape()).border(1.dp, if (reached) JadeBright else OutlineInk, DiamondShape()), Alignment.Center) {
+            if (reached) Sigil("check", InkDeep, Modifier.size(9.dp))
+        }
+        Text(name, Modifier.weight(1f), color = if (reached) Paper else Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(state, color = if (reached) JadeBright else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+    step(s.pick("Tổng, danh mục, lịch chi", "Total, categories, calendar"), ready, true)
+    step(s.pick("Dự báo cuối tháng", "Month-end forecast"), if (r.days >= FORECAST_DAYS) ready else if (r.days == FORECAST_DAYS - 1) s.pick("Ngày mai", "Tomorrow") else s.pick("${r.days} / 14 ngày", "${r.days} / 14 days"), r.days >= FORECAST_DAYS)
+    step(s.pick("Thứ nào tốn nhất", "Costliest weekday"), if (r.days >= WEEKDAY_DAYS) ready else s.pick("${r.days} / 28 ngày", "${r.days} / 28 days"), r.days >= WEEKDAY_DAYS)
+    step(s.pick("So với cùng kỳ", "Against last month"), s.pick("Từ $compared", "From $compared"), false)
+    step(s.pick("Khoản định kỳ", "Recurring bills"), if (r.data.recurring.isEmpty()) s.pick("Khi lặp đều 3 lần", "After 3 steady ones") else ready, r.data.recurring.isNotEmpty())
+}
+
+@Composable
+private fun FilterSheet(state: Snapshot, payer: String, setPayer: (String) -> Unit, without: List<String>, setWithout: (List<String>) -> Unit, close: () -> Unit) {
+    val s = LocalStrings.current
+    val payers = remember(state.index) { state.activeEntries.map { payerKey(it, state.cards) }.distinct() }
+    val categories = remember(state.index) { state.activeEntries.filter { it.effectiveKind == Kind.EXPENSE }.map { it.category }.distinct() }
+    Leaflet(s.pick("Lọc", "Filter"), close, foot = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (payer.isNotEmpty() || without.isNotEmpty()) Link(s.pick("Bỏ lọc", "Clear"), { setPayer(""); setWithout(emptyList()) }, color = Rose)
+            BigAction(s.pick("Xem phân tích", "Show analysis"), Modifier.weight(1f), onClick = close)
+        }
+    }) {
+        Choice(s.pick("Trả bằng", "Paid with"), payer, listOf("" to s.pick("Mọi thẻ và cách trả", "Every card and method")) + payers.map { it to payerName(it, state.cards, s) }, setPayer)
+        if (categories.isNotEmpty()) {
+            Caption(s.pick("DANH MỤC ĐƯỢC TÍNH", "CATEGORIES COUNTED"), Antique)
+            Pairs(categories) { name, cell ->
+                val out = name in without
+                Cell(s.categoryLabel(name), categoryIcon(name), !out, cell, Role.Checkbox) { setWithout(if (out) without - name else without + name) }
             }
+            Quiet(s.pick("Chạm để bỏ danh mục khỏi phân tích.", "Tap to leave a category out."))
         }
-        if (result.weekdays.values.any { it > 0 }) item("weekdays") { WeekdayPanel(result) }
-        if (result.recurring.isNotEmpty() && result.window.current) item("recurring") {
-            RecurringPanel(result.recurring, unit) { act.journal(JournalFilter(payer = payer, query = it.name)) }
-        }
-        if (result.charts.payments.isNotEmpty()) item("payments") {
-            PaymentCard(result.charts.payments, result.charts.expenses, unit, act.openCard)
-        }
-        if (exchange != null) item("rates") {
-            Panel(s.pick("Tỷ giá đang dùng", "Rates in use")) { foreign.forEach { RateRow(it, exchange, act.rate) } }
-        }
-    } }
+    }
+}
+
+@Composable
+private fun CountingSheet(
+    view: Overview, foreign: List<String>, chosen: String, choose: (String) -> Unit, own: Boolean?, setOwn: (Boolean) -> Unit, data: Analysis, close: () -> Unit, rate: (String) -> Unit,
+) = Leaflet(LocalStrings.current.pick("Cách tính", "What is counted"), close) {
+    val s = LocalStrings.current
+    if (foreign.isNotEmpty()) Choice(
+        s.pick("Tính bằng", "Count in"), chosen, view.currencies.map { it to it } + (ALL to s.pick("Tất cả, quy về ", "All of them, in ") + view.currency), choose,
+    )
+    if (own != null) {
+        Caption(s.pick("HÓA ĐƠN ĐÃ CHIA", "SPLIT BILLS"), Antique)
+        Segments(listOf(true to s.myShare, false to s.totalBill), own, select = setOwn)
+    }
+    if (foreign.isEmpty()) return@Leaflet
+    Caption(s.pick("TỶ GIÁ ĐANG DÙNG", "RATES IN USE"), Antique, Modifier.padding(top = 6.dp))
+    foreign.forEach { RateRow(it, view.exchange, rate) }
+    data.leftOut.forEach { Quiet(s.pick("Chưa tính ${it.currency} vì chưa có tỷ giá.", "${it.currency} is not counted, it has no rate yet.")) }
+    Quiet(s.pick("Số có dấu ≈ là số quy đổi theo tỷ giá bạn nhập. Loại tiền chưa có tỷ giá không nằm trong tổng.",
+        "Figures marked ≈ are converted at the rates you entered. A currency without a rate is not part of the total."))
+}
+
+@Composable
+private fun WhySheet(why: Why, close: () -> Unit) {
+    val s = LocalStrings.current
+    when (why) {
+        Why.YOUNG -> Explained(s.pick("Vì sao còn thiếu", "Why some is missing"), listOf(
+            s.pick("Dự báo cuối tháng", "Month-end forecast") to s.pick("Cần hai tuần trọn để biết một tuần điển hình của bạn tốn bao nhiêu.", "Needs two full weeks to know what a typical week of yours costs."),
+            s.pick("Thứ nào tốn nhất", "Costliest weekday") to s.pick("Cần bốn tuần, để một tuần lạ không quyết định thay cả tháng.", "Needs four weeks, so that one odd week cannot decide it."),
+            s.pick("So với cùng kỳ", "Against last month") to s.pick("Cần sổ có từ đầu tháng trước. Thiếu nửa tháng thì tháng nào cũng trông như chi tăng.",
+                "Needs the ledger from the start of the month before. With half of it missing, every month would look like growth."),
+            s.pick("Khoản định kỳ", "Recurring bills") to s.pick("Được nhận ra sau ba lần trả cách đều nhau, giá gần như nhau.", "Recognized after three evenly spaced payments of about the same price."),
+        ), close)
+        Why.WEEKDAYS -> Explained(s.pick("Thứ nào tốn nhất", "Costliest weekday"), listOf(
+            null to s.pick("Trung bình các tuần gần đây, không tính khoản định kỳ và khoản lớn khác thường.", "Average of recent weeks, without recurring bills and unusually large entries."),
+        ), close)
+        Why.NUMBERS -> Explained(s.pick("Con số", "In numbers"), listOf(
+            null to s.pick("Một khoản điển hình: một nửa số khoản nhỏ hơn mức này.", "A typical entry: half of the entries are smaller."),
+            null to s.pick("Trung bình mỗi ngày tính cả những ngày không chi.", "The average per day includes days without spending."),
+        ), close)
+    }
 }
 
 /** Leaving a category out concerns spending only; money in keeps its own names. */
@@ -216,6 +431,12 @@ private fun windowTitle(window: Window, s: AppStrings): String = when (window.ra
 private fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) = LedgerPanel {
     Headline(title, size = 22)
     content()
+}
+
+@Composable
+private fun TitleLine(title: String, action: String, open: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Headline(title, Modifier.weight(1f), size = 22)
+    Link(action, open)
 }
 
 @Composable
@@ -370,22 +591,23 @@ private fun CalendarPanel(data: Analysis, today: LocalDate, openDay: (String) ->
 }
 
 @Composable
-private fun StatsPanel(data: Analysis) = Panel(LocalStrings.current.pick("Nhịp chi của bạn", "Your rhythm")) {
+private fun StatsPanel(data: Analysis, explain: () -> Unit) = LedgerPanel {
     val s = LocalStrings.current
+    TitleLine(s.pick("Con số", "In numbers"), s.pick("Giải thích", "Explain"), explain)
     val stats = data.stats
     DataRow(s.pick("Trung bình mỗi ngày", "Average per day"), null, amountText(stats.perDay, data.currency))
-    DataRow(s.pick("Một khoản điển hình", "A typical entry"), s.pick("Một nửa số khoản nhỏ hơn mức này", "Half of the entries are smaller"), amountText(stats.medianTicket, data.currency))
+    DataRow(s.pick("Một khoản điển hình", "A typical entry"), null, amountText(stats.medianTicket, data.currency))
     DataRow(s.pick("Số khoản chi", "Expenses"), null, "${stats.count}")
     DataRow(s.pick("Ngày không chi", "Days without spending"), null, "${stats.noSpendDays}")
     stats.largest?.let { DataRow(s.pick("Khoản lớn nhất", "Largest expense"), "${it.entry.merchant}, ${displayDate(it.entry.date)}", amountText(it.amount, data.currency)) }
 }
 
 @Composable
-private fun WeekdayPanel(data: Analysis) = Panel(LocalStrings.current.pick("Thứ nào tốn nhất?", "Which weekday costs the most?")) {
+private fun WeekdayPanel(r: Report, explain: () -> Unit) = LedgerPanel {
     val s = LocalStrings.current
+    val data = r.data
+    TitleLine(s.pick("Thứ nào tốn nhất?", "Costliest weekday?"), (r.days / 7).coerceIn(4, 8).let { s.pick("$it tuần", "$it weeks") }, explain)
     val top = data.weekdays.maxBy { it.value }
-    Quiet(s.pick("Trung bình các tuần gần đây, không tính khoản định kỳ và khoản lớn khác thường.",
-        "Average of recent weeks, without recurring bills and unusually large entries."))
     var picked by rememberSaveable { mutableStateOf(top.key) }
     val points = data.weekdays.map { (day, average) ->
         // Any fixed Monday works; only the weekday name is shown.

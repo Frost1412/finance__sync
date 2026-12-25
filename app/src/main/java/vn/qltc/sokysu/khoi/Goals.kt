@@ -64,6 +64,7 @@ import vn.qltc.sokysu.data.allOrOwn
 import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.fractionDigits
+import vn.qltc.sokysu.data.lessThanUsual
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.typeAmount
@@ -354,16 +355,6 @@ fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, to
         if (it != currency) { currency = it; amount = ""; replace = false }
         choosing = false
     }
-}
-
-/**
- * [percent] less than [usual], as round as it can be while it still is that much less. `challenges` rounds further down, which can
- * make two levels the same figure and none of them the percentage written under it.
- */
-internal fun lessThanUsual(usual: Long, percent: Int): Long {
-    val target = usual * (100 - percent) / 100
-    return generateSequence(1L) { it * 10 }.takeWhile { it <= target }.flatMap { sequenceOf(it, it * 2, it * 5) }
-        .map { step -> (target + step / 2) / step * step }.lastOrNull { abs(it - target) * 200 < usual } ?: target
 }
 
 /** Below the amount: the currency it is in, or the way to drop the limit. */

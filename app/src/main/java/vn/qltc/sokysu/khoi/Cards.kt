@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -54,6 +57,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.Layout
@@ -61,19 +66,25 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+import vn.qltc.sokysu.ChangeTag
+import vn.qltc.sokysu.Rolling
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.Turn
 import vn.qltc.sokysu.data.CardBook
 import vn.qltc.sokysu.data.CardDueRule
 import vn.qltc.sokysu.data.DUE_NOTICE_DAYS
@@ -85,6 +96,7 @@ import vn.qltc.sokysu.data.cardSpending
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.entryInCardCurrency
+import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.isReset
 import vn.qltc.sokysu.data.isResetDue
 import vn.qltc.sokysu.data.moneyText
@@ -125,6 +137,10 @@ import vn.qltc.sokysu.khoi.ef.efRim
 import vn.qltc.sokysu.khoi.ef.efShadow
 import vn.qltc.sokysu.khoi.ef.efStyle
 import vn.qltc.sokysu.khoi.ef.tabular
+import vn.qltc.sokysu.rememberRolling
+import vn.qltc.sokysu.rememberTurn
+import vn.qltc.sokysu.splinters
+import vn.qltc.sokysu.turning
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
 
@@ -215,12 +231,25 @@ private fun WalletFace(card: WalletCard, state: Snapshot, inverted: Boolean, mod
     val s = LocalStrings.current
     val value = state.index.book(card).figure
     val source = remember { MutableInteractionSource() }
+    val rolling = rememberRolling("card-${card.id}-${card.currency}", value)
     val text = moneyText(value, card.currency)
-    CardFace(
-        card.name, card.prepaid, text, (if (card.prepaid) s.availableBalance else s.netThisMonth).uppercase(), cardColor(card),
+    Box { CardFace(
+        card.name, card.prepaid, moneyText(rolling.rounded(), card.currency), (if (card.prepaid) s.availableBalance else s.netThisMonth).uppercase(), cardColor(card),
         modifier.clickable(source, null, role = Role.Button, onClick = open).efFocusRing(source, 10.dp),
         inverted, if (inSlot) "" else card.currency, startingBalance(card, value, s), startingShare(card, value),
-        top = if (inSlot) 86.dp else 80.dp, digits = if (text.length > 9) 54.dp else if (inSlot) 50.dp else 76.dp,
+        top = if (inSlot) 86.dp else 80.dp, digits = if (text.length > 9) 54.dp else if (inSlot) 50.dp else 76.dp, rolling = rolling, initial = card.initial,
+    )
+        CardChange(rolling, card, Modifier.align(Alignment.TopEnd).padding(top = 62.dp, end = 14.dp))
+    }
+}
+
+/** What just left the card or came onto it. A credit card counts what it cost, a prepaid one what it still holds. */
+@Composable
+private fun CardChange(rolling: Rolling, card: WalletCard, modifier: Modifier) = ChangeTag(rolling, modifier) { change ->
+    val spent = (change < 0) == card.prepaid
+    Text(
+        (if (spent) "−" else "+") + moneyText(abs(change).toLong(), card.currency), Modifier.background(EfFill.ink).padding(horizontal = 10.dp, vertical = 4.dp),
+        color = if (spent) EfFill.white else EfFill.accent, style = EfType.barStrong.tabular(), maxLines = 1,
     )
 }
 
@@ -273,6 +302,7 @@ private data class Print(val head: Float = 0f, val foot: Float = 0f, val word: O
 internal fun CardFace(
     name: String, prepaid: Boolean, value: String, label: String, color: Color, modifier: Modifier = Modifier, inverted: Boolean = false,
     code: String = "", whole: String? = null, share: Float? = null, top: Dp = 80.dp, digits: Dp = 76.dp, compact: Boolean = false, blank: Boolean = false,
+    rolling: Rolling? = null, initial: Long = 1,
 ) {
     val s = LocalStrings.current
     val stock = if (inverted == Ef.colors.dark) PAPER else DARK
@@ -310,7 +340,7 @@ internal fun CardFace(
                 }
                 share?.let {
                     val row = Rect(18 * dp, size.height - 26 * dp, size.width - 18 * dp, size.height - 16 * dp)
-                    drawCells(row, it, stock.ink, stock.top, EfFill.ink.copy(alpha = .55f))
+                    drawCells(row, it, stock.ink, stock.top, EfFill.ink.copy(alpha = .55f), rolling, initial)
                 }
                 drawRim(stock.ink.copy(alpha = .22f), 10 * dp)
             }
@@ -373,16 +403,26 @@ private fun DrawScope.drawChip(at: Offset) {
 }
 
 /** Ten cells, filled from the left up to [share]. */
-private fun DrawScope.drawCells(area: Rect, share: Float, full: Color, empty: Color, rim: Color) {
+private fun DrawScope.drawCells(area: Rect, share: Float, full: Color, empty: Color, rim: Color, rolling: Rolling?, whole: Long) {
     val gap = 3.dp.toPx()
     val line = 1.dp.toPx()
     val each = (area.width - gap * 9) / 10
+    fun part(value: Double) = (value / whole.coerceAtLeast(1)).coerceIn(0.0, 1.0).toFloat()
+    val now = rolling?.let { part(it.value) } ?: share
+    // What was spent stays behind in red for a moment, then breaks off.
+    val ghost = rolling?.let { part(it.ghost) } ?: share
     repeat(10) { i ->
         val x = area.left + i * (each + gap)
-        val part = (share * 10 - i).coerceIn(0f, 1f)
+        val filled = (now * 10 - i).coerceIn(0f, 1f)
+        val left = (ghost * 10 - i).coerceIn(0f, 1f)
         drawRect(empty, Offset(x, area.top), Size(each, area.height))
-        drawRect(full, Offset(x, area.top), Size(each * part, area.height))
+        if (left > filled) drawRect(EfFill.danger, Offset(x, area.top), Size(each * left, area.height))
+        drawRect(full, Offset(x, area.top), Size(each * filled, area.height))
         drawRect(rim, Offset(x + line / 2, area.top + line / 2), Size(each - line, area.height - line), style = Stroke(line))
+    }
+    if (rolling != null && rolling.moving && rolling.change < 0) {
+        val lost = Rect(area.left + area.width * part(rolling.end), area.top, area.left + area.width * part(rolling.start), area.bottom)
+        splinters(lost, rolling.time, EfFill.danger, square = true)
     }
 }
 
@@ -428,6 +468,7 @@ fun CardScreen(state: Snapshot, card: WalletCard, today: LocalDate, act: CardAct
     )
     var chosen by rememberSaveable { mutableIntStateOf(0) }
     val tab = chosen.coerceAtMost(tabs.lastIndex)
+    val turn = rememberTurn(tab)
     // The cover scrolls away with the rest: on a short phone it would leave room for three lines of history.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
         item("cover") { Cover(card, book.figure, { act.edit(card) }, back) }
@@ -459,20 +500,20 @@ fun CardScreen(state: Snapshot, card: WalletCard, today: LocalDate, act: CardAct
         item("tabs") { EfTabs(tabs, tab, { chosen = it }) }
         when (tab) {
             0 -> {
-                if (history.isEmpty()) item("no-history") { EfEmptyLine(s.cardNoHistory) }
-                items(history, key = Entry::id, contentType = { "entry" }) { EntryBar(it, today, LINE) { act.entry(it.id) } }
+                if (history.isEmpty()) item("no-history") { Box(Modifier.turning(turn)) { EfEmptyLine(s.cardNoHistory) } }
+                items(history, key = Entry::id, contentType = { "entry" }) { EntryBar(it, today, Modifier.turning(turn).then(LINE)) { act.entry(it.id) } }
             }
             1 -> {
-                if (rule != null) item("statement") { Statement(card, rule, book, state.exchange, today) }
-                monthLines(month, card.currency, s)
+                if (rule != null) item("statement") { Box(Modifier.turning(turn)) { Statement(card, rule, book, state.exchange, today) } }
+                monthLines(month, card.currency, s, turn)
                 if (missing == false) item("foreign") {
                     Quietly(s.pick("Giao dịch ngoại tệ được trừ bằng ${card.currency} theo tỷ giá lúc ghi. Tỷ giá đổi về sau không làm số dư đổi theo.",
                         "Foreign entries are deducted in ${card.currency} at the rate of the day they were booked. Later rates do not move the balance."))
                 }
             }
             else -> {
-                if (funds.isEmpty()) item("no-funds") { EfEmptyLine(s.pick("Chưa nạp tiền hay khớp số dư lần nào.", "No top-ups or reconciliations yet.")) }
-                items(funds, key = { "fund-" + it.id }) { FundBar(it, card.currency, today) { id -> act.entry(id) } }
+                if (funds.isEmpty()) item("no-funds") { Box(Modifier.turning(turn)) { EfEmptyLine(s.pick("Chưa nạp tiền hay khớp số dư lần nào.", "No top-ups or reconciliations yet.")) } }
+                items(funds, key = { "fund-" + it.id }) { Box(Modifier.turning(turn)) { FundBar(it, card.currency, today) { id -> act.entry(id) } } }
             }
         }
     }
@@ -486,6 +527,7 @@ private fun Cover(card: WalletCard, value: Long, edit: () -> Unit, back: () -> U
     val s = LocalStrings.current
     val color = cardColor(card)
     val share = startingShare(card, value)
+    val rolling = rememberRolling("card-${card.id}-${card.currency}", value)
     Box(
         Modifier.efBleed().fillMaxWidth().heightIn(min = if (share == null) 264.dp else 304.dp).drawWithCache {
             val ink = Path().apply {
@@ -504,7 +546,7 @@ private fun Cover(card: WalletCard, value: Long, edit: () -> Unit, back: () -> U
                 drawPath(ink, dark)
                 share?.let {
                     val row = Rect(16 * dp, size.height - 30 * dp, size.width - 16 * dp, size.height - 18 * dp)
-                    drawCells(row, it, color, EfFill.white.copy(alpha = .2f), EfFill.white.copy(alpha = .34f))
+                    drawCells(row, it, color, EfFill.white.copy(alpha = .2f), EfFill.white.copy(alpha = .34f), rolling, card.initial)
                 }
             }
         },
@@ -520,12 +562,13 @@ private fun Cover(card: WalletCard, value: Long, edit: () -> Unit, back: () -> U
                 color = EfFill.ink, style = TYPE, maxLines = 1,
             )
             EfNumber(
-                moneyText(value, card.currency), (if (card.prepaid) s.availableBalance else s.netThisMonth).uppercase(),
+                moneyText(rolling.rounded(), card.currency), (if (card.prepaid) s.availableBalance else s.netThisMonth).uppercase(),
                 Modifier.padding(start = 28.dp, end = 16.dp, top = 82.dp), 92.dp, ink = EfFill.white, chip = EfFill.white, onChip = EfFill.ink,
             )
             // Room for the line and the cells at the foot.
             Spacer(Modifier.height(if (share == null) 26.dp else 37.dp + with(LocalDensity.current) { 20.sp.toDp() }))
         }
+        CardChange(rolling, card, Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 14.dp))
         startingBalance(card, value, s)?.let {
             Text(it, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 37.dp), color = Color(0xFFDCDADA), style = EfType.ui.tabular(), maxLines = 1)
         }
@@ -580,10 +623,10 @@ private fun LineEnd(note: String?, amount: String, ink: Color, sign: @Composable
         Text(amount, color = ink, style = EfType.barStrong.tabular(), maxLines = 1)
     }
 
-private fun LazyListScope.monthLines(month: Map<Kind, Long>, currency: String, s: AppStrings) {
-    if (month.isEmpty()) return item("no-month") { EfEmptyLine(s.pick("Tháng này thẻ chưa có giao dịch.", "Nothing on this card this month.")) }
+private fun LazyListScope.monthLines(month: Map<Kind, Long>, currency: String, s: AppStrings, turn: Turn) {
+    if (month.isEmpty()) return item("no-month") { Box(Modifier.turning(turn)) { EfEmptyLine(s.pick("Tháng này thẻ chưa có giao dịch.", "Nothing on this card this month.")) } }
     items(month.toList(), key = { "month-" + it.first }) { (kind, amount) ->
-        EfBar(s.kindTitle(kind), LINE, if (kind == Kind.EXPENSE) EfIcons.ArrowUp else EfIcons.ArrowDown, amount = moneyText(amount, currency))
+        EfBar(s.kindTitle(kind), Modifier.turning(turn).then(LINE), if (kind == Kind.EXPENSE) EfIcons.ArrowUp else EfIcons.ArrowDown, amount = moneyText(amount, currency))
     }
     item("month-note") {
         Text(
@@ -595,7 +638,7 @@ private fun LazyListScope.monthLines(month: Map<Kind, Long>, currency: String, s
                     else -> null
                 }
             }.joinToString(" "),
-            Modifier.padding(top = 5.dp), color = Ef.colors.textMuted, style = EfType.ui,
+            Modifier.turning(turn).padding(top = 5.dp), color = Ef.colors.textMuted, style = EfType.ui,
         )
     }
 }

@@ -1,5 +1,6 @@
 package vn.qltc.sokysu.khoi
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -26,12 +28,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -39,22 +43,29 @@ import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
+import kotlin.math.abs
+import vn.qltc.sokysu.ChangeTag
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
+import vn.qltc.sokysu.arriving
 import vn.qltc.sokysu.data.APPROX
+import vn.qltc.sokysu.data.Analysis
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Insight
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.Overview
+import vn.qltc.sokysu.data.Review
 import vn.qltc.sokysu.data.Saving
 import vn.qltc.sokysu.data.Streak
 import vn.qltc.sokysu.data.Tone
 import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.decimal
 import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.insights
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.owed
+import vn.qltc.sokysu.data.totals
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfAlert
 import vn.qltc.sokysu.khoi.ef.EfBar
@@ -62,6 +73,7 @@ import vn.qltc.sokysu.khoi.ef.EfButton
 import vn.qltc.sokysu.khoi.ef.EfDay
 import vn.qltc.sokysu.khoi.ef.EfDays
 import vn.qltc.sokysu.khoi.ef.EfEmpty
+import vn.qltc.sokysu.khoi.ef.EfEmptyLine
 import vn.qltc.sokysu.khoi.ef.EfFill
 import vn.qltc.sokysu.khoi.ef.EfGauge
 import vn.qltc.sokysu.khoi.ef.EfHeader
@@ -80,12 +92,13 @@ import vn.qltc.sokysu.khoi.ef.efBleed
 import vn.qltc.sokysu.khoi.ef.efCategoryIcon
 import vn.qltc.sokysu.khoi.ef.efFocusRing
 import vn.qltc.sokysu.khoi.ef.tabular
+import vn.qltc.sokysu.rememberRolling
+import vn.qltc.sokysu.rememberTurn
+import vn.qltc.sokysu.turning
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.firstMonthNote
 import vn.qltc.sokysu.ui.owedText
-import vn.qltc.sokysu.khoi.ef.EfEmptyLine
-import androidx.compose.ui.platform.LocalDensity
 
 class TodayActions(
     val goals: () -> Unit, val closeDay: (LocalDate) -> Unit, val add: () -> Unit, val repeat: (Entry) -> Unit,
@@ -108,7 +121,7 @@ fun TodayScreen(state: Snapshot, view: Overview, today: LocalDate, act: TodayAct
         }
         if (state.activeEntries.isEmpty()) EmptyLedger(state, view, act)
         else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = EfSpace.gutter).padding(bottom = EfSpace.x5)) {
-            MonthHero(view, act.goals)
+            MonthHero(view, act.goals, today)
             if (view.budget == null) EfBar(
                 s.pick("Đặt hạn mức tháng", "Set a monthly limit"), Modifier.padding(top = 14.dp), EfIcons.Target, tail = EfIcons.ChevronRight, onClick = act.goals,
             )
@@ -169,7 +182,7 @@ private fun SyncButton(pending: Int, sync: SyncState, click: () -> Unit) {
 
 /** Today's figure and the month behind it; the whole block opens the goals. */
 @Composable
-private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false, short: Boolean = false) {
+private fun MonthHero(view: Overview, goals: () -> Unit, today: LocalDate? = null, empty: Boolean = false, short: Boolean = false) {
     val s = LocalStrings.current
     val budget = view.budget
     val (label, value) = when {
@@ -178,19 +191,23 @@ private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false,
         budget.leftToday < 0 -> s.pick("QUÁ NHỊP HÔM NAY", "OVER TODAY'S PACE") to -budget.leftToday
         else -> s.pick("CÒN CHI ĐƯỢC HÔM NAY", "LEFT TO SPEND TODAY") to budget.leftToday
     }
-    val amount = budget?.text(value) ?: moneyText(value, view.currency)
+    // Going from "left" to "over" is one move through zero; the monthly limit is another figure.
+    val signed = when { budget == null -> view.spentToday; budget.over -> budget.remaining; else -> budget.leftToday }
+    val rolling = rememberRolling((if (budget == null) "spent" else if (budget.over) "month" else "left") + "-$today-${view.currency}-${budget?.limit}", signed)
+    val month = rememberRolling("used-${today?.withDayOfMonth(1)}-${view.currency}-${budget?.limit}", budget?.spent ?: view.spentMonth)
+    val amount = rolling.rounded().let { if (budget == null) moneyText(it, view.currency) else budget.text(abs(it)) }
     val lone = empty && budget == null
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    EfHero(
+    Box(Modifier.efBleed()) { EfHero(
         amount, label,
-        Modifier.efBleed().clickable(source, null, onClickLabel = s.pick("Mở mục tiêu tháng", "Open monthly goals"), role = Role.Button, onClick = goals)
+        Modifier.clickable(source, null, onClickLabel = s.pick("Mở mục tiêu tháng", "Open monthly goals"), role = Role.Button, onClick = goals)
             .efFocusRing(source, inside = true)
             .drawWithContent { drawContent(); if (pressed) drawRect(Color.Black.copy(alpha = .12f)) },
         alarm = budget != null && (budget.over || budget.leftToday < 0),
         size = if (lone && !short) 148.dp else if (amount.length > 10) 68.dp else 92.dp, height = if (lone) (if (short) 160.dp else 226.dp) else if (short) 196.dp else 218.dp,
         note = s.pick("Tháng này", "This month"),
-        figure = if (budget == null) s.brief(view.spentMonth, view.currency) else (if (budget.approx) APPROX else "") + s.brief(budget.spent, view.currency),
+        figure = if (budget == null) s.brief(month.rounded(), view.currency) else (if (budget.approx) APPROX else "") + s.brief(month.rounded(), view.currency),
         foot = if (budget != null) {
             // The figure above names the currency already.
             val limit = s.brief(budget.limit, view.currency).substringBeforeLast('\u00a0').removeSuffix("${NumberStyle.current.decimal}00")
@@ -198,12 +215,21 @@ private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false,
         } else s.pick("phần mình chi", "my share").takeIf { !empty },
         bleed = 0.dp,
     )
+        // Between the two figures on the slab, so it covers neither, however long they are.
+        ChangeTag(rolling, Modifier.align(Alignment.TopEnd).padding(top = 106.dp, end = 14.dp)) { change ->
+            val spent = (change > 0) == (budget == null)
+            Text(
+                (if (spent) "−" else "+") + moneyText(abs(change).toLong(), view.currency), Modifier.background(EfFill.ink).padding(horizontal = 10.dp, vertical = 4.dp),
+                color = if (spent) EfFill.white else EfFill.accent, style = EfType.barStrong.tabular(), maxLines = 1,
+            )
+        }
+    }
     if (budget != null) {
         val used = (budget.used * 100).toInt()
         val elapsed = (budget.elapsed * 100).toInt()
-        EfGauge(budget.used, s.pick("Đã dùng $used% hạn mức, đã qua $elapsed% tháng", "$used% of the limit used, $elapsed% of the month gone"), today = budget.elapsed)
+        EfGauge(budget.used, s.pick("Đã dùng $used% hạn mức, đã qua $elapsed% tháng", "$used% of the limit used, $elapsed% of the month gone"), today = budget.elapsed, rolling = month, whole = budget.limit)
     }
-    dualMoneyText(value, view.currency, view.exchange)?.let { Note("$amount $it", Modifier.padding(top = 8.dp)) }
+    dualMoneyText(value, view.currency, view.exchange)?.let { Note("${budget?.text(value) ?: moneyText(value, view.currency)} $it", Modifier.padding(top = 8.dp)) }
     if (budget != null && !budget.over && budget.leftToday < 0) Note(s.pick(
         "Đã chi ${budget.text(budget.spentToday)} · nhịp ${budget.text(budget.allowance)}/ngày",
         "Spent ${budget.text(budget.spentToday)} · ${budget.text(budget.allowance)}/day pace",
@@ -280,7 +306,7 @@ private fun Shelves(state: Snapshot, view: Overview, act: TodayActions) {
         }
     }, shelves.indexOf(shown), { chosen = shelves[it] })
     // As tall as four bars, so that changing the shelf never moves the tabs from under the finger.
-    Column(Modifier.heightIn(min = 207.dp), Arrangement.spacedBy(EfSpace.bars)) {
+    Column(Modifier.heightIn(min = 207.dp).turning(rememberTurn(shown.ordinal)), Arrangement.spacedBy(EfSpace.bars)) {
         when (shown) {
             Shelf.RECENT -> state.activeEntries.take(4).forEach { RecentBar(it) { act.entry(it.id) } }
             Shelf.REGULARS -> view.frequent.forEach {
@@ -301,7 +327,7 @@ private fun RecentBar(entry: Entry, open: () -> Unit) {
     val amount = moneyText(if (kind == Kind.EXPENSE) entry.myShare ?: entry.amount else entry.amount, entry.currency)
     val gained = kind == Kind.INCOME || kind == Kind.REFUND
     val icon = when (kind) { Kind.TOPUP -> EfIcons.CreditCard; Kind.REFUND -> EfIcons.Undo; else -> efCategoryIcon(entry.category) }
-    EfBar(entry.merchant, icon = icon, amount = amount.takeUnless { gained }, onClick = open, control = if (!gained) null else ({
+    EfBar(entry.merchant, Modifier.arriving(entry.id, EfFill.accent), icon = icon, amount = amount.takeUnless { gained }, onClick = open, control = if (!gained) null else ({
         Text("+$amount", Modifier.padding(end = 4.dp), color = Ef.colors.successText, style = EfType.barStrong.tabular(), maxLines = 1)
     }))
 }

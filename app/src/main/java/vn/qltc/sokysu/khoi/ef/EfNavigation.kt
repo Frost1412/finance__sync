@@ -1,6 +1,8 @@
 package vn.qltc.sokysu.khoi.ef
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +45,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -179,27 +182,28 @@ fun EfNavBar(
     tabs: List<EfTab>, selected: Int, onSelect: (Int) -> Unit, add: EfTab, onAdd: () -> Unit, modifier: Modifier = Modifier,
     insets: WindowInsets = WindowInsets.navigationBars,
 ) {
+    val half = tabs.size / 2
+    // The white plate slides to the chosen tab, underneath the yellow button on its way across.
+    val place = animateFloatAsState((if (selected < half) selected else selected + 1).toFloat(), tween(Ef.motion.frame, easing = EfMotion.EaseOut), label = "plate")
     Row(
         modifier.fillMaxWidth().background(EfFill.band).windowInsetsPadding(insets).height(60.dp).drawBehind {
             val dp = 1.dp.toPx()
             drawRect(Color(0xFF3C3C3C), size = Size(size.width, dp))
             drawRect(Color(0xFF8F8E8E), size = Size(93 * dp, 2 * dp))
             drawRect(Color(0xFF8F8E8E), Offset(size.width - 106 * dp, 0f), Size(106 * dp, 2 * dp))
+        }.drawWithCache {
+            val cell = Size(size.width / (tabs.size + 1), size.height)
+            val plate = raisedPlate(cell, 2.dp.toPx(), 4.dp.toPx(), 4.dp.toPx())
+            onDrawBehind { translate(place.value * cell.width) { drawPath(plate, EfFill.white) } }
         }.selectableGroup(),
     ) {
-        val half = tabs.size / 2
         tabs.forEachIndexed { index, tab ->
             if (index == half) AddButton(add, onAdd)
             val on = index == selected
             val source = remember { MutableInteractionSource() }
             val pressed by source.collectIsPressedAsState()
-            NavCell(
-                tab, 24.dp, if (on) EfFill.ink else if (pressed) EfFill.white else Color(0xFFB1B1B1),
-                Modifier.selectable(on, source, null, role = Role.Tab) { onSelect(index) }.efFocusRing(source, inside = true).drawWithCache {
-                    val plate = raisedPlate(size, 2.dp.toPx(), 4.dp.toPx(), 4.dp.toPx())
-                    onDrawBehind { if (on) drawPath(plate, EfFill.white) }
-                },
-            )
+            val ink by animateColorAsState(if (on) EfFill.ink else if (pressed) EfFill.white else Color(0xFFB1B1B1), tween(Ef.motion.move), label = "ink")
+            NavCell(tab, 24.dp, ink, Modifier.selectable(on, source, null, role = Role.Tab) { onSelect(index) }.efFocusRing(source, inside = true))
         }
     }
 }

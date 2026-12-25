@@ -141,6 +141,8 @@ import vn.qltc.sokysu.khoi.ef.efRim
 import vn.qltc.sokysu.khoi.ef.efSlab
 import vn.qltc.sokysu.khoi.ef.efStyle
 import vn.qltc.sokysu.khoi.ef.tabular
+import vn.qltc.sokysu.rememberTurn
+import vn.qltc.sokysu.turning
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.GuideStore
 import vn.qltc.sokysu.ui.Hint
@@ -279,8 +281,9 @@ fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boole
             guide, Hint.ANALYSIS, s.pick("Chạm một danh mục hay nơi chi để xem các khoản phía sau.", "Tap a category or place to see the entries behind it."),
             Modifier.padding(horizontal = EfSpace.gutter, vertical = 8.dp),
         )
+        val turn = rememberTurn(tab)
         key(tab, shown.window.range) {
-            LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
+            LazyColumn(Modifier.fillMaxSize().turning(turn), rememberLazyListState(), PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
                 if (filters.active) item("filters") {
                     Tile(filters.description(state, s), Modifier.padding(vertical = 6.dp), EfIcons.Filter,
                         tail = EfIcons.ChevronRight, lines = Int.MAX_VALUE, onClick = { filtering = true })

@@ -158,9 +158,10 @@ class HabitTest {
 
     @Test
     fun challengeLevelsAreRoundAndBelowTheUsualMonth() {
-        assertEquals(listOf(58_000L, 55_000L, 48_000L), challenges(61_234, "EUR"))
-        assertEquals(listOf(7_900_000L, 7_500_000L, 6_700_000L), challenges(8_412_345, "VND"))
-        assertTrue(challenges(120, "EUR").all { it in 1..120 })
+        fun levels(usual: Long) = listOf(5, 10, 20).map { lessThanUsual(usual, it) }
+        assertEquals(listOf(58_000L, 55_000L, 49_000L), levels(61_234))
+        assertEquals(listOf(8_000_000L, 7_600_000L, 6_700_000L), levels(8_412_345))
+        assertTrue(levels(120).all { it in 1..120 })
     }
 
     @Test

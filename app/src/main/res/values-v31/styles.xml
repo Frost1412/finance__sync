@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android shows the ledger on the app's own ground; OpeningScreen then takes over in the same place and size. -->
+    <style name="Theme.Ledger" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0C1012</item>
+        <item name="android:statusBarColor">#0C1012</item>
+        <item name="android:navigationBarColor">#0C1012</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">#0C1012</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+    <style name="Theme.Ledger.Block" parent="Theme.Ledger">
+        <item name="android:windowSplashScreenBackground">@color/opening_block</item>
+    </style>
+</resources>
