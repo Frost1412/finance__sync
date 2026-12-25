@@ -108,13 +108,14 @@ import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.WalletCard
-import vn.qltc.sokysu.data.categories
+import vn.qltc.sokysu.ui.LocalCategories
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.currenciesByUse
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.fractionDigits
-import vn.qltc.sokysu.data.incomeCategories
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.payMethod
@@ -188,7 +189,7 @@ fun QuickAdd(
     var amount by rememberSaveable { mutableStateOf(template?.let { typedAmount(it.amount, it.currency) }.orEmpty()) }
     val typed by remember { derivedStateOf { amount.isNotEmpty() } }
     var merchant by rememberSaveable { mutableStateOf(template?.merchant.orEmpty()) }
-    var chosen by rememberSaveable { mutableStateOf(template?.category.orEmpty()) }
+    var chosen by rememberSaveable { mutableStateOf(template?.category ?: startCategory) }
     var choosing by rememberSaveable { mutableStateOf<Choosing?>(null) }
     val card = state.cards.firstOrNull { it.id == method }
     val category = chosen.ifEmpty {
@@ -231,6 +232,10 @@ fun QuickAdd(
             96.dp, Modifier.weight(1f),
             hero = { AmountHero({ amount }, currency, kind, ::turn) { choosing = Choosing.CURRENCY } },
         ) {
+            val preview = runCatching { parseMoney(amount.trimEnd(','), currency) }.getOrNull()
+            if (preview != null && preview > 0) dualMoneyText(preview, currency, state.exchange)?.let {
+                Text(it, Modifier.padding(horizontal = EfSpace.gutter), color = Ef.colors.textMuted, style = EfType.ui)
+            }
             if (guided || !state.demo) Box(Modifier.padding(horizontal = EfSpace.gutter).gapAbove(10.dp)) { QuickHint(model.guide, guided, typed) }
             Column(Modifier.padding(horizontal = EfSpace.gutter).padding(top = 10.dp), Arrangement.spacedBy(EfSpace.bars)) {
                 MerchantField(merchant, if (incoming) s.pick("Từ đâu?", "From where?") else s.pick("Ở đâu?", "Where?")) { merchant = it }
@@ -248,7 +253,7 @@ fun QuickAdd(
                     ) { choosing = Choosing.MOMENT }
                 }
                 Spacer(Modifier)
-                CategoryGrid(category, if (incoming) incomeCategories else categories) { chosen = it; focus.clearFocus() }
+                CategoryGrid(category, LocalCategories.current.options(incoming)) { chosen = it; focus.clearFocus() }
             }
         }
         if (work.error.isNotBlank()) EfAlert(work.error, EfMood.Danger, Modifier.padding(horizontal = EfSpace.gutter).padding(top = 10.dp))
@@ -267,9 +272,8 @@ fun QuickAdd(
     when (choosing) {
         Choosing.PAYMENT -> PaymentSheet(
             s.paymentTitle(incoming), state.cards, method, currency, { choosing = null; addCard() }, { choosing = null },
-        ) { id, unit ->
+        ) { id, _ ->
             method = id
-            unit?.let(::useCurrency)
             choosing = null
         }
         Choosing.MOMENT -> MomentSheet(moment.ifEmpty { null }?.let(LocalDateTime::parse), { choosing = null }) {
@@ -278,8 +282,6 @@ fun QuickAdd(
         }
         Choosing.CURRENCY -> CurrencySheet(currency, currencyChoices(currencies), { choosing = null }) {
             useCurrency(it)
-            // A card holds one currency; anything else has to be paid another way.
-            if (card != null && card.currency != it) method = CASH
             choosing = null
         }
         null -> Unit
@@ -545,7 +547,7 @@ internal fun TypedNumber(
 /** What [typedText] wrote, cut into large digits, small digits and the currency behind its no-break space. */
 internal fun typedParts(text: String, currency: String): Triple<String, String, String> {
     val typed = text.substringBeforeLast('\u00a0')
-    val whole = typed.substringBefore(',')
+    val whole = typed.substringBefore(NumberStyle.current.decimal)
     // "1.250.000" would leave no room for large digits, so the last group joins the small ones.
     val large = if (fractionDigits(currency) == 0 && whole.length > 5) whole.length - 4 else whole.length
     return Triple(typed.take(large), typed.drop(large), text.substringAfterLast('\u00a0'))
@@ -846,19 +848,20 @@ internal fun CurrencySheet(currency: String, options: List<String>, close: () ->
 
 /** Five to a row. On narrow phones or with large text the names shrink a little first, then a column goes, so none is cut off. */
 @Composable
-fun CategoryGrid(selected: String, options: List<String> = categories, pick: (String) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+fun CategoryGrid(selected: String, options: List<String> = LocalCategories.current.options(false), pick: (String) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val s = LocalStrings.current
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val widest = remember(options, s, density) {
-        options.maxOf { measurer.measure(s.categoryLabel(it), EfType.captionStrong, softWrap = false, maxLines = 1).size.width }.toFloat()
+    val choices = (options + selected).filter(String::isNotEmpty).distinct()
+    val widest = remember(choices, s, density) {
+        choices.maxOfOrNull { measurer.measure(s.categoryLabel(it), EfType.captionStrong, softWrap = false, maxLines = 1).size.width }?.toFloat() ?: 1f
     }
     fun cell(columns: Int) = with(density) { ((maxWidth - EfSpace.bars * (columns - 1)) / columns - 4.dp).toPx() }
     val columns = (5 downTo 3).firstOrNull { cell(it) >= widest * .77f } ?: 3
     val style = EfType.captionStrong.run { copy(fontSize = fontSize * (cell(columns) / widest).coerceIn(.6f, 1f)) }
     val height = if (LocalConfiguration.current.screenHeightDp < SHORT) 58.dp else 66.dp
     Column(Modifier.selectableGroup(), Arrangement.spacedBy(EfSpace.bars)) {
-        options.chunked(columns).forEach { row ->
+        choices.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(EfSpace.bars)) {
                 row.forEach { CategoryTile(it, s.categoryLabel(it), it == selected, style, Modifier.weight(1f).height(height)) { pick(it) } }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -897,7 +900,8 @@ fun Keypad(currency: String, corner: String = if (fractionDigits(currency) == 0)
     val height = LocalConfiguration.current.screenHeightDp
     val view = LocalView.current
     EfKeypad(
-        { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); press(it) }, extra = corner,
+        { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); press(if (it == ".") "," else it) },
+        extra = if (corner == ",") NumberStyle.current.decimal.toString() else corner,
         keyHeight = if (height < 640) 42.dp else if (height < SHORT) 44.dp else 50.dp,
     )
 }

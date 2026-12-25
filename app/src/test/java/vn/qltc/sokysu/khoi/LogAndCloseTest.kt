@@ -27,6 +27,7 @@ import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.LedgerIndex
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
@@ -71,6 +72,22 @@ class LogAndCloseTest : AppShots() {
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, px(keyboard))).setVisible(WindowInsetsCompat.Type.ime(), keyboard > 0).build()
         ViewCompat.dispatchApplyWindowInsets(findViewById<ViewGroup>(android.R.id.content).getChildAt(0), insets)
         settle(200)
+    }
+
+    @Test fun shortcutWithAnOldCategoryAndDecimalPoint() {
+        try {
+            NumberStyle.current = NumberStyle.COMMAS
+            show(true) {
+                QuickAdd(model, sample, today.toString(), today, null, {}, {}, {}, {}, startCategory = "Old category")
+            }
+            assertTrue(chosen("Old category"))
+            keys("1", "2", "3", "4", ".", "5")
+            assertTrue(sees("1,234.5"))
+            assertEquals(Triple("1,234", ".5", "€"), typedParts(typedText("1234,5", "EUR"), "EUR"))
+            shot("ghi-number-style")
+        } finally {
+            NumberStyle.current = NumberStyle.DOTS
+        }
     }
 
     @Test fun entryPictures() = surfaces.forEach { (dark, surface) ->
@@ -280,23 +297,24 @@ class LogAndCloseTest : AppShots() {
         }
     }
 
-    @Test fun yesterdayIsOnePressAndACardKeepsItsCurrency() {
+    @Test fun yesterdayIsOnePressAndPaymentKeepsBothCurrencies() {
         val model = showApp()
         press("Ghi")
         press("Cách trả")
         press("Revolut")
         press("Đổi loại tiền")
         press("Đồng")
-        // The card holds euros, so dong are paid in cash.
-        assertTrue(sees("Cách trả: Tiền mặt"))
+        assertTrue(sees("Cách trả: Revolut"))
         press("Cách trả")
         press("Revolut")
-        assertTrue(sees("đang là EUR"))
+        assertTrue(sees("đang là VND"))
         press("Lúc nào")
         press("Hôm qua")
         keys("7")
-        press("Lưu 7\u00a0€")
+        press("Lưu 7")
         await { model.snapshot.value.entries.any { !it.id.startsWith("demo-") } }
+        assertEquals("VND", model.newest().currency)
+        assertEquals("Revolut", model.newest().cardName)
         assertEquals(LocalDate.now().minusDays(1).toString(), model.newest().date)
     }
 

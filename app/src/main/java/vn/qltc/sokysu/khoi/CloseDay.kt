@@ -107,7 +107,8 @@ import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Question
 import vn.qltc.sokysu.data.Review
 import vn.qltc.sokysu.data.amountsText
-import vn.qltc.sokysu.data.categories
+import vn.qltc.sokysu.ui.LocalCategories
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.received
 import vn.qltc.sokysu.data.reviews
@@ -237,7 +238,7 @@ fun CloseDay(
             when (page) {
                 is Step.Ask -> {
                     val (entry, question) = page.review
-                    if (question == Question.CATEGORY) AskCategory(entry, today, state.activeEntries) { category ->
+                    if (question == Question.CATEGORY) AskCategory(entry, today, state.activeEntries, state.exchange) { category ->
                         answer(page.review.key) { model.edit { recategorize(entry.id, category) } }
                     } else AskCard(entry, today, state) { card ->
                         answer(page.review.key) { model.edit { assign(entry.id, card) } }
@@ -300,14 +301,15 @@ private val QUESTION = efStyle(24, 30, FontWeight.Bold)
 private fun atLeast(height: Int) = (height * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)).dp
 
 @Composable
-private fun AskCategory(entry: Entry, today: LocalDate, entries: List<Entry>, pick: (String) -> Unit) {
+private fun AskCategory(entry: Entry, today: LocalDate, entries: List<Entry>, exchange: Exchange, pick: (String) -> Unit) {
     val s = LocalStrings.current
     val guess = remember(entry.id) { suggestCategory(entry.merchant, entries).takeIf { it != OTHER } }
     UnderHero(atLeast(180), Modifier.fillMaxSize(), 268.dp, hero = { Unsorted(entry, today) }) {
         Column(Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 16.dp), Arrangement.spacedBy(EfSpace.bars)) {
+            dualMoneyText(entry.amount, entry.currency, exchange)?.let { Text(it, style = EfType.ui, color = Ef.colors.textMuted) }
             Ask(s.pick("Khoản này thuộc về đâu?", "Where does this belong?"))
             guess?.let { Tile(s.categoryLabel(it), icon = efCategoryIcon(it), note = s.pick("Gợi ý", "Suggested"), selected = true, wide = true, height = 56.dp) { pick(it) } }
-            val rest = categories.filter { it != guess && it != OTHER }
+            val rest = LocalCategories.current.options(false).filter { it != guess && it != OTHER }
             Pairs(rest) { category, cell ->
                 val alone = rest.size % 2 == 1 && category == rest.last()
                 Tile(s.categoryLabel(category), cell, efCategoryIcon(category), wide = alone) { pick(category) }
@@ -378,13 +380,18 @@ private fun AskCard(entry: Entry, today: LocalDate, state: Snapshot, pick: (Stri
         },
     ) {
         Column(Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 16.dp), Arrangement.spacedBy(EfSpace.bars)) {
+            dualMoneyText(entry.amount, entry.currency, state.exchange)?.let { Text(it, style = EfType.ui, color = Ef.colors.textMuted) }
             Ask(
                 s.pick("Bạn trả bằng thẻ nào?", "Which card did you use?"),
                 // The name Wallet sent is what the choice is remembered by; without one there is nothing to recognize.
                 if (entry.cardRaw.isBlank()) null
                 else s.pick("Chọn một lần, sổ sẽ tự nhận ra ở những lần sau.", "Pick once and the ledger will recognize it from now on."),
             )
-            state.cards.filter { it.currency == entry.currency }.forEach { card -> BigBar(card.name) { pick(card.id) } }
+            state.cards.forEach { card ->
+                val hint = if (card.currency == entry.currency) null else
+                    s.pick("Tự quy đổi ${entry.currency} → ${card.currency}", "Auto-converts ${entry.currency} → ${card.currency}")
+                BigBar(card.name, hint) { pick(card.id) }
+            }
         }
     }
 }
@@ -438,7 +445,7 @@ private val CHIP = efStyle(12, 19, FontWeight.Medium, .05.em)
 
 /** A bar half as tall again, for a choice between a few things that matters. */
 @Composable
-private fun BigBar(title: String, onClick: () -> Unit) {
+private fun BigBar(title: String, hint: String?, onClick: () -> Unit) {
     val colors = Ef.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -451,7 +458,10 @@ private fun BigBar(title: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(68.dp), Alignment.Center) { Icon(EfIcons.CreditCard, null, Modifier.size(32.dp), colors.text) }
-        Text(title, Modifier.weight(1f).padding(start = 14.dp, end = 12.dp), style = CARD_CHOICE, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(title, style = CARD_CHOICE)
+            hint?.let { Text(it, style = EfType.ui, color = colors.textMuted) }
+        }
         Icon(EfIcons.ChevronRight, null, Modifier.padding(end = 12.dp).size(14.dp), colors.textMuted)
     }
 }

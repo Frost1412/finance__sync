@@ -134,6 +134,7 @@ import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.data.typedText
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.khoi.ef.BASELINE_DROP
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfBar
@@ -697,8 +698,8 @@ private fun AskLimit(guide: Guide, state: Snapshot, today: LocalDate, save: (Gui
         }, Modifier.padding(top = 14.dp).heightIn(min = 44.dp * LocalDensity.current.fontScale))
         EfKeypad({ key ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            save(guide.copy(limit = typeAmount(if (guide.limit.isEmpty() && key != BACKSPACE) "" else amount, key, unit)))
-        }, Modifier.padding(top = 14.dp), if (fractionDigits(unit) == 0) "000" else ",")
+            save(guide.copy(limit = typeAmount(if (guide.limit.isEmpty() && key != BACKSPACE) "" else amount, if (key == ".") "," else key, unit)))
+        }, Modifier.padding(top = 14.dp), if (fractionDigits(unit) == 0) "000" else NumberStyle.current.decimal.toString())
     }
 }
 
