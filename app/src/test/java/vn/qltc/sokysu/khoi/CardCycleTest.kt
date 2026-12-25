@@ -1,6 +1,11 @@
 package vn.qltc.sokysu.khoi
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import vn.qltc.sokysu.khoi.ef.Ef
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -12,7 +17,7 @@ import vn.qltc.sokysu.ui.AppLang
 
 class CardCycleTest : AppShots() {
     private fun tap(text: String) {
-        nodes().last { SemanticsActions.OnClick in it.config && it.words() == text }.config[SemanticsActions.OnClick].action!!()
+        nodes().last { SemanticsActions.OnClick in it.config && it.words().trim() == text }.config[SemanticsActions.OnClick].action!!()
         settle()
     }
 
@@ -42,7 +47,9 @@ class CardCycleTest : AppShots() {
         val state = sample.copy(index = LedgerIndex(emptyList(), listOf(card), emptyList(), today),
             dueRules = mapOf(card.id to CardDueRule(20, 26)))
         val actions = CardActions({}, {}, {}, { _, _ -> }, {}, {}, {})
-        show(dark, lang) { CardScreen(state, card, today, actions) {} }
+        show(dark, lang) {
+            Box(Modifier.fillMaxSize().background(Ef.colors.canvas)) { CardScreen(state, card, today, actions) {} }
+        }
         press(if (lang == AppLang.VI) "Tháng này" else "This month")
         shot("cycle-$tag")
         assertTrue(sees(if (lang == AppLang.VI) "Kỳ vừa chốt" else "Last statement"))

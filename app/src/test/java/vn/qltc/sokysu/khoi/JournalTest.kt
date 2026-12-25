@@ -453,7 +453,7 @@ class JournalTest : AppShots() {
         val model = showApp()
         press("Nhật ký")
         wait { finds("Trattoria Aurora") }
-        tap("Hôm nay, 25.12")
+        tap("Hôm nay, " + vn.qltc.sokysu.data.displayDate(model.today.value.toString()))
         wait { finds("Chia chung") }
         tap("Chia chung")
         tap("Kiosk 24")

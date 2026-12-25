@@ -76,7 +76,7 @@ class LogAndCloseTest : AppShots() {
 
     @Test fun shortcutWithAnOldCategoryAndDecimalPoint() {
         try {
-            NumberStyle.current = NumberStyle.COMMAS
+            model.setNumbers(NumberStyle.COMMAS)
             show(true) {
                 QuickAdd(model, sample, today.toString(), today, null, {}, {}, {}, {}, startCategory = "Old category")
             }
@@ -86,7 +86,7 @@ class LogAndCloseTest : AppShots() {
             assertEquals(Triple("1,234", ".5", "€"), typedParts(typedText("1234,5", "EUR"), "EUR"))
             shot("ghi-number-style")
         } finally {
-            NumberStyle.current = NumberStyle.DOTS
+            model.setNumbers(NumberStyle.DOTS)
         }
     }
 

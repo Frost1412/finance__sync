@@ -266,14 +266,14 @@ class CardsSettingsTest : AppShots() {
         "1,08".forEach { tap("$it") }
         assertTrue(sees("Thử với khoản gần nhất"))
         press("Lưu tỷ giá")
-        await { model.overview.value?.exchange?.quote("EUR", "GBP") != null }
+        await { !sees("Lưu tỷ giá") && sees("1 EUR = 1,08") && model.overview.value?.exchange?.quote("EUR", "GBP") != null }
         assertEquals("1 EUR = 1,08\u00a0GBP", model.overview.value!!.exchange.quote("EUR", "GBP")!!.text)
         shot("app-luc-nay")
         open("1 EUR = 1,08\u00a0GBP")
         press("Đổi chiều")
         "0,9".forEach { tap("$it") }
         press("Lưu tỷ giá")
-        await { model.overview.value!!.exchange.quote("EUR", "GBP")!!.text == "1 GBP = 0,9\u00a0€" }
+        await { !sees("Lưu tỷ giá") && sees("1 GBP = 0,9") && model.overview.value?.exchange?.quote("EUR", "GBP")?.text == "1 GBP = 0,9\u00a0€" }
         shot("app-luc-nay")
         open("1 GBP = 0,9\u00a0€")
         press("Bỏ tỷ giá")

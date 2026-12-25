@@ -102,7 +102,7 @@ fun CategoryForm(model: LedgerModel, category: CustomCategory?, income: Boolean,
             categoryIcons.forEachIndexed { index, option ->
                 val chosen = option == icon
                 Box(
-                    Modifier.size(48.dp).background(if (chosen) EfFill.accent else Ef.colors.bar).efRim(Ef.colors.barRim)
+                    Modifier.size(48.dp).background(if (chosen) EfFill.accent else Ef.colors.surfaceInset).efRim(Ef.colors.barRim)
                         .semantics { contentDescription = s.pick("Biểu tượng ${index + 1}", "Icon ${index + 1}") }
                         .selectable(chosen, role = Role.RadioButton) { icon = option },
                     Alignment.Center,

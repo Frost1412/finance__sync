@@ -2,9 +2,6 @@ package vn.qltc.sokysu.khoi.ef
 
 import android.graphics.BlurMaskFilter
 import android.util.LruCache
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -162,11 +159,6 @@ internal fun Density.gridPoints(area: Size): List<Offset> {
 
 internal fun DrawScope.drawGrid(points: List<Offset>, color: Color, area: Size) =
     clipRect(0f, 0f, area.width, area.height) { drawPoints(points, PointMode.Points, color, 5.dp.toPx(), StrokeCap.Square) }
-
-/** Decorative bar code, [height] tall; its width follows at 7 to 1. */
-@Composable
-fun EfBarcode(color: Color, modifier: Modifier = Modifier, height: Dp = 7.dp) =
-    Canvas(modifier.size(height * 7, height)) { drawBarcode(color, Offset.Zero, height.toPx()) }
 
 private val barcode: Path by lazy(LazyThreadSafetyMode.NONE) { PathParser().parsePathString(BARCODE_PATH).toPath() }
 
