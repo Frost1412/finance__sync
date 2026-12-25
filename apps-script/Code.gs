@@ -277,16 +277,20 @@ function styleLedger(tables) {
     const r = 7 + idx;
     dash.setRowHeight(r, 30);
     const fmt = unit === 'VND' ? '#,##0' : '#,##0.00';
-    const monthStart = `">="&TEXT(EOMONTH(TODAY(),-1)+1,"yyyy-mm-dd")`;
-    const monthEnd = `"<="&TEXT(EOMONTH(TODAY(),0),"yyyy-mm-dd")`;
+    const monthRange = `B >= '"&TEXT(EOMONTH(TODAY(),-1)+1,"yyyy-mm-dd")&"' and B <= '"&TEXT(EOMONTH(TODAY(),0),"yyyy-mm-dd")&"'`;
+    const todayMatch = `B = '"&TEXT(TODAY(),"yyyy-mm-dd")&"'`;
+    const sumQuery = (kind, cond) =>
+      `=IFERROR(INDEX(QUERY(Transactions!A2:Q,"select sum(D) where A is not null and Q <> TRUE and L = '${kind}' and E = '${unit}' and ${cond} label sum(D) ''",0),1,1),0)`;
+    const countQuery = (kind, cond) =>
+      `=IFERROR(INDEX(QUERY(Transactions!A2:Q,"select count(A) where A is not null and Q <> TRUE and L = '${kind}' and E = '${unit}' and ${cond} label count(A) ''",0),1,1),0)`;
     dash.getRange(r, 2).setValue(unit).setHorizontalAlignment('center').setFontWeight('bold').setFontColor(theme.gold);
-    dash.getRange(r, 3).setFormula(`=SUMIFS(Transactions!D:D,Transactions!E:E,B${r},Transactions!L:L,"EXPENSE",Transactions!Q:Q,"<>TRUE",Transactions!B:B,TEXT(TODAY(),"yyyy-mm-dd"))`).setNumberFormat(fmt);
-    dash.getRange(r, 4).setFormula(`=SUMIFS(Transactions!D:D,Transactions!E:E,B${r},Transactions!L:L,"EXPENSE",Transactions!Q:Q,"<>TRUE",Transactions!B:B,${monthStart},Transactions!B:B,${monthEnd})`).setNumberFormat(fmt);
-    dash.getRange(r, 5).setFormula(`=SUMIFS(Transactions!D:D,Transactions!E:E,B${r},Transactions!L:L,"REFUND",Transactions!Q:Q,"<>TRUE",Transactions!B:B,${monthStart},Transactions!B:B,${monthEnd})`).setNumberFormat(fmt);
+    dash.getRange(r, 3).setFormula(sumQuery('EXPENSE', todayMatch)).setNumberFormat(fmt);
+    dash.getRange(r, 4).setFormula(sumQuery('EXPENSE', monthRange)).setNumberFormat(fmt);
+    dash.getRange(r, 5).setFormula(sumQuery('REFUND', monthRange)).setNumberFormat(fmt);
     dash.getRange(r, 6).setFormula(`=D${r}-E${r}`).setNumberFormat(fmt).setFontWeight('bold');
-    dash.getRange(r, 7).setFormula(`=SUMIFS(Transactions!D:D,Transactions!E:E,B${r},Transactions!L:L,"INCOME",Transactions!Q:Q,"<>TRUE",Transactions!B:B,${monthStart},Transactions!B:B,${monthEnd})`).setNumberFormat(fmt).setFontColor(theme.jadeText);
+    dash.getRange(r, 7).setFormula(sumQuery('INCOME', monthRange)).setNumberFormat(fmt).setFontColor(theme.jadeText);
     dash.getRange(r, 8).setFormula(`=G${r}-F${r}`).setNumberFormat(fmt).setFontWeight('bold');
-    dash.getRange(r, 9).setFormula(`=COUNTIFS(Transactions!E:E,B${r},Transactions!L:L,"EXPENSE",Transactions!Q:Q,"<>TRUE",Transactions!B:B,${monthStart},Transactions!B:B,${monthEnd})`).setHorizontalAlignment('center').setNumberFormat('#,##0');
+    dash.getRange(r, 9).setFormula(countQuery('EXPENSE', monthRange)).setHorizontalAlignment('center').setNumberFormat('#,##0');
     dash.getRange(r, 2, 1, 8)
       .setBackground(idx % 2 === 0 ? theme.ink : theme.panelAlt)
       .setVerticalAlignment('middle')
@@ -315,7 +319,7 @@ function styleLedger(tables) {
     .setVerticalAlignment('middle');
 
   dash.getRange('B13').setFormula(
-    '=IFERROR(QUERY(Transactions!A2:Q,"select B,C,L,D,E,F,K,G where A is not null and Q <> TRUE and L <> \'VOID\' order by B desc, C desc limit 15",0),"Chưa có giao dịch nào")'
+    '=IFERROR(QUERY(Transactions!A2:Q,"select B,C,L,D,E,F,K,I where A is not null and Q <> TRUE and L <> \'VOID\' order by B desc, C desc limit 15",0),"Chưa có giao dịch nào")'
   );
   dash.getRange('B13:I27')
     .setBackground(theme.ink)
