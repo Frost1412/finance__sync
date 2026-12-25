@@ -89,7 +89,7 @@ private fun Bars() {
         EfBar("Deutsche Bahn", lead = "24", note = "Visa", amount = "38,40 €", onClick = {})
         EfBar("Revolut", icon = EfIcons.CreditCard, note = "312,40 €", selected = true, progress = .4f, onClick = {})
         EfBar("Ăn uống ít hơn tháng trước 18%", icon = EfIcons.Chart, tail = EfIcons.ChevronRight, onClick = {})
-        EfSwitchBar("Nhắc chốt sổ", remind, { remind = it })
+        EfBar("Nhắc chốt sổ", Modifier.heightIn(min = 56.dp)) { EfSegmented(listOf("ON", "OFF"), if (remind) 0 else 1, { remind = it == 0 }, "Nhắc chốt sổ", height = 40.dp) }
         EfSelectBar("Tiền chính", Money.entries.map { EfOption(it, it.name) }, money, { money = it })
     }
     var tab by remember { mutableIntStateOf(0) }
@@ -140,16 +140,11 @@ private fun Controls() {
         EfSegmented(listOf("ON", "OFF"), 1, {}, "Tắt tiếng", enabled = false)
     }
     EfSegmented(listOf("Tuần", "Tháng", "Năm"), span, { span = it }, "Khoảng thời gian", Modifier.fillMaxWidth().padding(bottom = 8.dp))
-    EfSection("Switch, checkbox")
-    var remind by remember { mutableStateOf(true) }
-    var blur by remember { mutableStateOf(false) }
+    EfSection("Checkbox")
     var share by remember { mutableStateOf(true) }
     var count by remember { mutableStateOf(false) }
-    EfSwitch(remind, { remind = it }, label = "Nhắc chốt sổ")
-    EfSwitch(blur, { blur = it }, label = "Làm mờ số tiền", hint = "Chỉ trên màn khoá")
-    EfSwitch(true, {}, label = "Đang tắt", enabled = false)
     EfCheckbox(share, { share = it }, label = "Chia đều cho mọi người")
-    EfCheckbox(count, { count = it }, label = "Tính vào hạn mức")
+    EfCheckbox(count, { count = it }, label = "Tính vào hạn mức", hint = "Chỉ tháng này")
     EfCheckbox(true, {}, label = "Không đổi được", enabled = false)
     EfSection("Ô nhập")
     var place by remember { mutableStateOf("Trattoria Aurora") }
@@ -229,7 +224,6 @@ private fun Extras() {
         EfBar("Mua sắm", icon = EfIcons.Shop, amount = "62,30 €", progress = .55f, onClick = {})
         EfBar("Ở đâu?", icon = EfIcons.Pin, note = "Không bắt buộc", muted = true, onClick = {})
         EfBar("Đồng bộ bảng tính", icon = EfIcons.Table, note = "Chưa có mạng", enabled = false, onClick = {})
-        EfSwitchBar("Khóa bằng vân tay", false, {}, icon = EfIcons.Lock, enabled = false)
     }
     EfSection("Toast hoàn tác")
     EfToastStrip("Đã lưu Trattoria Aurora", Modifier.fillMaxWidth(), action = "Hoàn tác")

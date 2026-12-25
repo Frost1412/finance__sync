@@ -133,6 +133,7 @@ import vn.qltc.sokysu.khoi.ef.EfMood
 import vn.qltc.sokysu.khoi.ef.EfMotion
 import vn.qltc.sokysu.khoi.ef.EfNumber
 import vn.qltc.sokysu.khoi.ef.EfNumberTone
+import vn.qltc.sokysu.khoi.ef.EfSize
 import vn.qltc.sokysu.khoi.ef.EfSpace
 import vn.qltc.sokysu.khoi.ef.EfSurface
 import vn.qltc.sokysu.khoi.ef.EfTone
@@ -249,10 +250,10 @@ fun CloseDay(
         }
         if (error.isNotBlank()) EfAlert(error, EfMood.Danger, Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 10.dp))
         EfFooter {
-            if (step is Step.Ask) EfButton(s.pick("Để sau", "Later"), { answer(step.review.key) }, Modifier.weight(1f), EfIcons.SkipNext, EfTone.Tertiary)
+            if (step is Step.Ask) EfButton(s.pick("Để sau", "Later"), { answer(step.review.key) }, Modifier.weight(1f), EfIcons.SkipNext, EfTone.Tertiary, EfSize.Large)
             else EfButton(
                 if (quiet) s.pick("Đúng, chốt sổ", "Right, close it") else s.pick("Đủ rồi, chốt sổ", "Complete, close it"),
-                ::confirm, Modifier.weight(1f), EfIcons.Check,
+                ::confirm, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large,
             )
         }
     }
@@ -308,13 +309,11 @@ private fun AskCategory(entry: Entry, today: LocalDate, entries: List<Entry>, ex
         Column(Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 16.dp), Arrangement.spacedBy(EfSpace.bars)) {
             dualMoneyText(entry.amount, entry.currency, exchange)?.let { Text(it, style = EfType.ui, color = Ef.colors.textMuted) }
             Ask(s.pick("Khoản này thuộc về đâu?", "Where does this belong?"))
-            guess?.let { Tile(s.categoryLabel(it), icon = efCategoryIcon(it), note = s.pick("Gợi ý", "Suggested"), selected = true, wide = true, height = 56.dp) { pick(it) } }
-            val rest = LocalCategories.current.options(false).filter { it != guess && it != OTHER }
-            Pairs(rest) { category, cell ->
-                val alone = rest.size % 2 == 1 && category == rest.last()
-                Tile(s.categoryLabel(category), cell, efCategoryIcon(category), wide = alone) { pick(category) }
+            guess?.let { Tile(s.categoryLabel(it), icon = efCategoryIcon(it), note = s.pick("Gợi ý", "Suggested"), selected = true, height = 56.dp) { pick(it) } }
+            Pairs(LocalCategories.current.options(false).filter { it != guess && it != OTHER }) { category, cell ->
+                Tile(s.categoryLabel(category), cell, efCategoryIcon(category)) { pick(category) }
             }
-            Tile(s.pick("Đúng là khoản khác", "Really is other"), icon = efCategoryIcon(OTHER), wide = true) { pick(OTHER) }
+            Tile(s.pick("Đúng là khoản khác", "Really is other"), icon = efCategoryIcon(OTHER)) { pick(OTHER) }
         }
     }
 }
@@ -346,7 +345,7 @@ private fun Unsorted(entry: Entry, today: LocalDate) {
             }
         },
     ) { (moment, words, sum), constraints ->
-        val left = 24.dp.roundToPx()
+        val left = EfSpace.gutter.roundToPx()
         val side = left + 14.dp.roundToPx()
         val low = constraints.maxHeight - 22.dp.roundToPx()
         // The edge leans to the left: the higher a line stands, the longer it may be.
@@ -534,8 +533,8 @@ private fun Bill(rows: List<Entry>, entries: List<Entry>, exchange: Exchange, qu
                     val incoming = entry.effectiveKind == Kind.INCOME || entry.effectiveKind == Kind.REFUND
                     val whole = moneyText(entry.amount, entry.currency)
                     BillLine(
-                        efCategoryIcon(entry.category), entry.merchant, (if (incoming) "+" else "") + moneyText(abs(shares[entry.id] ?: entry.amount), entry.currency),
-                        note = if (entry.split) whole else if (entry.effectiveKind != Kind.EXPENSE) s.kindTitle(entry.effectiveKind) else null,
+                        if (entry.effectiveKind == Kind.TOPUP) EfIcons.CreditCard else efCategoryIcon(entry.category), entry.merchant, (if (incoming) "+" else "") + moneyText(abs(shares[entry.id] ?: entry.amount), entry.currency),
+                        note = if (entry.split) whole else if (entry.effectiveKind != Kind.EXPENSE) s.kindTitle(entry.effectiveKind).takeIf { it != entry.merchant } else null,
                         spoken = if (entry.split) s.pick("Hóa đơn $whole, đã chia", "Bill of $whole, split") else null,
                         incoming = incoming, faint = entry.effectiveKind == Kind.TOPUP,
                     )
@@ -608,7 +607,7 @@ private fun ColumnScope.Finished(view: Overview, close: () -> Unit) {
             view.budget?.let { Tomorrow(it) }
         }
     }
-    EfFooter { EfButton(s.pick("Xong", "Done"), close, Modifier.weight(1f), EfIcons.Check) }
+    EfFooter { EfButton(s.pick("Xong", "Done"), close, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large) }
 }
 
 /** The clock and battery stand on yellow here, whatever the surface of the app. */

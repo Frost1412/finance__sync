@@ -174,7 +174,7 @@ fun CardsScreen(state: Snapshot, today: LocalDate, act: CardActions) {
         EfHeader(s.cardsTitle) { EfHeaderButton(EfIcons.Settings, s.settingsTitle, act.settings) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
             if (state.cards.isEmpty()) item("empty") {
-                EfEmpty(s.pick("Chưa có thẻ nào", "No cards yet"), Modifier.padding(top = 40.dp), s.cardsEmptyHint, EfIcons.CreditCard, s.addCard, EfIcons.Plus, act.add)
+                EfEmpty(s.pick("Chưa có thẻ nào", "No cards yet"), Modifier.fillParentMaxHeight(.9f), s.cardsEmptyHint, EfIcons.CreditCard, s.addCard, EfIcons.Plus, act.add)
             }
             itemsIndexed(state.cards, key = { _, card -> card.id }) { index, card ->
                 val last = index == state.cards.lastIndex
@@ -196,7 +196,7 @@ fun CardsScreen(state: Snapshot, today: LocalDate, act: CardActions) {
                         converted?.let { Quietly(it) }
                         schedule?.let { Text(it, color = if (urgent) Ef.colors.dangerText else Ef.colors.textMuted, style = EfType.uiStrong) }
                     }
-                    if (last) Slot(s.addCard, act.add)
+                    if (last) Slot(s.addCard, over = converted == null && schedule == null, act.add)
                 }
             }
             val unknown = state.index.unassigned
@@ -231,13 +231,13 @@ private fun startingShare(card: WalletCard, value: Long): Float? =
 private fun startingBalance(card: WalletCard, value: Long, s: AppStrings): String? =
     moneyText(card.initial, card.currency).takeIf { card.prepaid && card.initial > 0 && value <= card.initial }?.let { s.pick("trên $it", "of $it") }
 
-/** The edge of the wallet, laid over the foot of the last card; pressing it adds one. */
+/** The edge of the wallet, laid [over] the foot of the last card unless something stands between them; pressing it adds one. */
 @Composable
-private fun Slot(label: String, add: () -> Unit) {
+private fun Slot(label: String, over: Boolean, add: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Row(
-        Modifier.pullUp(8.dp).efBleed(8.dp).fillMaxWidth().clickable(source, null, role = Role.Button, onClick = add).efFocusRing(source, 4.dp)
+        (if (over) Modifier.pullUp(8.dp).efBleed(8.dp) else Modifier).fillMaxWidth().clickable(source, null, role = Role.Button, onClick = add).efFocusRing(source, 4.dp)
             .efShadow(.42f, 4.dp, (-5).dp, 12.dp).clip(RoundedCornerShape(4.dp)).background(if (pressed) EfFill.slate else EfFill.band)
             .efHatch(Color.White.copy(alpha = .07f), 4.dp)
             .drawBehind { drawRect(Color.White.copy(alpha = .3f), size = Size(size.width, 1.dp.toPx())) }
@@ -283,7 +283,7 @@ internal fun CardFace(
             if (!blank) {
                 Text(name, color = stock.ink, style = if (compact) NAME_SMALL else NAME, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (prepaid) s.prepaidCaps else s.postpaidCaps, color = stock.quiet, style = TYPE, maxLines = 1)
-                LabelScale { EfNumber(value, label, size = digits, ink = stock.ink, chip = stock.ink, onChip = stock.top) }
+                LabelScale { EfNumber(value, label, size = digits, ink = stock.ink, chip = stock.ink, onChip = stock.top, share = if (compact) .58f else 1f) }
                 Text(whole ?: code, color = EfFill.ink, style = if (whole != null) EfType.ui.tabular() else if (compact) CODE_SMALL else CODE, maxLines = 1)
             }
         },
@@ -304,9 +304,9 @@ internal fun CardFace(
                 clipPath(band) { lines?.let { drawImage(it, colorFilter = tint) } }
                 print.word?.let {
                     drawChip(Offset(size.width - 60 * dp, 18 * dp))
-                    // Only the part of a wide bar code that shows through a 64 dp window.
+                    // Only the part of a wide bar code that shows through a 64 dp window. A small card has no room beside the chip.
                     val left = it.x + 35.5f * dp
-                    clipRect(left, 0f, left + 36.5f * dp, size.height) { drawBarcode(stock.quiet.copy(alpha = .55f), Offset(left, it.y - 3.5f * dp), 7 * dp) }
+                    if (left + 36.5f * dp < size.width - 68 * dp) clipRect(left, 0f, left + 36.5f * dp, size.height) { drawBarcode(stock.quiet.copy(alpha = .55f), Offset(left, it.y - 3.5f * dp), 7 * dp) }
                 }
                 share?.let {
                     val row = Rect(18 * dp, size.height - 26 * dp, size.width - 18 * dp, size.height - 16 * dp)
@@ -318,7 +318,8 @@ internal fun CardFace(
     ) { parts, constraints ->
         val width = constraints.maxWidth
         val least = (if (compact) 146 else 226).dp.roundToPx()
-        val head = width * if (compact) .82f else .85f
+        // The chip stands on the band as a whole.
+        val head = if (compact) minOf(width * .82f, width - 58.dp.toPx()) else width * .85f
         var foot = width * if (compact) .58f else .62f
         if (parts.isEmpty()) {
             print = Print(head, foot)
@@ -539,9 +540,12 @@ private fun EntryBar(entry: Entry, today: LocalDate, modifier: Modifier, open: (
     val gone = entry.effectiveKind == Kind.VOID
     val incoming = entry.effectiveKind == Kind.REFUND || entry.effectiveKind == Kind.INCOME
     val day = dayStamp(LocalDate.parse(entry.date), today)
+    val amount = (if (incoming) "+" else "") + moneyText(entry.amount, entry.currency)
+    val room = rememberBarRoom()
+    val note = (if (gone) s.voidedLabel + " · " + day else day).takeIf { gone || room.forNote(entry.merchant, it, amount, keep = if (entry.split) 122.dp else 96.dp) }
     EfBar(entry.merchant, modifier, efCategoryIcon(entry.category), muted = gone, onClick = open) {
         LineEnd(
-            if (gone) s.voidedLabel + " · " + day else day, (if (incoming) "+" else "") + moneyText(entry.amount, entry.currency),
+            note, amount,
             if (gone) Ef.colors.textMuted else if (incoming) Ef.colors.successText else Ef.colors.text,
         ) { if (entry.split) Icon(EfIcons.Split, s.splitSuffix, Modifier.size(14.dp), Ef.colors.textMuted) }
     }
@@ -558,17 +562,21 @@ private fun FundBar(fund: Fund, currency: String, today: LocalDate, open: (Strin
     // The note the ledger writes by itself says no more than the kind does.
     val note = fund.note.takeUnless { it.isBlank() || it == "Khớp số dư thực tế" }
     val amount = moneyText(fund.amount, currency).replace('-', '−')
+    val title = if (note == null) kind else "$kind · $note"
+    val signed = if (fund.correction && fund.amount > 0) "+$amount" else amount
+    val day = dayStamp(LocalDate.parse(fund.date), today)
+    val room = rememberBarRoom()
     EfBar(
-        if (note == null) kind else "$kind · $note", LINE, if (fund.correction) EfIcons.Check else EfIcons.Plus, onClick = fund.entry?.let { { open(it) } },
-    ) { LineEnd(dayStamp(LocalDate.parse(fund.date), today), if (fund.correction && fund.amount > 0) "+$amount" else amount, Ef.colors.text) }
+        title, LINE, if (fund.correction) EfIcons.Check else EfIcons.Plus, onClick = fund.entry?.let { { open(it) } },
+    ) { LineEnd(day.takeIf { room.forNote(title, it, signed, keep = 96.dp) }, signed, Ef.colors.text) }
 }
 
 /** The end of a bar when a sign has to stand before the day. */
 @Composable
-private fun LineEnd(note: String, amount: String, ink: Color, sign: @Composable () -> Unit = {}) =
+private fun LineEnd(note: String?, amount: String, ink: Color, sign: @Composable () -> Unit = {}) =
     Row(Modifier.padding(end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         sign()
-        Text(note, color = Ef.colors.textMuted, style = EfType.ui.tabular(), maxLines = 1)
+        note?.let { Text(it, color = Ef.colors.textMuted, style = EfType.ui.tabular(), maxLines = 1) }
         Text(amount, color = ink, style = EfType.barStrong.tabular(), maxLines = 1)
     }
 

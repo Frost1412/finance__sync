@@ -344,6 +344,18 @@ fun EfLoading(label: String, modifier: Modifier = Modifier, progress: Float? = n
 fun EfEmpty(
     title: String, modifier: Modifier = Modifier, hint: String? = null, icon: ImageVector? = null, action: String? = null,
     actionIcon: ImageVector? = null, onAction: () -> Unit = {},
+) = Notice(title, modifier, hint, icon, action, actionIcon, onAction, signs = true)
+
+/** The same for a place that is not empty but waiting, so without the signs for "nothing here" beside the title. */
+@Composable
+fun EfWaiting(
+    title: String, modifier: Modifier = Modifier, hint: String? = null, icon: ImageVector? = null, action: String? = null,
+    actionIcon: ImageVector? = null, onAction: () -> Unit = {},
+) = Notice(title, modifier, hint, icon, action, actionIcon, onAction, signs = false)
+
+@Composable
+private fun Notice(
+    title: String, modifier: Modifier, hint: String?, icon: ImageVector?, action: String?, actionIcon: ImageVector?, onAction: () -> Unit, signs: Boolean,
 ) {
     val colors = Ef.colors
     Box(modifier.fillMaxWidth().heightIn(min = 200.dp), Alignment.Center) {
@@ -352,7 +364,7 @@ fun EfEmpty(
             Modifier.padding(horizontal = 8.dp, vertical = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
             Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
         ) {
-            EmptyTitle(title)
+            EmptyTitle(title, signs = signs)
             hint?.let { Text(it, Modifier.widthIn(max = 352.dp), color = colors.textMuted, style = EfType.ui, textAlign = TextAlign.Center) }
             action?.let { EfButton(it, onAction, Modifier.padding(top = 12.dp), actionIcon, EfTone.Secondary) }
         }
@@ -377,24 +389,26 @@ private fun EmptyDash(modifier: Modifier) {
         val hatch = efHatch(ink, 2.6.dp, .8.dp)
         val dp = 1.dp.toPx()
         onDrawBehind {
+            // Two stumps beside a long title would look like dirt.
+            if (size.width < 30 * dp) return@onDrawBehind
             drawRect(ink, Offset(0f, 1.5f * dp), Size(5 * dp, dp))
             drawRect(ink, Offset(size.width - 5 * dp, 1.5f * dp), Size(5 * dp, dp))
-            if (size.width > 18 * dp) drawRect(hatch, Offset(9 * dp, 0f), Size(size.width - 18 * dp, size.height))
+            drawRect(hatch, Offset(9 * dp, 0f), Size(size.width - 18 * dp, size.height))
         }
     })
 }
 
 @Composable
-private fun EmptyTitle(title: String, modifier: Modifier = Modifier, underline: Boolean = true) {
+private fun EmptyTitle(title: String, modifier: Modifier = Modifier, underline: Boolean = true, signs: Boolean = true) {
     val colors = Ef.colors
     Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Icon(EfIcons.Empty, null, Modifier.size(20.dp), colors.text)
+        if (signs) Icon(EfIcons.Empty, null, Modifier.size(20.dp), colors.text)
         Text(
             title, Modifier.weight(1f, fill = false).drawBehind {
                 if (underline) drawRect(colors.borderControl, Offset(size.width * .06f, size.height - 2.dp.toPx()), Size(size.width * .92f, 2.dp.toPx()))
             }.padding(bottom = if (underline) 4.dp else 0.dp),
             style = EfType.body, textAlign = TextAlign.Center,
         )
-        Icon(EfIcons.Empty, null, Modifier.size(20.dp), colors.text)
+        if (signs) Icon(EfIcons.Empty, null, Modifier.size(20.dp), colors.text)
     }
 }

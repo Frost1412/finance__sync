@@ -134,6 +134,8 @@ private fun RemoteViews.stage(context: Context, width: Float, height: Float, val
         val dp = context.density
         val (w, h) = this.width.toFloat() to this.height.toFloat()
         slab(context, if (corner) quad(w, h * .5f, w, h, w * .2f, h, w * .62f, h * .5f) else quad(lean * dp, 0f, w, 0f, w, h, 0f, h), paint)
+        // Too low for both: the label would cover the sign.
+        if (corner && height < 96) return@picture
         val size = if (corner) height * .3f else minOf(height * .62f, across * .56f)
         translate((across - size - if (corner) 13 else 14) * dp, if (corner) (height * .75f - size / 2) * dp else (height - size) / 2 * dp)
         sign(icon, size * dp, paint)

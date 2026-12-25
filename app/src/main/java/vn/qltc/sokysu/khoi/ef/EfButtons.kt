@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,7 +38,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -86,10 +84,7 @@ fun EfButton(
     val ruled = line && size != EfSize.Small
     Layout(
         content = {
-            Text(
-                label, color = ink, style = EfType.uiStrong, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                textAlign = if (glyph == null && !ruled) TextAlign.Center else TextAlign.End,
-            )
+            EfFitText(label, ink, align = if (glyph == null && !ruled) TextAlign.Center else TextAlign.End)
             if (glyph != null) Box(
                 Modifier.size(disc).background(if (enabled) ink else Color.Transparent, CircleShape), Alignment.Center,
             ) { Glyph(glyph, disc * .74f, if (enabled) fill else ink, busy) }

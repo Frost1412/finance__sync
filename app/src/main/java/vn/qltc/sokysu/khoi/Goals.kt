@@ -1,5 +1,6 @@
 package vn.qltc.sokysu.khoi
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,8 +62,8 @@ import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Saving
 import vn.qltc.sokysu.data.allOrOwn
 import vn.qltc.sokysu.data.amountsText
-import vn.qltc.sokysu.data.challenges
 import vn.qltc.sokysu.data.currencyChoices
+import vn.qltc.sokysu.data.fractionDigits
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.typeAmount
@@ -81,6 +83,7 @@ import vn.qltc.sokysu.khoi.ef.EfGauge
 import vn.qltc.sokysu.khoi.ef.EfHeader
 import vn.qltc.sokysu.khoi.ef.EfHeaderButton
 import vn.qltc.sokysu.khoi.ef.EfIcons
+import vn.qltc.sokysu.khoi.ef.EfKeypad
 import vn.qltc.sokysu.khoi.ef.EfMood
 import vn.qltc.sokysu.khoi.ef.EfNumber
 import vn.qltc.sokysu.khoi.ef.EfNumberTone
@@ -120,7 +123,12 @@ fun GoalsScreen(
                 EfHeaderButton(EfIcons.Help, explain, { help = true })
             }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
-                item("overall") { if (budget == null) NoLimit { edit(Goal(view.currency, amount = 0)) } else WholeMonth(budget) { edit(budget.goal) } }
+                item("overall") {
+                    // With nothing below it but two short offers, the empty block takes the room that would stay blank under them.
+                    val bare = view.otherBudgets.isEmpty() && view.categoryBudgets.isEmpty() && savings.isEmpty()
+                    if (budget == null) NoLimit(if (bare) Modifier.fillParentMaxHeight(.42f) else Modifier) { edit(Goal(view.currency, amount = 0)) }
+                    else WholeMonth(budget) { edit(budget.goal) }
+                }
                 if (unpriced.isNotEmpty()) item("rates") {
                     Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(EfSpace.bars)) {
                         unpriced.forEach {
@@ -132,7 +140,7 @@ fun GoalsScreen(
                 if (view.otherBudgets.isNotEmpty()) {
                     item("others") { EfSection(s.pick("Loại tiền có hạn mức riêng", "Currencies with their own limit")) }
                     itemsIndexed(view.otherBudgets, { _, it -> "overall-" + it.goal.currency }) { _, it ->
-                        LimitBar(it, s.pick("Cả tháng", "Whole month") + " · " + it.goal.currency, null) { edit(it.goal) }
+                        LimitBar(it, s.pick("Cả tháng", "Whole month"), null) { edit(it.goal) }
                     }
                 }
                 item("by-category") {
@@ -174,7 +182,7 @@ fun budgetNote(budget: BudgetStatus, s: AppStrings): String? {
     else s.pick("Chưa tính $parts: thiếu tỷ giá $missing", "Not counting $parts: no rate for $missing yet")
 }
 
-private fun BudgetStatus.figures() = Figures(goal.currency, approx)
+private fun BudgetStatus.figures(s: AppStrings) = Figures(goal.currency, s, approx)
 
 /** Yellow is money used, the mark is where the calendar stands: yellow behind the mark means there is room. */
 @Composable
@@ -187,10 +195,10 @@ internal fun LimitGauge(budget: BudgetStatus, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NoLimit(set: () -> Unit) {
+private fun NoLimit(modifier: Modifier, set: () -> Unit) {
     val s = LocalStrings.current
     EfEmpty(
-        s.pick("Chưa có hạn mức tháng", "No monthly limit yet"),
+        s.pick("Chưa có hạn mức tháng", "No monthly limit yet"), modifier,
         hint = s.pick("Đặt một con số cho cả tháng. Sổ sẽ chia thành số tiền còn chi được mỗi ngày.", "Set one figure for the month. The ledger turns it into what you can still spend each day."),
         icon = EfIcons.Target, action = s.pick("Đặt hạn mức tháng", "Set a monthly limit"), actionIcon = EfIcons.Plus, onAction = set,
     )
@@ -200,15 +208,18 @@ private fun NoLimit(set: () -> Unit) {
 @Composable
 private fun WholeMonth(budget: BudgetStatus, edit: () -> Unit) = Column {
     val s = LocalStrings.current
-    val money = budget.figures()
+    val money = budget.figures(s)
     val pace = money.full(budget.allowance)
+    val days = s.days(budget.daysLeft)
     SlabHero(
         198.dp, .8f, .56f, at = DpOffset(28.dp, 14.dp), slabAtStart = true,
-        lines = listOf(
+        // Beyond the limit there is no pace left to keep, only days to get through.
+        lines = if (budget.over) listOf(s.pick("Hết hạn mức", "Limit used up"), days, s.pick("nữa mới hết tháng", "left this month")) else listOf(
             s.pick("Giữ nhịp mỗi ngày", "To stay on pace, a day"), pace,
             if (budget.daysLeft == 1) s.pick("trong hôm nay", "for today") else s.pick("trong ${budget.daysLeft} ngày còn lại", "for the ${budget.daysLeft} days left"),
         ),
-        spoken = s.pick("Để giữ nhịp, chi khoảng $pace mỗi ngày từ hôm nay.", "To stay on pace, spend about $pace a day from today."),
+        spoken = if (budget.over) s.pick("Đã hết hạn mức, còn $days nữa mới hết tháng.", "The limit is used up with $days left this month.")
+        else s.pick("Để giữ nhịp, chi khoảng $pace mỗi ngày từ hôm nay.", "To stay on pace, spend about $pace a day from today."),
     ) {
         EfNumber(
             money.full(abs(budget.remaining)), if (budget.over) s.pick("ĐÃ VƯỢT HẠN MỨC", "OVER THE LIMIT") else s.pick("CÒN LẠI THÁNG NÀY", "LEFT THIS MONTH"),
@@ -218,7 +229,7 @@ private fun WholeMonth(budget: BudgetStatus, edit: () -> Unit) = Column {
     LimitGauge(budget)
     FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) {
         Sum(s.pick("Đã chi", "Spent"), money.full(budget.spent), if (budget.tight) s.pick("hơi nhanh", "a bit fast") else "")
-        Sum(s.pick("Hạn mức", "Limit"), Figures(budget.goal.currency).exact(budget.limit))
+        Sum(s.pick("Hạn mức", "Limit"), Figures(budget.goal.currency, s).exact(budget.limit))
     }
     listOfNotNull(firstMonthNote(budget, s), budgetNote(budget, s)).forEach { Quietly(it, Modifier.padding(top = 4.dp)) }
     EfButton(s.pick("Đổi hạn mức tháng", "Change monthly limit"), edit, Modifier.fillMaxWidth().padding(top = 14.dp), EfIcons.Edit, EfTone.Secondary, EfSize.Large)
@@ -235,11 +246,11 @@ private fun Sum(name: String, amount: String, note: String = "") = Row(Modifier.
 @Composable
 private fun LimitBar(budget: BudgetStatus, title: String, icon: ImageVector?, selected: Boolean = false, edit: () -> Unit) {
     val s = LocalStrings.current
-    val money = budget.figures()
+    val money = budget.figures(s)
     val left = money.beside(abs(budget.remaining))
     val figure = if (budget.over) s.pick("Vượt $left", "$left over") else s.pick("Còn $left", "$left left")
-    val ratio = "${money.brief(budget.spent)} / ${Figures(budget.goal.currency).brief(budget.limit).removeSuffix("${NumberStyle.current.decimal}00")}"
-    val fits = rememberBarRoom().forNote(title, ratio, figure, keep = 120.dp)
+    val ratio = "${money.brief(budget.spent)} / ${Figures(budget.goal.currency, s).brief(budget.limit).removeSuffix("${NumberStyle.current.decimal}00")}"
+    val fits = rememberBarRoom().forNote(title, ratio, figure)
     Column(Modifier.padding(bottom = 12.dp)) {
         EfBar(
             title, icon = icon, lead = if (icon == null) unitOf(budget.goal.currency) else null, note = ratio.takeIf { fits }, selected = selected, onClick = edit,
@@ -251,7 +262,7 @@ private fun LimitBar(budget: BudgetStatus, title: String, icon: ImageVector?, se
     }
 }
 
-/** Same keypad as a new expense. Three levels come from the user's own past months, one tap each. */
+/** Same keys as a new expense, larger while there is no category to pick. Three levels come from the user's own past months, one tap each. */
 @Composable
 fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, today: LocalDate, close: () -> Unit) {
     val s = LocalStrings.current
@@ -269,10 +280,15 @@ fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, to
         view.exchange.allOrOwn(values.filter { watches(Goal(currency, category, 0), state.goals, view.currency, it.currency) }, currency)
     }
     val usual = remember(counted, category) { usualMonth(counted, currency, category, today) }
-    val money = Figures(currency, approx = counted.any { it.entry.currency != currency })
+    val money = Figures(currency, s, approx = counted.any { it.entry.currency != currency })
     val leave = { if (!work.busy) close() }
     val ready = amount.any { it in '1'..'9' }
-    val low = LocalConfiguration.current.screenHeightDp < 780
+    val screen = LocalConfiguration.current.screenHeightDp
+    val low = screen < 780
+    // Without the categories the number would stand over a large blank: it grows, and so do the levels and the keys below.
+    val roomy = goal.overall || existing
+    val keys = if (roomy) (44 + (screen - 640) / 10f).dp.coerceIn(42.dp, 72.dp) else if (screen < 640) 42.dp else if (low) 44.dp else 50.dp
+    val host = LocalView.current
     Overlay(leave) {
         EfHeader(
             if (goal.overall) s.pick("Hạn mức tháng", "Monthly limit") else s.pick("Hạn mức danh mục", "Category limit"),
@@ -280,9 +296,9 @@ fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, to
         )
         UnderHero(if (low) 116.dp else 150.dp, Modifier.weight(1f), hero = {
             BoxWithConstraints(Modifier.padding(horizontal = EfSpace.gutter), propagateMinConstraints = true) {
-                val above = if (maxHeight < 150.dp) 12.dp else 20.dp
+                val above = if (maxHeight < 150.dp) 12.dp else if (roomy && maxHeight > 210.dp) 36.dp else 20.dp
                 // As large as fits between the header and the line at the foot.
-                val digits = ((maxHeight - above - 63.dp) / .8f).coerceIn(48.dp, 92.dp)
+                val digits = ((maxHeight - above - 63.dp) / .8f).coerceIn(48.dp, if (roomy) 116.dp else 92.dp)
                 val picture = minOf(128.dp, maxHeight - 12.dp)
                 SlabHero(
                     0.dp, .76f, .54f, at = DpOffset(24.dp, above), startWidth = .62f,
@@ -309,20 +325,21 @@ fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, to
                     Quietly(s.pick("Chưa đủ một tháng dữ liệu để gợi ý. Nhập con số bạn thấy hợp lý, đổi lúc nào cũng được.",
                         "There is not a full month of data to suggest from yet. Enter what feels right, you can change it any time."))
                 } else Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).selectableGroup(), Arrangement.spacedBy(8.dp)) {
-                    val names = listOf(s.pick("Nhẹ nhàng", "Gentle") to 5, s.pick("Vừa sức", "Steady") to 10, s.pick("Thử thách", "Bold") to 20)
-                    names.zip(challenges(usual, currency)).forEach { (level, value) ->
+                    listOf(s.pick("Nhẹ nhàng", "Gentle") to 5, s.pick("Vừa sức", "Steady") to 10, s.pick("Thử thách", "Bold") to 20).forEach { (name, percent) ->
+                        val value = lessThanUsual(usual, percent)
                         val text = wholeAmount(value, currency)
-                        Level(level.first, Figures(currency).exact(value), s.pick("Bớt ${level.second}%", "${level.second}% less"), text == amount, low, Modifier.weight(1f)) { amount = text; replace = true }
+                        Level(name, Figures(currency, s).exact(value), s.pick("Bớt $percent%", "$percent% less"), text == amount, low, roomy, Modifier.weight(1f)) { amount = text; replace = true }
                     }
                 }
             }
         }
         if (work.error.isNotBlank()) EfAlert(work.error, EfMood.Danger, Modifier.padding(horizontal = EfSpace.gutter).padding(top = 8.dp))
         Box(Modifier.padding(horizontal = EfSpace.gutter, vertical = if (low) 8.dp else 12.dp)) {
-            Keypad(currency) { key ->
-                amount = typeAmount(if (replace && key != BACKSPACE) "" else amount, key, currency)
+            EfKeypad({ pressed ->
+                host.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                amount = typeAmount(if (replace && pressed != BACKSPACE) "" else amount, if (pressed == ".") "," else pressed, currency)
                 replace = false
-            }
+            }, extra = if (fractionDigits(currency) == 0) "000" else NumberStyle.current.decimal.toString(), keyHeight = keys)
         }
         EfFooter {
             EfButton(if (ready) s.pick("Lưu hạn mức", "Save limit") else s.pick("Nhập số tiền", "Enter an amount"), {
@@ -337,6 +354,16 @@ fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, to
         if (it != currency) { currency = it; amount = ""; replace = false }
         choosing = false
     }
+}
+
+/**
+ * [percent] less than [usual], as round as it can be while it still is that much less. `challenges` rounds further down, which can
+ * make two levels the same figure and none of them the percentage written under it.
+ */
+internal fun lessThanUsual(usual: Long, percent: Int): Long {
+    val target = usual * (100 - percent) / 100
+    return generateSequence(1L) { it * 10 }.takeWhile { it <= target }.flatMap { sequenceOf(it, it * 2, it * 5) }
+        .map { step -> (target + step / 2) / step * step }.lastOrNull { abs(it - target) * 200 < usual } ?: target
 }
 
 /** Below the amount: the currency it is in, or the way to drop the limit. */
@@ -361,7 +388,7 @@ internal fun wholeAmount(amount: Long, currency: String): String = typedAmount(a
 
 /** A paper card: name, amount, and how much less than usual it is. */
 @Composable
-private fun Level(name: String, amount: String, less: String, selected: Boolean, low: Boolean, modifier: Modifier, click: () -> Unit) {
+private fun Level(name: String, amount: String, less: String, selected: Boolean, low: Boolean, roomy: Boolean, modifier: Modifier, click: () -> Unit) {
     val frame = if (Ef.colors.dark) EfFill.accent else EfFill.ink
     Column(
         modifier.selectable(selected, null, null, role = Role.RadioButton, onClick = click)
@@ -373,7 +400,7 @@ private fun Level(name: String, amount: String, less: String, selected: Boolean,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(name, Modifier.padding(top = if (low) 2.dp else 4.dp), color = EfFill.ink, style = CARD, maxLines = 1)
-        EfFixedText(amount, EfFill.ink, 26.dp, if (low) 28.dp else 34.dp, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+        EfFixedText(amount, EfFill.ink, if (roomy) 32.dp else 26.dp, (if (low) 28.dp else 34.dp) + (if (roomy) 14.dp else 0.dp), Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         Text(
             less, Modifier.fillMaxWidth().background(if (selected) EfFill.accent else EfFill.slate).padding(vertical = if (low) 0.dp else 1.dp), color = if (selected) EfFill.ink else EfFill.onGroove,
             style = CARD, textAlign = TextAlign.Center, maxLines = 1,

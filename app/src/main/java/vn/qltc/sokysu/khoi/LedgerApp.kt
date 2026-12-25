@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -62,6 +63,7 @@ import vn.qltc.sokysu.data.newId
 import vn.qltc.sokysu.data.reportIn
 import vn.qltc.sokysu.data.startingIn
 import vn.qltc.sokysu.khoi.ef.EfFill
+import vn.qltc.sokysu.khoi.ef.EfFitText
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfMood
 import vn.qltc.sokysu.khoi.ef.EfMotion
@@ -370,9 +372,12 @@ private fun DemoStrip(s: AppStrings, exit: () -> Unit) = EfSurface(dark = true) 
         Modifier.fillMaxWidth().background(EfFill.band).efHatch(EfFill.accent.copy(alpha = .16f)).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(s.demoBadge, Modifier.weight(1f), color = EfFill.accent, style = EfType.section, maxLines = 1)
+        // The yellow button of the bar below stands up into the middle of this strip.
+        val beside = (LocalConfiguration.current.screenWidthDp / 2 - 34 - 16 - 8).dp
+        EfFitText(s.demoBadge, EfFill.accent, Modifier.widthIn(max = beside), EfType.section)
+        Spacer(Modifier.weight(1f))
         Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = exit).padding(horizontal = 12.dp), Alignment.Center) {
-            Text(s.exitDemo, color = EfFill.white, style = EfType.section, maxLines = 1)
+            EfFitText(s.exitDemo, EfFill.white, Modifier.widthIn(max = beside), EfType.section)
         }
     }
 }

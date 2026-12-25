@@ -92,6 +92,7 @@ import vn.qltc.sokysu.khoi.ef.efBleed
 import vn.qltc.sokysu.khoi.ef.efHatch
 import vn.qltc.sokysu.khoi.ef.efStyle
 import vn.qltc.sokysu.khoi.ef.tabular
+import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
 
 /** `moneyText` keeps a number and its sign together with this space. */
@@ -102,7 +103,7 @@ private val DECIMALS = NumberStyle.entries.associateWith { Regex("[${it.decimal}
 internal fun unitOf(currency: String) = moneyText(0, currency).substringAfterLast(GAP)
 
 /** Amounts of one currency in every length this page needs, each marked once it rests on an exchange rate. */
-internal class Figures(val currency: String, approx: Boolean = false) {
+internal class Figures(val currency: String, private val s: AppStrings, approx: Boolean = false) {
     private val mark = if (approx) "≈" else ""
 
     /** "≈9.375,33 €": the sign stays glued to the number, so a big figure can still be split into digits and cents. */
@@ -115,13 +116,15 @@ internal class Figures(val currency: String, approx: Boolean = false) {
         repeat(fractionDigits(currency)) { unit *= 10 }
         return exact((amount.toDouble() / unit).roundToLong() * unit)
     }
+    /** Without a currency, for an axis: "250", "3 tr". `compactMoney` writes "tr" and "tỷ" in every language; in English they are "M" and "B". */
+    fun compact(amount: Long) = compactMoney(amount, currency).replace(" tr", s.pick("${GAP}tr", "M")).replace(" tỷ", s.pick("${GAP}tỷ", "B"))
     /** Second in a line that already carries the currency; from a million on "1,3 tr". */
-    fun brief(amount: Long) = if (vast(amount)) mark + (if (amount < 0) "−" else "") + compactMoney(abs(amount), currency) else full(amount).substringBeforeLast(GAP)
+    fun brief(amount: Long) = if (vast(amount)) mark + (if (amount < 0) "−" else "") + compact(abs(amount)) else full(amount).substringBeforeLast(GAP)
     /** Beside a sentence that must stay readable: whole up to a million, then "3,1 tr". */
-    fun beside(amount: Long, sign: String = "") = if (vast(amount)) mark + sign + compactMoney(amount, currency) else full(amount, sign)
+    fun beside(amount: Long, sign: String = "") = if (vast(amount)) mark + sign + compact(amount) else full(amount, sign)
     private fun vast(amount: Long) = abs(decimal(amount, currency).toDouble()) >= 1_000_000
     /** Next to a line in a chart. */
-    fun short(amount: Long) = exact(amount).takeIf { it.length <= 8 } ?: (mark + compactMoney(amount, currency))
+    fun short(amount: Long) = exact(amount).takeIf { it.length <= 8 } ?: (mark + compact(amount))
 }
 
 /** Tells how much of a one-line bar is left for its words, so that what helps least can go first on a small phone or with large text. */
@@ -129,7 +132,7 @@ internal class BarRoom(private val measurer: TextMeasurer, private val density: 
     private fun wide(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
 
     /** A note may stand beside [title] while at least [keep] of the title, or all of it, can still be read. */
-    fun forNote(title: String, note: String, amount: String, keep: Dp = 72.dp): Boolean = with(density) {
+    fun forNote(title: String, note: String, amount: String, keep: Dp = 120.dp): Boolean = with(density) {
         (width - 100).dp.toPx() - wide(note, EfType.uiStrong) - wide(amount, EfType.barStrong) >= minOf(wide(title, EfType.bar).toFloat(), keep.toPx())
     }
 
@@ -145,15 +148,22 @@ internal fun rememberBarRoom(): BarRoom {
     return remember(measurer, density, width) { BarRoom(measurer, density, width) }
 }
 
-/** A bar whose title is a sentence: it takes a second line rather than lose its end. */
+/** A bar whose title is a sentence: it takes more lines rather than lose its end. [more] follows the title behind a dot, or on a line of its own. */
 @Composable
 internal fun SentenceBar(
-    title: String, amount: String, icon: ImageVector? = null, lead: String? = null, note: String? = null, selected: Boolean = false, onClick: (() -> Unit)? = null,
+    title: String, amount: String?, icon: ImageVector? = null, lead: String? = null, note: String? = null, selected: Boolean = false, more: String? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     val room = rememberBarRoom()
     val tail = EfIcons.ChevronRight.takeIf { onClick != null }
-    if (room.forTitle(title, amount)) EfBar(title, icon = icon, lead = lead, note = note?.takeIf { room.forNote(title, it, amount, keep = Dp.Infinity) }, amount = amount, tail = tail, selected = selected, onClick = onClick)
-    else Tile(title, icon = icon, lead = lead, amount = amount, tail = tail, selected = selected, wide = true, height = if (selected) 56.dp else 48.dp, onClick = onClick)
+    val parts = listOfNotNull(title, more)
+    val line = parts.joinToString(" · ")
+    val sum = amount.orEmpty()
+    if (room.forTitle(line, sum)) EfBar(line, icon = icon, lead = lead, note = note?.takeIf { room.forNote(line, it, sum, keep = Dp.Infinity) }, amount = amount, tail = tail, selected = selected, onClick = onClick)
+    else Tile(
+        parts.joinToString("\n"), icon = icon, lead = lead, amount = amount, tail = tail, selected = selected, wide = true, height = if (selected) 56.dp else 48.dp,
+        lines = 3, onClick = onClick,
+    )
 }
 
 /** Shrinks text just enough for the widest of [words] to fit into [room]; larger text would break a word in two. */
@@ -352,8 +362,8 @@ internal fun PaceChart(
     val top = ceil(peak.toDouble() / step).toLong() * step
     val quiet = EfType.tiny.copy(color = colors.textMuted).tabular()
     val plain = EfType.captionStrong.copy(color = colors.text).tabular()
-    val ticks = remember(top, step, money.currency, quiet, measurer) {
-        generateSequence(0L) { it + step }.takeWhile { it <= top }.map { it to measurer.measure(compactMoney(it, money.currency), quiet, softWrap = false) }.toList()
+    val ticks = remember(top, step, money.currency, quiet, measurer, s) {
+        generateSequence(0L) { it + step }.takeWhile { it <= top }.map { it to measurer.measure(money.compact(it), quiet, softWrap = false) }.toList()
     }
     val gutter = with(density) { ticks.maxOf { it.second.size.width } + 8.dp.toPx() }
     val choose by rememberUpdatedState(pick)
@@ -407,7 +417,7 @@ internal fun PaceChart(
             val fan = Path().apply { moveTo(from.x, from.y); lineTo(x(days), y(forecast.high)); lineTo(x(days), y(forecast.low)); close() }
             drawPath(fan, if (colors.dark) EfFill.slab.copy(alpha = .2f) else EfFill.ink.copy(alpha = .16f))
             drawLine(colors.text, from, Offset(x(days), y(forecast.total)), 1.5f * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2 * dp, 3 * dp)))
-            val text = measurer.measure(s.pick("Cuối tháng", "Month end") + " ≈ " + Figures(money.currency).run { if (exact(forecast.total).length > 11) short(forecast.total) else whole(forecast.total) }, plain, softWrap = false)
+            val text = measurer.measure(s.pick("Cuối tháng", "Month end") + " ≈ " + Figures(money.currency, s).run { if (exact(forecast.total).length > 11) short(forecast.total) else whole(forecast.total) }, plain, softWrap = false)
             write(text, size.width - text.size.width, y(forecast.high) - text.size.height - 3 * dp)
         }
         line(now, edge, 5f)

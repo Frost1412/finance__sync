@@ -135,7 +135,7 @@ internal fun FullPage(
     Overlay(leave) {
         EfHeader(title, Modifier.semantics { paneTitle = title }, leading = { EfHeaderButton(EfIcons.Close, Ef.strings.close, leave) }, actions = actions)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = EfSpace.gutter).padding(bottom = 16.dp), content = content)
-        FormError(work, Modifier.padding(horizontal = EfSpace.gutter).padding(bottom = 12.dp))
+        FormError(work, Modifier.padding(horizontal = EfSpace.gutter, vertical = 12.dp))
         keys()
         EfFooter(content = footer)
     }
@@ -145,10 +145,6 @@ internal fun FullPage(
 internal fun FormError(work: FormWork, modifier: Modifier = Modifier) {
     if (work.error.isNotBlank()) EfAlert(work.error, EfMood.Danger, modifier)
 }
-
-/** How much of a form's bars the controls take: a little more once the text is large, or short words would break. */
-@Composable
-private fun controlShare() = if (largeText()) .67f else .57f
 
 /** A field without a visible label of its own; [label] is read aloud. [slim] fits a [ControlBar] and still takes 48 dp to press. */
 @Composable
@@ -264,7 +260,8 @@ fun CardForm(
     var due by rememberSaveable { mutableStateOf(dueRule?.dueDay) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val prepaid = type == CardType.PREPAID.name
-    val share = controlShare()
+    val days = if (prepaid) listOf(s.pick("Ngày reset số dư gốc", "Monthly reset day")) else listOf(s.pick("Ngày chốt sao kê", "Statement day"), s.pick("Hạn thanh toán", "Payment due day"))
+    val fit = rememberFormFit(listOf(s.cardNameField, s.cardTypeField, s.currencyCodeField, s.initialBalanceField) + days)
     FullPage(if (card == null) s.addCardTitle else s.editCardTitle, work, close, footer = {
         EfButton(s.saveCard, {
             work.submit {
@@ -283,6 +280,7 @@ fun CardForm(
     }) {
         val chosen = colors.indexOfFirst { it.first.equals(color, true) }.coerceAtLeast(0)
         val opening = moneyText(runCatching { parseMoney(initial, currency) }.getOrDefault(0), currency)
+        EfSection(s.cardColorField, action = colors[chosen].second, above = 12.dp)
         ColorStack(colors, chosen, s.cardColorField, { color = colors[it].first }) { shade, front ->
             // A small picture of the fields below, so it keeps its size whatever the text setting.
             LabelScale(1f) {
@@ -293,24 +291,24 @@ fun CardForm(
                 )
             }
         }
-        EfSection(s.cardColorField, action = colors[chosen].second)
+        EfSection(s.pick("Thông tin thẻ", "Card details"))
         Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
-            ControlBar(s.cardNameField, share = share) { BoxField(s.cardNameField, name, { name = it }, slim = true) }
-            ControlBar(s.cardTypeField, share = share) {
+            ControlBar(s.cardNameField, fit = fit) { BoxField(s.cardNameField, name, { name = it }, slim = true) }
+            ControlBar(s.cardTypeField, fit = fit) {
                 EfSegmented(CardType.entries.map { s.cardTypeTitle(it == CardType.PREPAID) }, CardType.entries.indexOfFirst { it.name == type }, { type = CardType.entries[it].name }, s.cardTypeField,
                     Modifier.padding(vertical = 4.dp), height = 40.dp)
             }
-            ControlBar(s.currencyCodeField, share = share) { ListPill(currency, s.currencyCodeField) { choosing = true } }
-            if (prepaid) ControlBar(s.initialBalanceField, share = share) {
+            ControlBar(s.currencyCodeField, fit = fit) { ListPill(currency, s.currencyCodeField) { choosing = true } }
+            if (prepaid) ControlBar(s.initialBalanceField, fit = fit) {
                 BoxField(s.initialBalanceField, initial, { initial = it }, slim = true, suffix = moneyText(0, currency).substringAfter('\u00a0'), keyboard = KeyboardType.Decimal)
             }
             if (prepaid) {
-                MonthlyDay(s.pick("Ngày reset số dư gốc", "Monthly reset day"), reset) { reset = it }
+                MonthlyDay(days[0], reset, fit) { reset = it }
                 if (reset != null) EfCheckbox(auto, { auto = it }, label = s.pick("Tự động đúng ngày", "Automatic on reset day"),
                     hint = s.pick("Nếu tắt, bấm Reset khi tiền đã về.", "If off, tap Reset when topped up."))
             } else {
-                MonthlyDay(s.pick("Ngày chốt sao kê", "Statement day"), statement) { statement = it }
-                MonthlyDay(s.pick("Hạn thanh toán", "Payment due day"), due) { due = it }
+                MonthlyDay(days[0], statement, fit) { statement = it }
+                MonthlyDay(days[1], due, fit) { due = it }
                 if (statement != null || due != null) Text(s.pick(
                     "Được nhắc trước $DUE_NOTICE_DAYS ngày nếu đã bật Nhắc chốt sổ trong Cài đặt. Thông báo không hiện số tiền.",
                     "You are reminded $DUE_NOTICE_DAYS days ahead if the evening reminder is on in Settings. Notifications show no amounts.",
@@ -339,11 +337,11 @@ fun CardForm(
 }
 
 @Composable
-private fun MonthlyDay(label: String, current: Int?, choose: (Int?) -> Unit) {
+private fun MonthlyDay(label: String, current: Int?, fit: GroupFit, choose: (Int?) -> Unit) {
     val s = LocalStrings.current
     var open by rememberSaveable { mutableStateOf(false) }
     val unset = s.pick("Không đặt", "Not set")
-    ControlBar(label, share = controlShare()) {
+    ControlBar(label, fit = fit) {
         ListPill(current?.let { s.pick("Ngày $it", "Day $it") } ?: unset, label) { open = true }
     }
     if (open) EfSheet(label, { open = false }) {
@@ -463,7 +461,7 @@ fun ConnectionForm(model: LedgerModel, connection: Connection?, close: () -> Uni
     var token by remember { mutableStateOf(connection?.token.orEmpty()) }
     FullPage(s.sheetsTitle, work, close, footer = {
         if (connection != null) EfButton(
-            s.disconnect, { work.submit { model.configure("", ""); close() } }, Modifier.weight(1f), tone = EfTone.Tertiary, size = EfSize.Large, enabled = !work.busy, line = false,
+            s.disconnect, { work.submit { model.configure("", ""); close() } }, Modifier.weight(1f), EfIcons.Close, EfTone.Tertiary, EfSize.Large, enabled = !work.busy, line = false,
         )
         EfButton(s.saveConnection, { work.submit { model.configure(url, token); close(); model.syncNow() } }, Modifier.weight(if (largeText()) 1.22f else 1f), EfIcons.Check, size = EfSize.Large, busy = work.busy)
     }) {

@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -337,16 +338,17 @@ private fun Page(footer: @Composable RowScope.() -> Unit, body: @Composable Colu
         val room = maxHeight
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) { body(room) }
     }
-    EfFooter(content = footer)
+    // Buttons side by side are equally tall, also when the words of only one take two lines.
+    EfFooter(Modifier.height(IntrinsicSize.Min), content = footer)
 }
 
 @Composable
 private fun RowScope.Main(label: String, icon: ImageVector, enabled: Boolean = true, click: () -> Unit) =
-    EfButton(label, click, Modifier.weight(1f).heightIn(min = 48.dp), icon, size = if (tight) EfSize.Medium else EfSize.Large, enabled = enabled)
+    EfButton(label, click, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), icon, size = if (tight) EfSize.Medium else EfSize.Large, enabled = enabled)
 
 @Composable
 private fun Later(label: String, click: () -> Unit) = EfButton(
-    label, click, Modifier.widthIn(min = 120.dp, max = 160.dp).heightIn(min = 48.dp), tone = EfTone.Tertiary, size = if (tight) EfSize.Medium else EfSize.Large, line = false,
+    label, click, Modifier.widthIn(min = 120.dp, max = 160.dp).fillMaxHeight().heightIn(min = 48.dp), tone = EfTone.Tertiary, size = if (tight) EfSize.Medium else EfSize.Large, line = false,
 )
 
 @Composable
@@ -378,7 +380,8 @@ private fun Poster(text: String, modifier: Modifier = Modifier) {
         val natural = set(most)
         val share = (constraints.maxWidth.toFloat() / natural.maxOf { it.size.width }).coerceAtMost(1f)
         face = if (share == 1f) natural else set(most * share)
-        layout(constraints.maxWidth, (56.dp.toPx() * share * lines.size).roundToInt()) {}
+        // Leaves 7 dp between the dot under an Ạ and the hook over an Ổ on the next line.
+        layout(constraints.maxWidth, (62.dp.toPx() * share * lines.size).roundToInt()) {}
     }
 }
 
@@ -458,9 +461,10 @@ private fun Modifier.nameOnSlab(ink: Color, measurer: TextMeasurer) = clipToBoun
     val tint = ColorFilter.tint(EfFill.ink.copy(alpha = .26f))
     // The language switch keeps its height; the letters take what is left under it.
     val top = 56.dp.toPx()
-    val px = minOf(164.dp.toPx() * size.width / 390.dp.toPx(), (size.height - top) / 516 * 164)
+    val px = minOf(164.dp.toPx() * size.width / 390.dp.toPx(), (size.height - top) / 539 * 164)
     val name = listOf("SỔ", "KÝ", "SỰ").map { measurer.heavy(it, px.toSp(), -.055f) }
-    fun DrawScope.letters(color: Color) = name.forEachIndexed { i, word -> line(word, color, 14.dp.toPx(), top + px * (.134f + .9085f * (i + .5f))) }
+    // Just far enough apart for the acute of Ý to clear the foot of Ổ.
+    fun DrawScope.letters(color: Color) = name.forEachIndexed { i, word -> line(word, color, 14.dp.toPx(), top + px * (.588f + .98f * i)) }
     // Black on a light page either way; drawn in two halves the letters would show a seam.
     val whole = ink == EfFill.ink
     onDrawBehind {
@@ -486,7 +490,7 @@ private fun AskWishes(guide: Guide, save: (Guide) -> Unit, next: () -> Unit) {
     Page({ Continue(next) }) { room ->
         Poster(s.pick("Bạn muốn\nsổ giúp gì?", "What should the\nledger do for you?"), Modifier.padding(top = 4.dp, bottom = 8.dp))
         Note(s.pick("Chọn một hoặc nhiều. Các bước sau đi theo lựa chọn này.", "Pick one or more. The next steps follow your choice."), Modifier.padding(bottom = 18.dp))
-        val tall = ((room - 172.dp - noteHeight(2)) / 2).coerceIn(150.dp, 226.dp)
+        val tall = ((room - 184.dp - noteHeight(2)) / 2).coerceIn(150.dp, 226.dp)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Wish.entries.chunked(2).forEach { pair ->
                 Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
@@ -498,8 +502,8 @@ private fun AskWishes(guide: Guide, save: (Guide) -> Unit, next: () -> Unit) {
                             Wish.CARDS -> s.pick("Theo dõi nhiều thẻ, nhiều loại tiền", "Follow several cards or currencies") to EfIcons.CreditCard
                         }
                         val on = wish in guide.wishes
-                        // A card is wide and low: pushed out as far as the others it would no longer be one.
-                        val shift = if (wish == Wish.CARDS) DpOffset(12.dp, 14.dp) else DpOffset(34.dp, 22.dp)
+                        // A card is wide and low, and a chart needs its arrow and last column: pushed out as far as the others neither would be one.
+                        val shift = when (wish) { Wish.CARDS -> DpOffset(12.dp, 14.dp); Wish.TRACK -> DpOffset(8.dp, 14.dp); else -> DpOffset(34.dp, 22.dp) }
                         WishTile(label, icon, on, tall, shift, Modifier.weight(1f).fillMaxHeight()) {
                             save(guide.copy(wishes = if (on) guide.wishes - wish else guide.wishes + wish))
                         }
@@ -641,16 +645,18 @@ private fun AskCurrency(guide: Guide, save: (Guide) -> Unit, next: (Guide) -> Un
                         Column(
                             Modifier.weight(1f).height(100.dp).selectable(on, null, null, role = Role.RadioButton) { save(guide.withCurrency(code)) }
                                 .semantics { contentDescription = "$code, ${name(code)}" }
-                                .drawBehind {
+                                // The same two parts as the category tiles: the picture turns yellow, the name inverts.
+                                .drawWithContent {
                                     drawRect(if (on) colors.selected else colors.bar)
-                                    if (!on) drawRim(colors.barRim, 0f)
+                                    drawContent()
+                                    drawRim(if (on) colors.controlRim else colors.barRim, 0f)
                                 },
                         ) {
-                            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp), Alignment.Center) {
-                                EfFixedText(currencySign(code, s), if (on) colors.selectedText else colors.text, 30.dp, 30.dp)
+                            Box(Modifier.weight(1f).fillMaxWidth().background(if (on) EfFill.accent else colors.barLead).padding(horizontal = 4.dp), Alignment.Center) {
+                                EfFixedText(currencySign(code, s), if (on) EfFill.ink else colors.text, 30.dp, 30.dp)
                             }
-                            Box(Modifier.fillMaxWidth().heightIn(min = 24.dp).background(if (on) EfFill.accent else colors.barLead), Alignment.Center) {
-                                Text(code, Modifier.clearAndSetSemantics {}, if (on) EfFill.ink else colors.text, style = EfType.captionStrong, maxLines = 1)
+                            Box(Modifier.fillMaxWidth().heightIn(min = 24.dp), Alignment.Center) {
+                                Text(code, Modifier.clearAndSetSemantics {}, if (on) colors.selectedText else colors.text, style = EfType.captionStrong, maxLines = 1)
                             }
                         }
                     }
@@ -783,7 +789,7 @@ private fun AskFirst(log: () -> Unit, skip: () -> Unit) {
         Later(s.pick("Để sau", "Later"), skip)
         Main(s.pick("Ghi khoản đầu tiên", "Log the first one"), EfIcons.Plus, click = log)
     }) { room ->
-        val tall = (room - 166.dp - noteHeight(2)).coerceIn(190.dp, 378.dp)
+        val tall = (room - 178.dp - noteHeight(2)).coerceIn(190.dp, 378.dp)
         Box(
             Modifier.efBleed().fillMaxWidth().height(tall).drawWithCache {
                 val left = slanted(size, 0f to .46f, 0f to .22f)
@@ -874,7 +880,7 @@ private fun Suggestion(move: NextMove, end: (NextMove?) -> Unit) {
     }
     val goes = move != NextMove.CLOSE_DAY
     EfSection(s.pick("Bước tiếp theo", "Next step"))
-    EfBar(text, icon = icon, selected = true, tail = EfIcons.ChevronRight.takeIf { goes }, onClick = { end(move) }.takeIf { goes })
+    SentenceBar(text, null, icon, selected = true, onClick = { end(move) }.takeIf { goes })
     // The one move whose way is not visible from where it leads.
     if (move == NextMove.SPLIT) Note(s.pick("Mở khoản đó trong Nhật ký rồi chọn Chia hóa đơn, sổ chỉ tính phần của bạn.",
         "Open it in the Journal and choose Split bill. Only your share is counted."), Modifier.padding(top = 10.dp))

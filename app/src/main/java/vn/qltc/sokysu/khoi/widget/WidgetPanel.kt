@@ -37,8 +37,6 @@ import vn.qltc.sokysu.widget.WidgetKind
 internal fun addByHand(s: AppStrings) = s.pick("Nhấn giữ một chỗ trống trên màn hình chính, chọn Widget (Tiện ích) rồi tìm Sổ Ký Sự.",
     "Touch and hold an empty spot on the home screen, choose Widgets and look for this app.")
 
-internal fun widgetAmounts(s: AppStrings) = Group(s.pick("Số tiền trên widget", "Amounts on the widget"), listOf(s.pick("Hiện", "Show"), s.pick("Ẩn", "Hide")))
-
 /** What stands for each widget in the list. */
 private val WidgetKind.sign get() = when (this) {
     WidgetKind.DAY -> EfIcons.Target

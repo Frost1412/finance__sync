@@ -58,6 +58,7 @@ fun DebtsScreen(state: Snapshot, receive: (Owed) -> Unit, open: (String) -> Unit
     val names = remember(state.entries) { state.entries.associate { it.id to it.merchant } }
     val line = Modifier.padding(horizontal = EfSpace.gutter)
     val today = remember { LocalDate.now() }
+    val room = rememberBarRoom()
     Column(Modifier.fillMaxSize()) {
         EfHeader(s.pick("Ai còn nợ mình", "Who owes me"), leading = { EfHeaderButton(EfIcons.ArrowLeft, s.back, back) })
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
@@ -82,7 +83,9 @@ fun DebtsScreen(state: Snapshot, receive: (Owed) -> Unit, open: (String) -> Unit
                 }
                 items(who.rows, key = Debt::id) { row ->
                     Column(line) {
-                        EfBar(names[row.entryId].orEmpty(), icon = EfIcons.Bill, note = dayStamp(LocalDate.parse(row.date), today), amount = moneyText(row.left, row.currency),
+                        val name = names[row.entryId].orEmpty()
+                        val left = moneyText(row.left, row.currency)
+                        EfBar(name, icon = EfIcons.Bill, note = dayStamp(LocalDate.parse(row.date), today).takeIf { room.forNote(name, it, left, keep = 110.dp) }, amount = left,
                             tail = EfIcons.ChevronRight, progress = (row.paid.toFloat() / row.amount).takeIf { row.paid > 0 }, onClick = { open(row.entryId) })
                         if (row.paid > 0) Quietly(s.pick("Đã trả ${moneyText(row.paid, row.currency)} trên ${moneyText(row.amount, row.currency)}",
                             "${moneyText(row.paid, row.currency)} of ${moneyText(row.amount, row.currency)} paid"), Modifier.padding(top = EfSpace.x1, bottom = EfSpace.x1))
@@ -91,8 +94,10 @@ fun DebtsScreen(state: Snapshot, receive: (Owed) -> Unit, open: (String) -> Unit
             }
             if (settled.isNotEmpty()) item("settled") { EfSection(s.pick("Đã trả xong", "Settled"), line) }
             items(settled, key = Debt::id) { row ->
-                EfBar("${row.person} · ${names[row.entryId].orEmpty()}", line, EfIcons.CheckCircle, note = dayStamp(LocalDate.parse(row.paidOn), today),
-                    amount = moneyText(row.amount, row.currency), muted = true, onClick = { open(row.entryId) })
+                val name = "${row.person} · ${names[row.entryId].orEmpty()}"
+                val amount = moneyText(row.amount, row.currency)
+                EfBar(name, line, EfIcons.CheckCircle, note = dayStamp(LocalDate.parse(row.paidOn), today).takeIf { room.forNote(name, it, amount, keep = 140.dp) },
+                    amount = amount, muted = true, onClick = { open(row.entryId) })
             }
             item("note") {
                 Text(s.pick("Tiền được trả lại không tính là tiền vào, vì chi tiêu của bạn vốn chỉ tính phần mình. Danh sách này chỉ lưu trên máy.",

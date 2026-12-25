@@ -175,7 +175,8 @@ class TodayTest : AppShots() {
         assertTrue(sees("Đang tải sổ của bạn về"))
         assertFalse(sees("Ghi khoản đầu tiên") || sees("Xem sổ mẫu"))
         visit(ledger(), sync = connected.copy(message = "Không có kết nối tới Google Sheets"))
-        assertTrue(sees("Google Sheets: Không có kết nối tới Google Sheets") && sees("Ghi khoản đầu tiên"))
+        assertTrue(sees("Không có kết nối tới Google Sheets") && sees("Ghi khoản đầu tiên"))
+        assertFalse("Tên dịch vụ không lặp hai lần trong một câu", sees("Google Sheets: "))
     }
 
     @Test fun oneEntryNeedsNoTabs() {

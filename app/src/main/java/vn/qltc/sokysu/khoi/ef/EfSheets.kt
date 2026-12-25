@@ -52,29 +52,39 @@ import androidx.compose.ui.window.DialogProperties
 
 /**
  * A sheet that floats 8 dp off the foot of the screen. Drag it down, press outside, Back or the cross to leave. It scrolls when
- * its content is taller than the screen. Show it while a flag is on and clear the flag in [onDismiss].
+ * its content is taller than the screen, all but the [foot] with its commands. Show it while a flag is on and clear the flag in [onDismiss].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EfSheet(title: String, onDismiss: () -> Unit, modifier: Modifier = Modifier, watermark: ImageVector? = null, content: @Composable ColumnScope.() -> Unit) {
+fun EfSheet(
+    title: String, onDismiss: () -> Unit, modifier: Modifier = Modifier, watermark: ImageVector? = null, foot: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val colors = Ef.colors
     ModalBottomSheet(
         onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RectangleShape,
         containerColor = Color.Transparent, contentColor = colors.text, tonalElevation = 0.dp, scrimColor = colors.scrim, dragHandle = null,
         contentWindowInsets = { WindowInsets(0) },
     ) {
-        // The dimmed screen sets it apart already, and the window would cut a shadow off above it.
-        SheetPanel(title, onDismiss, raised = false, modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(8.dp), watermark, content)
+        val below = WindowInsets.navigationBars.union(WindowInsets.ime)
+        // The strip under the sheet is dark: scraps of the bottom bar would show there otherwise.
+        Box(Modifier.drawBehind { (below.getBottom(this) + 14.dp.toPx()).let { drawRect(EfFill.band, Offset(0f, size.height - it), Size(size.width, it)) } }) {
+            // The dimmed screen sets it apart already, and the window would cut a shadow off above it.
+            SheetPanel(title, onDismiss, raised = false, modifier.windowInsetsPadding(below).padding(8.dp), watermark, foot, content)
+        }
     }
 }
 
 /** The sheet itself, without the dimmed screen behind it. */
 @Composable
 fun EfSheetPanel(title: String, onClose: () -> Unit, modifier: Modifier = Modifier, watermark: ImageVector? = null, content: @Composable ColumnScope.() -> Unit) =
-    SheetPanel(title, onClose, raised = true, modifier, watermark, content)
+    SheetPanel(title, onClose, raised = true, modifier, watermark, null, content)
 
 @Composable
-private fun SheetPanel(title: String, onClose: () -> Unit, raised: Boolean, modifier: Modifier, watermark: ImageVector?, content: @Composable ColumnScope.() -> Unit) {
+private fun SheetPanel(
+    title: String, onClose: () -> Unit, raised: Boolean, modifier: Modifier, watermark: ImageVector?, foot: (@Composable RowScope.() -> Unit)?,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val colors = Ef.colors
     val round = RoundedCornerShape(4.dp)
     Box(
@@ -87,12 +97,13 @@ private fun SheetPanel(title: String, onClose: () -> Unit, raised: Boolean, modi
             .background(colors.surface, round).clip(round),
     ) {
         watermark?.let { EfWatermark(it, Modifier.align(Alignment.BottomEnd).offset(30.dp, 40.dp)) }
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 EfSlashTitle(title, Modifier.weight(1f))
                 EfHeaderButton(EfIcons.Close, Ef.strings.close, onClose, Modifier.offset(x = 14.dp))
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), content = content)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content)
+            foot?.let { EfFooter(insets = WindowInsets(0), content = it) }
         }
     }
 }
@@ -117,14 +128,14 @@ fun <T> EfChoices(options: List<EfOption<T>>, selected: T?, onSelect: (T) -> Uni
 
 /**
  * Asks for one thing before anything else can go on. Paper by default; [dark] for entering or filtering. Put the main command
- * last in [actions] and `Modifier.weight(1f)` on each button.
+ * last in [actions] and `Modifier.weight(1f)` on each button. [flush] leaves the margins to the content.
  */
 @Composable
 fun EfDialog(
-    title: String, onDismiss: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false, closable: Boolean = true,
+    title: String, onDismiss: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false, closable: Boolean = true, flush: Boolean = false,
     actions: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit,
 ) = Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-    EfDialogPanel(title, onDismiss, modifier.padding(16.dp), dark, closable, actions, content)
+    EfDialogPanel(title, onDismiss, modifier.padding(16.dp), dark, closable, flush, actions, content)
 }
 
 /** The usual question: [confirm] does it, [dismiss] leaves everything as it was. */
@@ -143,7 +154,7 @@ fun EfConfirm(
 /** The dialog itself, without the dimmed screen behind it. */
 @Composable
 fun EfDialogPanel(
-    title: String, onClose: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false, closable: Boolean = true,
+    title: String, onClose: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false, closable: Boolean = true, flush: Boolean = false,
     actions: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxWidth().widthIn(max = 400.dp).semantics { paneTitle = title }.efShadow(.48f, 4.dp, 12.dp, 32.dp).clip(RoundedCornerShape(4.dp))) {
@@ -161,7 +172,7 @@ fun EfDialogPanel(
         EfSurface(dark) {
             Column(
                 Modifier.weight(1f, fill = false).fillMaxWidth().background(if (dark) BODY_DARK else EfFill.paper).bodyLines(Ef.colors.text.copy(alpha = .05f))
-                    .verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 32.dp),
+                    .verticalScroll(rememberScrollState()).then(if (flush) Modifier else Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 32.dp)),
                 Arrangement.spacedBy(16.dp), content = content,
             )
         }
@@ -194,7 +205,7 @@ private fun Modifier.bodyLines(ink: Color) = drawWithCache {
 private fun Modifier.dotted() = drawWithCache {
     val step = 7.47.dp.toPx()
     val left = (size.width - step * 9) / 2
-    val top = size.height - 30.4.dp.toPx()
-    val dots = List(3) { y -> List(9) { x -> Offset(left + (x + .5f) * step, top + (y + .5f) * step) } }.flatten()
+    val top = size.height - 18.dp.toPx()
+    val dots = List(2) { y -> List(9) { x -> Offset(left + (x + .5f) * step, top + (y + .5f) * step) } }.flatten()
     onDrawBehind { drawPoints(dots, PointMode.Points, Color(0xFF6A6A6A), 1.5.dp.toPx(), StrokeCap.Round) }
 }

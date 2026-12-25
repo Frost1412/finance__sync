@@ -28,13 +28,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -142,9 +141,9 @@ import vn.qltc.sokysu.khoi.ef.EfKeypad
 import vn.qltc.sokysu.khoi.ef.EfMood
 import vn.qltc.sokysu.khoi.ef.EfNumber
 import vn.qltc.sokysu.khoi.ef.EfPill
-import vn.qltc.sokysu.khoi.ef.EfRadius
 import vn.qltc.sokysu.khoi.ef.EfSection
 import vn.qltc.sokysu.khoi.ef.EfSheet
+import vn.qltc.sokysu.khoi.ef.EfSize
 import vn.qltc.sokysu.khoi.ef.EfSpace
 import vn.qltc.sokysu.khoi.ef.EfTone
 import vn.qltc.sokysu.khoi.ef.EfType
@@ -242,7 +241,7 @@ fun QuickAdd(
                 val paid = card?.name ?: PayMethod.of(method)?.let(s::methodLabel).orEmpty()
                 val at = moment.ifEmpty { null }?.let(LocalDateTime::parse)
                 val time = at?.let(::exact) ?: s.pick("Bây giờ", "Now")
-                Slots {
+                Slots(paid, time) {
                     Tile(
                         paid, Modifier.semantics { contentDescription = "${s.paymentTitle(incoming)}: $paid" }, methodSign(method), tail = EfIcons.CaretDown,
                         role = Role.DropdownList, height = SLOT,
@@ -302,10 +301,12 @@ private fun SaveBar(amount: () -> String, currency: String, busy: Boolean, save:
     val s = LocalStrings.current
     val text = amount()
     val ready = text.any { it in '1'..'9' }
+    // Written as it will stand in the ledger: "46,50" for "46,5", but "12" for "12".
+    val sum = text.trimEnd(',').let { if (',' in it) it.padEnd(it.indexOf(',') + 1 + fractionDigits(currency), '0') else it }
     EfFooter {
         EfButton(
-            if (ready) s.pick("Lưu", "Save") + " " + typedText(text.trimEnd(','), currency) else s.pick("Nhập số tiền", "Enter an amount"),
-            save, Modifier.weight(1f), EfIcons.Check, enabled = ready, busy = busy,
+            if (ready) s.pick("Lưu", "Save") + " " + typedText(sum, currency) else s.pick("Nhập số tiền", "Enter an amount"),
+            save, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, enabled = ready, busy = busy,
         )
     }
 }
@@ -531,12 +532,14 @@ internal fun TypedNumber(
             now.draw(this, ink.copy(alpha = strength), caret, rim)
         },
     ) { _, constraints ->
-        val wanted = if (constraints.hasBoundedHeight) minOf(size.toPx(), constraints.maxHeight / .8f) else size.toPx()
+        // A comma among the large digits hangs a fifth of their size below them.
+        val tall = if (',' in typedParts(spoken, currency).first) 1f else .8f
+        val wanted = if (constraints.hasBoundedHeight) minOf(size.toPx(), constraints.maxHeight / tall) else size.toPx()
         var next = TypedFace.measure(spoken, currency, wanted, measurer, this)
         if (constraints.hasBoundedWidth && next.width > constraints.maxWidth)
             next = TypedFace.measure(spoken, currency, wanted * constraints.maxWidth / next.width * .99f, measurer, this)
         val width = next.width.roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
-        val height = (next.digit * .8f).roundToInt()
+        val height = (next.digit * tall).roundToInt()
         next.plate = Size(width + 16.dp.toPx(), height + 12.dp.toPx())
         next.dots = gridPoints(next.plate)
         // Placing happens for real layouts only, never while the parent is just asking how wide this would be.
@@ -614,6 +617,19 @@ internal fun Tile(
     title: String, modifier: Modifier = Modifier, icon: ImageVector? = null, lead: String? = null, note: String? = null, amount: String? = null,
     tail: ImageVector? = null, selected: Boolean = false, wide: Boolean = false, role: Role = Role.Button, height: Dp = 48.dp, lines: Int = 2,
     onClick: (() -> Unit)? = null,
+) = TileFrame(title, modifier, icon, lead, selected, wide, role, height, lines, onClick = onClick) {
+    val colors = Ef.colors
+    val quiet = if (selected) colors.selectedText else colors.textMuted
+    note?.let { Text(it, Modifier.padding(end = 12.dp), color = quiet, style = if (selected) EfType.uiStrong else EfType.ui, maxLines = 1) }
+    amount?.let { Text(it, Modifier.padding(end = 12.dp), color = if (selected) colors.selectedText else colors.text, style = EfType.barStrong.tabular(), maxLines = 1) }
+    tail?.let { Icon(it, null, Modifier.padding(end = 10.dp).size(12.dp), quiet) }
+}
+
+/** A [Tile] with anything at its [end]. */
+@Composable
+internal fun TileFrame(
+    title: String, modifier: Modifier, icon: ImageVector?, lead: String?, selected: Boolean = false, wide: Boolean = false, role: Role = Role.Button,
+    height: Dp = 48.dp, lines: Int = 2, muted: Boolean = false, onClick: (() -> Unit)?, end: @Composable () -> Unit,
 ) {
     val colors = Ef.colors
     val source = remember { MutableInteractionSource() }
@@ -628,20 +644,16 @@ internal fun Tile(
         touch.then(modifier).fillMaxWidth().heightIn(min = height).barFace(head, selected, pressed).efFocusRing(source, inside = true),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ink = if (selected) colors.selectedText else colors.text
-        val quiet = if (selected) colors.selectedText else colors.textMuted
         Box(Modifier.width(head), Alignment.Center) {
             val sign = if (selected) EfFill.ink else colors.text
             if (icon != null) Icon(icon, null, Modifier.size(22.dp), sign)
-            else Text(lead.orEmpty(), color = sign, style = EfType.uiStrong.tabular(), maxLines = 1, softWrap = false)
+            else if (lead != null) Fitted(listOf(lead), head - 8.dp) { Text(lead, color = sign, style = EfType.uiStrong.tabular(), maxLines = 1, softWrap = false) }
         }
         Text(
             title, Modifier.weight(1f).padding(start = if (wide) 14.dp else 10.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
-            color = ink, style = EfType.bar, maxLines = lines, overflow = TextOverflow.Ellipsis,
+            color = if (selected) colors.selectedText else if (muted) colors.textMuted else colors.text, style = EfType.bar, maxLines = lines, overflow = TextOverflow.Ellipsis,
         )
-        note?.let { Text(it, Modifier.padding(end = 12.dp), color = quiet, style = if (selected) EfType.uiStrong else EfType.ui, maxLines = 1) }
-        amount?.let { Text(it, Modifier.padding(end = 12.dp), color = ink, style = EfType.barStrong.tabular(), maxLines = 1) }
-        tail?.let { Icon(it, null, Modifier.padding(end = 10.dp).size(12.dp), quiet) }
+        end()
     }
 }
 
@@ -656,20 +668,32 @@ internal fun <T> Pairs(items: List<T>, modifier: Modifier = Modifier, cell: @Com
 
 /** Payment and time side by side, in halves as long as both fit. The longer one takes what the other can spare; the time is never cut. */
 @Composable
-private fun Slots(content: @Composable () -> Unit) = Layout(content) { (payment, time), constraints ->
-    val gap = EfSpace.bars.roundToPx()
-    val half = (constraints.maxWidth - gap) / 2
-    val needed = time.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(constraints.maxWidth * 5 / 8)
-    val left = constraints.maxWidth - gap - payment.maxIntrinsicWidth(Constraints.Infinity)
-    val second = if (left < half) maxOf(left, needed) else maxOf(half, needed)
-    val first = constraints.maxWidth - gap - second
-    // A name too long for its share takes a second line, and both boxes grow together.
-    val height = maxOf(payment.minIntrinsicHeight(first), time.minIntrinsicHeight(second))
-    val end = time.measure(Constraints(second, second, height))
-    val start = payment.measure(Constraints(first, first, height))
-    layout(constraints.maxWidth, maxOf(start.height, end.height)) {
-        start.place(0, 0)
-        end.place(constraints.maxWidth - second, 0)
+private fun Slots(payment: String, time: String, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    // Enlarged words give way, at most down to their normal size, before one breaks in two. A box has 76 dp of sign, margins and arrow.
+    val scale = with(density) {
+        val words = measurer.measure(payment + time, EfType.bar, softWrap = false, maxLines = 1).size.width
+        val now = EfType.bar.fontSize.toPx() / (EfType.bar.fontSize.value * this.density)
+        (now * .98f * (maxWidth - EfSpace.bars - 152.dp).toPx() / words).takeIf { it < now }?.let { minOf(now, maxOf(it, 1f)) }
+    }
+    CompositionLocalProvider(LocalDensity provides if (scale == null) density else Density(density.density, scale)) {
+        Layout(content) { (start, end), constraints ->
+            val gap = EfSpace.bars.roundToPx()
+            val half = (constraints.maxWidth - gap) / 2
+            val needed = end.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(constraints.maxWidth * 5 / 8)
+            val left = constraints.maxWidth - gap - start.maxIntrinsicWidth(Constraints.Infinity)
+            val second = if (left < half) maxOf(left, needed) else maxOf(half, needed)
+            val first = constraints.maxWidth - gap - second
+            // A name too long for its share takes a second line, and both boxes grow together.
+            val height = maxOf(start.minIntrinsicHeight(first), end.minIntrinsicHeight(second))
+            val right = end.measure(Constraints(second, second, height))
+            val box = start.measure(Constraints(first, first, height))
+            layout(constraints.maxWidth, maxOf(box.height, right.height)) {
+                box.place(0, 0)
+                right.place(constraints.maxWidth - second, 0)
+            }
+        }
     }
 }
 
@@ -740,8 +764,8 @@ private fun MomentSheet(moment: LocalDateTime?, close: () -> Unit, change: (Loca
     val shown = at ?: now
     EfSheet(s.pick("Lúc nào", "When"), close) {
         Row(Modifier.selectableGroup(), Arrangement.spacedBy(EfSpace.bars)) {
-            Tile(s.pick("Bây giờ", "Now"), Modifier.weight(1f), EfIcons.Clock, selected = moment == null, role = Role.RadioButton) { change(null) }
-            Tile(s.pick("Hôm qua", "Yesterday"), Modifier.weight(1f), EfIcons.Calendar, selected = moment?.toLocalDate() == yesterday, role = Role.RadioButton) {
+            Tile(s.pick("Bây giờ", "Now"), Modifier.weight(1f), EfIcons.Clock, selected = at == null, role = Role.RadioButton) { change(null) }
+            Tile(s.pick("Hôm qua", "Yesterday"), Modifier.weight(1f), EfIcons.Calendar, selected = at?.toLocalDate() == yesterday, role = Role.RadioButton) {
                 change(yesterday.atTime(LocalTime.now().truncatedTo(ChronoUnit.MINUTES)))
             }
         }
@@ -767,7 +791,7 @@ private fun MomentSheet(moment: LocalDateTime?, close: () -> Unit, change: (Loca
 private fun AppStrings.shortMonth(day: LocalDate) = pick("Th ${day.monthValue}", day.format(DateTimeFormatter.ofPattern("MMM", dateLocale)))
 private fun AppStrings.weekday(day: LocalDate) = day.format(DateTimeFormatter.ofPattern("EEEE", dateLocale))
 
-/** The system calendar in the kit's colours, with days after [latest] switched off. */
+/** The system calendar in the kit's dialog, with days after [latest] switched off. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PickDate(start: LocalDate, latest: LocalDate, close: () -> Unit, pick: (LocalDate) -> Unit) {
@@ -782,20 +806,27 @@ internal fun PickDate(start: LocalDate, latest: LocalDate, close: () -> Unit, pi
         )
     }
     MaterialTheme(typography = PICKER) {
-        DatePickerDialog(
-            close, shape = RoundedCornerShape(EfRadius.medium),
-            confirmButton = {
+        EfDialog(
+            s.pick("Chọn ngày", "Choose a day"), close, dark = Ef.colors.dark, flush = true,
+            actions = {
+                EfButton(s.close, close, icon = EfIcons.Close, tone = EfTone.Tertiary, line = false)
                 EfButton(
-                    s.pick("Dùng ngày này", "Use this day"), { state.selectedDateMillis?.let { pick(utcDay(it)) } }, Modifier.padding(end = 8.dp), EfIcons.Check,
-                    enabled = state.selectedDateMillis != null, line = false,
+                    s.pick("Dùng ngày này", "Use this day"), { state.selectedDateMillis?.let { pick(utcDay(it)) } }, Modifier.weight(1f), EfIcons.Check,
+                    enabled = state.selectedDateMillis != null,
                 )
             },
-            dismissButton = { EfButton(s.close, close, icon = EfIcons.Close, tone = EfTone.Tertiary, line = false) },
         ) {
             // Month names and the first day of the week follow the phone's language here, unless told otherwise.
             val here = LocalConfiguration.current
             val inOurs = remember(here, s) { Configuration(here).apply { setLocale(s.dateLocale) } }
-            CompositionLocalProvider(LocalConfiguration provides inOurs) { DatePicker(state, title = null, headline = null, showModeToggle = false) }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Seven days need 360 dp. A narrower dialog shows the whole calendar smaller, or the last day would be cut off.
+                val density = LocalDensity.current
+                val part = (maxWidth / 360.dp).coerceAtMost(1f)
+                CompositionLocalProvider(LocalConfiguration provides inOurs, LocalDensity provides if (part == 1f) density else Density(density.density * part, density.fontScale)) {
+                    DatePicker(state, title = null, headline = null, showModeToggle = false, colors = DatePickerDefaults.colors(containerColor = Color.Transparent))
+                }
+            }
         }
     }
 }
@@ -856,9 +887,11 @@ fun CategoryGrid(selected: String, options: List<String> = LocalCategories.curre
     val widest = remember(choices, s, density) {
         choices.maxOfOrNull { measurer.measure(s.categoryLabel(it), EfType.captionStrong, softWrap = false, maxLines = 1).size.width }?.toFloat() ?: 1f
     }
-    fun cell(columns: Int) = with(density) { ((maxWidth - EfSpace.bars * (columns - 1)) / columns - 4.dp).toPx() }
-    val columns = (5 downTo 3).firstOrNull { cell(it) >= widest * .77f } ?: 3
-    val style = EfType.captionStrong.run { copy(fontSize = fontSize * (cell(columns) / widest).coerceIn(.6f, 1f)) }
+    // What a tile leaves for its name, with 4 dp on either side.
+    fun cell(columns: Int) = with(density) { ((maxWidth - EfSpace.bars * (columns - 1)) / columns - 8.dp).toPx() }
+    val columns = (5 downTo 3).firstOrNull { cell(it) >= widest * .74f } ?: 3
+    // In pixels: Android enlarges small text more than large text, so a share of the sp size would not shrink by that share.
+    val style = with(density) { EfType.captionStrong.run { copy(fontSize = (fontSize.toPx() * (cell(columns) / widest * .98f).coerceIn(.6f, 1f)).toSp()) } }
     val height = if (LocalConfiguration.current.screenHeightDp < SHORT) 58.dp else 66.dp
     Column(Modifier.selectableGroup(), Arrangement.spacedBy(EfSpace.bars)) {
         choices.chunked(columns).forEach { row ->
@@ -889,7 +922,7 @@ private fun CategoryTile(category: String, name: String, selected: Boolean, styl
     ) {
         Box(Modifier.weight(1f), Alignment.Center) { Icon(efCategoryIcon(category), null, Modifier.size(24.dp), if (selected) EfFill.ink else colors.text) }
         Box(Modifier.height(24.dp), Alignment.Center) {
-            Text(name, color = if (selected) colors.selectedText else colors.text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, Modifier.padding(horizontal = 4.dp), color = if (selected) colors.selectedText else colors.text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

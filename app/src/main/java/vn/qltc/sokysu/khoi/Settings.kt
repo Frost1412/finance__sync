@@ -67,7 +67,6 @@ import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfAlert
 import vn.qltc.sokysu.khoi.ef.EfBar
 import vn.qltc.sokysu.khoi.ef.EfButton
-import vn.qltc.sokysu.khoi.ef.EfEmpty
 import vn.qltc.sokysu.khoi.ef.EfEmptyLine
 import vn.qltc.sokysu.khoi.ef.EfFill
 import vn.qltc.sokysu.khoi.ef.EfHeader
@@ -79,13 +78,13 @@ import vn.qltc.sokysu.khoi.ef.EfNumberTone
 import vn.qltc.sokysu.khoi.ef.EfSection
 import vn.qltc.sokysu.khoi.ef.EfSheet
 import vn.qltc.sokysu.khoi.ef.EfSpace
-import vn.qltc.sokysu.khoi.ef.EfSwitchBar
 import vn.qltc.sokysu.khoi.ef.EfTab
 import vn.qltc.sokysu.khoi.ef.EfTabRail
 import vn.qltc.sokysu.khoi.ef.EfTag
 import vn.qltc.sokysu.khoi.ef.EfTagTone
 import vn.qltc.sokysu.khoi.ef.EfTone
 import vn.qltc.sokysu.khoi.ef.EfType
+import vn.qltc.sokysu.khoi.ef.EfWaiting
 import vn.qltc.sokysu.khoi.ef.EfWatermark
 import vn.qltc.sokysu.khoi.ef.efBleed
 import vn.qltc.sokysu.khoi.ef.efRim
@@ -93,7 +92,6 @@ import vn.qltc.sokysu.khoi.ef.efSlab
 import vn.qltc.sokysu.khoi.ef.tabular
 import vn.qltc.sokysu.khoi.widget.WidgetPanel
 import vn.qltc.sokysu.khoi.widget.addByHand
-import vn.qltc.sokysu.khoi.widget.widgetAmounts
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
@@ -125,6 +123,8 @@ fun SettingsScreen(state: Snapshot, view: Overview, sync: SyncState, connection:
     var topic by rememberSaveable { mutableStateOf(Topic.GENERAL) }
     var explaining by rememberSaveable { mutableStateOf(false) }
     val tabs = remember(s) { Topic.entries.map { it.tab(s) } }
+    val choices = remember(s) { Choices(s) }
+    val fit = rememberGroupFit(choices.all)
     Column(Modifier.fillMaxSize()) {
         EfHeader(s.settingsTitle, leading = { EfHeaderButton(EfIcons.ArrowLeft, s.back, back) }, below = 3.dp) {
             EfHeaderButton(EfIcons.Help, s.pick("Giải thích các mục", "What these settings do"), { explaining = true })
@@ -135,8 +135,8 @@ fun SettingsScreen(state: Snapshot, view: Overview, sync: SyncState, connection:
             key(topic) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
                     when (topic) {
-                        Topic.GENERAL -> item { General(lang, act) }
-                        Topic.MONEY -> item { Money(view, act.report, act.rate) }
+                        Topic.GENERAL -> item { General(lang, choices, fit, act) }
+                        Topic.MONEY -> item { Money(view, choices.rates, fit, act.report, act.rate) }
                         Topic.SYNC -> syncing(state, sync, connection != null, act, s)
                         Topic.LEDGER -> item { Ledger(state, act) }
                     }
@@ -179,31 +179,37 @@ private fun Topic.explained(s: AppStrings): List<Pair<String, String>> = when (t
     )
 }
 
-@Composable
-private fun General(lang: AppLang, act: SettingsActions) = BoxWithConstraints {
-    val s = LocalStrings.current
-    val languages = listOf(AppLang.VI, AppLang.EN)
-    val formats = listOf(NumberStyle.DOTS, NumberStyle.COMMAS)
-    val language = Group(s.pick("Ngôn ngữ", "Language"), languages.map(AppLang::nativeName))
+/** Every choice on these pages, so that their buttons are equally wide on all of them. */
+private class Choices(s: AppStrings) {
+    val language = Group(s.pick("Ngôn ngữ", "Language"), LANGUAGES.map(AppLang::nativeName))
     val look = Group(s.pick("Kiểu giao diện", "Skin"), Skin.entries.map { it.title(s) })
     val numbers = Group(s.pick("Cách viết số", "Number format"), listOf("1.234,56", "1,234.56"))
-    val amounts = widgetAmounts(s)
-    val fit = rememberGroupFit(listOf(language, look, numbers, amounts), maxWidth)
-    Column {
-        EfSection(s.pick("Giao diện và nhắc nhở", "Look and reminder"))
-        Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
-            GroupBar(language, languages.indexOf(lang), fit) { act.language(languages[it]) }
-            GroupBar(look, Skin.BLOCK.ordinal, fit) { act.skin(Skin.entries[it]) }
-            GroupBar(numbers, formats.indexOf(act.numbers), fit) { act.setNumbers(formats[it]) }
-            ReminderBars(fit)
-            LockSettings()
-        }
-        WidgetPanel(amounts, fit)
+    val reminder = switchGroup(s.pick("Nhắc chốt sổ", "Evening reminder"), s)
+    val lock = switchGroup(s.pick("Khóa ứng dụng", "App lock"), s)
+    val amounts = Group(s.pick("Số tiền trên widget", "Amounts on the widget"), listOf(s.pick("Hiện", "Show"), s.pick("Ẩn", "Hide")))
+    val rates = switchGroup(s.pick("Tự cập nhật tỷ giá", "Automatic rates"), s)
+    val all = listOf(language, look, numbers, reminder, lock, amounts, rates)
+}
+
+private val LANGUAGES = listOf(AppLang.VI, AppLang.EN)
+private val NUMBERS = listOf(NumberStyle.DOTS, NumberStyle.COMMAS)
+
+@Composable
+private fun General(lang: AppLang, choices: Choices, fit: GroupFit, act: SettingsActions) = Column {
+    val s = LocalStrings.current
+    EfSection(s.pick("Giao diện và nhắc nhở", "Look and reminder"))
+    Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
+        GroupBar(choices.language, LANGUAGES.indexOf(lang), fit) { act.language(LANGUAGES[it]) }
+        GroupBar(choices.look, Skin.BLOCK.ordinal, fit) { act.skin(Skin.entries[it]) }
+        GroupBar(choices.numbers, NUMBERS.indexOf(act.numbers), fit) { act.setNumbers(NUMBERS[it]) }
+        ReminderBars(choices.reminder, fit)
+        LockSettings(choices.lock, fit)
     }
+    WidgetPanel(choices.amounts, fit)
 }
 
 @Composable
-private fun ReminderBars(fit: GroupFit) {
+private fun ReminderBars(group: Group, fit: GroupFit) {
     val s = LocalStrings.current
     val context = LocalContext.current
     var time by remember { mutableStateOf(Reminder.time(context)) }
@@ -223,9 +229,9 @@ private fun ReminderBars(fit: GroupFit) {
         refused = !granted
         if (granted) save(usual)
     }
-    EfSwitchBar(s.pick("Nhắc chốt sổ", "Evening reminder"), time != null, { on ->
+    SwitchBar(group, time != null, fit) { on ->
         if (!on) save(null) else if (Reminder.allowed(context)) save(usual) else ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }, Modifier.heightIn(min = CONTROL_BAR))
+    }
     val hour = s.pick("Giờ nhắc", "Reminder time")
     time?.let { ControlBar(hour, fit = fit) { ListPill(it.toString(), hour) { choosing = true } } }
     if (!allowed && (refused || time != null)) EfAlert(
@@ -238,7 +244,7 @@ private fun ReminderBars(fit: GroupFit) {
 
 /** What reports are written in, and what every other currency is worth in it. */
 @Composable
-private fun Money(view: Overview, report: (String) -> Unit, rate: (String) -> Unit) = Column {
+private fun Money(view: Overview, auto: Group, fit: GroupFit, report: (String) -> Unit, rate: (String) -> Unit) = Column {
     val s = LocalStrings.current
     var choosing by rememberSaveable { mutableStateOf(false) }
     val others = remember(view) {
@@ -255,16 +261,16 @@ private fun Money(view: Overview, report: (String) -> Unit, rate: (String) -> Un
     }
     EfSection(s.pick("Tỷ giá", "Rates"))
     Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) { others.forEach { RateRow(it, view.exchange, rate) } }
-    AutoRates()
+    AutoRates(auto, fit)
     if (choosing) CurrencySheet(view.currency, currencyChoices(view.currencies), { choosing = false }) { choosing = false; report(it) }
 }
 
 private fun LazyListScope.syncing(state: Snapshot, sync: SyncState, linked: Boolean, act: SettingsActions, s: AppStrings) {
     if (state.demo) return item("demo") {
-        EfEmpty(
+        EfWaiting(
             s.pick("Đang mở sổ mẫu", "The sample ledger is open"), Modifier.padding(top = 40.dp),
             s.pick("Sổ mẫu chỉ nằm trên máy này và không gửi lên Google Sheets.", "It stays on this device and is never sent to Google Sheets."),
-            EfIcons.Refresh, s.exitDemo, EfIcons.ArrowRight, act.exitDemo,
+            action = s.exitDemo, actionIcon = EfIcons.ArrowRight, onAction = act.exitDemo,
         )
     }
     item("status") { SyncStatus(state.pending, sync, linked, act) }
@@ -282,12 +288,13 @@ private fun SyncStatus(pending: Int, sync: SyncState, linked: Boolean, act: Sett
     val s = LocalStrings.current
     BoxWithConstraints(Modifier.padding(top = 12.dp).efBleed().fillMaxWidth().heightIn(min = 232.dp).efSlab(.53f, .44f, mirrored = true)) {
         val number = "$pending"
-        EfNumber(
+        // The label has to stay on the yellow as well, whatever the text setting.
+        LabelScale(1f) { EfNumber(
             number, s.pick("THAY ĐỔI CHỜ GỬI", "PENDING CHANGES"),
             Modifier.padding(start = 26.dp, top = 30.dp).widthIn(max = maxOf(maxWidth * .49f - 32.dp, 142.dp * LocalDensity.current.fontScale)),
             // Dark digits must stay on the yellow, whatever their number.
             when (number.length) { 1, 2 -> 124.dp; 3 -> 84.dp; else -> 60.dp }, EfNumberTone.OnSlab,
-        )
+        ) }
         Column(
             Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 16.dp, top = 16.dp, bottom = 16.dp).widthIn(max = maxWidth * .52f - 16.dp), horizontalAlignment = Alignment.End,
         ) {
@@ -339,10 +346,11 @@ private fun LogBar(log: SyncLog, alarm: Boolean) {
         val ink = if (alarm) colors.selectedText else colors.text
         Box(Modifier.width(46.dp).fillMaxHeight().background(EfFill.dangerDeep), Alignment.Center) { Icon(icon, s.failedBadge, Modifier.size(22.dp), EfFill.white) }
         Text(
-            s.syncMessage(log.message).ifBlank { log.summary(s) }, Modifier.weight(1f).padding(start = 14.dp, end = 12.dp),
-            color = ink, style = EfType.bar, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            s.syncMessage(log.message).ifBlank { log.summary(s) }, Modifier.weight(1f).padding(start = 14.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            color = ink, style = EfType.bar, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Text(time, Modifier.padding(end = 12.dp), color = if (alarm) ink else colors.textMuted, style = EfType.uiStrong.tabular(), maxLines = 1)
+        Icon(EfIcons.ChevronRight, null, Modifier.padding(end = 12.dp).size(14.dp), if (alarm) ink else colors.textMuted)
     }
     if (open) EfSheet(if (log.direction == "PUSH") s.pushDirection else s.pullDirection, { open = false }) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

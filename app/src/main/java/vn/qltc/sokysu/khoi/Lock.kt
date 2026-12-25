@@ -66,7 +66,7 @@ private fun Modifier.lockSlab(): Modifier = drawWithCache {
 }
 
 @Composable
-internal fun LockSettings() {
+internal fun LockSettings(group: Group, fit: GroupFit) {
     val s = LocalStrings.current
     val context = LocalContext.current
     val change = LocalLock.current ?: return
@@ -77,9 +77,7 @@ internal fun LockSettings() {
         on = AppLock.chosen(context)
         onPauseOrDispose {}
     }
-    EfSwitchBar(s.pick("Khóa ứng dụng", "App lock"), on, { wanted ->
-        change(wanted) { if (it) on = wanted }
-    }, Modifier.heightIn(min = CONTROL_BAR), enabled = possible || on)
+    SwitchBar(group, on, fit, enabled = possible || on) { wanted -> change(wanted) { if (it) on = wanted } }
     Text(when {
         !possible && on -> s.pick("Máy đã bỏ khóa màn hình nên sổ tạm thời không khóa. Đặt lại khóa màn hình để sổ khóa trở lại.",
             "The phone no longer has a screen lock, so the ledger is open for now. Set one again and the ledger locks again.")

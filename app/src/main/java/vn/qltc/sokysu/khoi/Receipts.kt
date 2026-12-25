@@ -11,9 +11,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,16 +92,16 @@ internal fun ReceiptStrip(entry: Entry, work: FormWork) {
             }
         }
     }
-    Row(Modifier.padding(vertical = EfSpace.x2), horizontalArrangement = Arrangement.spacedBy(EfSpace.x2)) {
+    Row(Modifier.padding(vertical = EfSpace.x2).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(EfSpace.x2)) {
         EfButton(s.pick("Chụp", "Take photo"), {
             val uri = Receipts.cameraTarget(context)
             target = uri
             // A tablet may have no camera app at all; picking a picture still works there.
             try { shoot.launch(uri) } catch (_: ActivityNotFoundException) { target = null }
-        }, Modifier.weight(1f), EfIcons.Camera, EfTone.Secondary, enabled = !work.busy)
+        }, Modifier.weight(1f).fillMaxHeight(), EfIcons.Camera, EfTone.Secondary, enabled = !work.busy)
         EfButton(s.pick("Chọn ảnh", "Choose photo"), {
             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }, Modifier.weight(1f), EfIcons.Image, EfTone.Tertiary, enabled = !work.busy)
+        }, Modifier.weight(1f).fillMaxHeight(), EfIcons.Image, EfTone.Tertiary, enabled = !work.busy)
     }
     Text(s.pick("Ảnh chỉ nằm trên máy này: không lên Sheets, không có trong bản sao lưu JSON, và mất khi gỡ app.",
         "Photos stay on this device: not on Sheets, not in the JSON backup, and gone when the app is removed."), style = EfType.ui, color = Ef.colors.textMuted)

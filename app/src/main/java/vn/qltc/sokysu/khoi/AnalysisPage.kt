@@ -178,9 +178,9 @@ class AnalysisActions(
  * The figures on screen with what the page needs around them. They name their own currency and period: the controls may already
  * be one tap ahead. [since] is the first day with spending that is counted here.
  */
-private class Report(val data: Analysis, val budget: BudgetStatus?, val since: LocalDate?, val act: AnalysisActions, val book: CategoryBook) {
+private class Report(val data: Analysis, val budget: BudgetStatus?, val since: LocalDate?, val act: AnalysisActions, val book: CategoryBook, s: AppStrings) {
     val window = data.window
-    val money = Figures(data.currency, data.converted)
+    val money = Figures(data.currency, s, data.converted)
     val from = window.start.toString()
     val to = window.through.toString()
     val days = since?.let { (ChronoUnit.DAYS.between(it, window.through) + 1).toInt() } ?: 0
@@ -225,7 +225,7 @@ fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boole
     if (view.currencies.isEmpty()) return Column(Modifier.fillMaxSize()) {
         EfHeader(title)
         EfEmpty(
-            s.pick("Chưa có gì để phân tích", "Nothing to analyze yet"), Modifier.padding(horizontal = EfSpace.gutter, vertical = 32.dp),
+            s.pick("Chưa có gì để phân tích", "Nothing to analyze yet"), Modifier.weight(1f).padding(horizontal = EfSpace.gutter),
             s.pick("Vài khoản chi đầu tiên là đủ để thấy tiền đi đâu.", "A few entries are enough to see where money goes."), EfIcons.Chart,
             s.pick("Ghi khoản đầu tiên", "Log the first one"), EfIcons.Plus, act.add,
         )
@@ -259,7 +259,7 @@ fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boole
         val actions = if (applied.payer.isEmpty()) act else AnalysisActions(
             act.add, act.openDay, act.openCard, act.insight, { act.journal(it.copy(payer = applied.payer)) }, act.rate,
         )
-        Report(data, budget, since, actions, state.categories)
+        Report(data, budget, since, actions, state.categories, s)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -294,26 +294,28 @@ fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boole
             }
         }
     }
-    if (filtering) TaskSheet(s.pick("Lọc", "Filter"), { filtering = false }, EfIcons.Filter, foot = {
+    if (filtering) EfSheet(s.pick("Lọc", "Filter"), { filtering = false }, foot = {
         if (filters.active) EfIconButton(EfIcons.Reset, s.pick("Bỏ lọc", "Clear"), { payer = ""; without = emptyList() }, tone = EfIconTone.Secondary, size = EfSize.Large)
         EfButton(s.pick("Xem phân tích", "Show analysis"), { filtering = false }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large)
     }) {
         val payers = remember(state.index) { state.activeEntries.map { payerKey(it, state.cards) }.distinct() }
         val categories = remember(state.index) { state.activeEntries.filter { it.effectiveKind == Kind.EXPENSE }.map { it.category }.distinct() }
-        EfSelectBar(
-            s.pick("Trả bằng", "Paid with"), listOf(EfOption("", s.pick("Tất cả", "All"))) + payers.map { EfOption(it, payerName(it, state.cards, s)) },
-            payer, { payer = it }, icon = EfIcons.CreditCard,
-        )
-        if (categories.isNotEmpty()) Column {
-            EfSection(s.pick("Danh mục được tính", "Categories counted"), above = 4.dp)
-            Pairs(categories) { category, cell ->
-                val out = category in without
-                Tile(
-                    s.categoryLabel(category), cell.alpha(if (out) .5f else 1f).semantics { toggleableState = ToggleableState(!out) }, efCategoryIcon(category),
-                    tail = if (out) null else EfIcons.Check, role = Role.Checkbox,
-                ) { without = if (out) without - category else without + category }
+        Column(verticalArrangement = Arrangement.spacedBy(EfSpace.x3)) {
+            EfSelectBar(
+                s.pick("Trả bằng", "Paid with"), listOf(EfOption("", s.pick("Tất cả", "All"))) + payers.map { EfOption(it, payerName(it, state.cards, s)) },
+                payer, { payer = it }, icon = EfIcons.CreditCard,
+            )
+            if (categories.isNotEmpty()) Column {
+                EfSection(s.pick("Danh mục được tính", "Categories counted"), above = 4.dp)
+                Pairs(categories) { category, cell ->
+                    val out = category in without
+                    Tile(
+                        s.categoryLabel(category), cell.alpha(if (out) .5f else 1f).semantics { toggleableState = ToggleableState(!out) }, efCategoryIcon(category),
+                        tail = if (out) null else EfIcons.Check, role = Role.Checkbox,
+                    ) { without = if (out) without - category else without + category }
+                }
+                Quietly(s.pick("Chạm để bỏ danh mục khỏi phân tích", "Tap to leave a category out"), Modifier.padding(top = 10.dp))
             }
-            Quietly(s.pick("Chạm để bỏ danh mục khỏi phân tích", "Tap to leave a category out"), Modifier.padding(top = 10.dp))
         }
     }
     if (counting) CountingSheet(view, foreign, if (all) ALL else currency, { wanted = it }, own.takeIf { shared || !own }, setOwn, report?.data, { counting = false }) {
@@ -627,7 +629,7 @@ private fun Periods(r: Report, notes: List<Note>, openMonth: (Int) -> Unit) {
         }, index, 150.dp, Modifier.padding(top = 4.dp)) { picked = it }
         Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(EfSpace.bars)) {
             SentenceBar(
-                "${name(point)} · ${s.txCount(point.count)}", r.money.full(point.amount), lead = "${if (yearly) start.monthValue else start.dayOfMonth}", selected = true, onClick = open,
+                name(point), r.money.full(point.amount), lead = "${if (yearly) start.monthValue else start.dayOfMonth}", selected = true, more = s.txCount(point.count), onClick = open,
             )
             LeftOutBars(r)
             notes.forEach { NoteBar(it) }
@@ -720,7 +722,7 @@ private fun ForecastBar(r: Report, forecast: Forecast) {
     var open by rememberSaveable { mutableStateOf(false) }
     val gap = budget?.let { forecast.total - it.limit }
     val total = "≈" + moneyText(forecast.total, r.data.currency)
-    val figure = if (gap == null) Figures(r.data.currency, approx = true).beside(forecast.total) else money.beside(abs(gap))
+    val figure = if (gap == null) Figures(r.data.currency, s, approx = true).beside(forecast.total) else money.beside(abs(gap))
     val room = rememberBarRoom()
     val title = when {
         gap == null -> s.pick("Cuối tháng khoảng", "Month end, about")
@@ -813,6 +815,8 @@ private fun versus(window: Window, s: AppStrings): String {
     }
 }
 
+private class Share(val title: String, val note: String, val amount: Long, val icon: ImageVector? = null, val lead: String? = null, val open: (() -> Unit)?)
+
 /** The same money split three ways. The length of a line is the amount, so one colour is enough for any number of rows. */
 @Composable
 private fun Shares(r: Report) {
@@ -836,52 +840,67 @@ private fun Shares(r: Report) {
                 else -> versus(r.window, s) + s.pick("\u00a0· đã\u00a0chi", "\u00a0· spent")
             }, Modifier.weight(1f), color = Ef.colors.textMuted, style = EfType.ui, textAlign = TextAlign.End)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
-            if (by == 0) {
-                val moved = driver(data)?.label
-                val marked = data.categories.firstOrNull { it.label == moved } ?: data.categories.first()
-                data.categories.forEach { row ->
-                    val change = row.previous?.let { row.amount - it }
-                    val note = when {
-                        change == null -> ""
-                        row.previous == 0L -> s.pick("Mới", "New")
-                        change == 0L -> "="
-                        else -> (if (change > 0) "▲ " else "▼ ") + money.brief(abs(change))
-                    }
-                    ShareBar(r, s.categoryLabel(row.label), note, row.amount, data.categories.first().amount, row == marked, efCategoryIcon(row.label)) { r.openCategory(row.label) }
+        val rows = when (by) {
+            0 -> data.categories.map { row ->
+                val change = row.previous?.let { row.amount - it }
+                val note = when {
+                    change == null -> ""
+                    row.previous == 0L -> s.pick("Mới", "New")
+                    change == 0L -> "="
+                    else -> (if (change > 0) "▲ " else "▼ ") + money.brief(abs(change))
                 }
-            } else if (by == 1) {
-                if (data.merchants.isEmpty()) EfEmptyLine(s.pick("Chưa có khoản nào ghi tên nơi chi", "No entry names a place yet"))
-                data.merchants.take(5).forEachIndexed { i, place ->
-                    ShareBar(r, place.name, "${place.count} × ${money.brief(place.amount / place.count)}", place.amount, data.merchants.first().amount, i == 0, lead = "${i + 1}") {
-                        r.act.journal(JournalFilter(query = place.name, from = r.from, to = r.to))
-                    }
+                Share(s.categoryLabel(row.label), note, row.amount, efCategoryIcon(row.label)) { r.openCategory(row.label) }
+            }
+            1 -> data.merchants.take(5).mapIndexed { i, place ->
+                Share(place.name, "${place.count} × ${money.brief(place.amount / place.count)}", place.amount, lead = "${i + 1}") {
+                    r.act.journal(JournalFilter(query = place.name, from = r.from, to = r.to))
                 }
-            } else data.charts.payments.forEachIndexed { i, way ->
+            }
+            else -> data.charts.payments.map { way ->
                 val card = way.card
                 val icon = PayMethod.of(way.key)?.let(::efMethodIcon) ?: if (card == null) EfIcons.Help else EfIcons.CreditCard
-                ShareBar(
-                    r, s.paymentLabel(way.key, way.label), shareText(way.amount, total, s), way.amount, data.charts.payments.first().amount, i == 0, icon,
-                    onClick = card?.let { { r.act.openCard(it.id) } },
-                )
+                Share(s.paymentLabel(way.key, way.label), shareText(way.amount, total, s), way.amount, icon, open = card?.let { { r.act.openCard(it.id) } })
             }
+        }
+        val marked = if (by == 0) driver(data)?.label.let { moved -> data.categories.indexOfFirst { it.label == moved } }.coerceAtLeast(0) else 0
+        val room = rememberBarRoom()
+        val beside = rows.all { it.note.isEmpty() || room.forNote(it.title, it.note, money.full(it.amount)) }
+        Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
+            if (rows.isEmpty()) EfEmptyLine(s.pick("Chưa có khoản nào ghi tên nơi chi", "No entry names a place yet"))
+            rows.forEachIndexed { i, row -> ShareBar(r, row, rows.first().amount, i == marked, beside) }
         }
     }
 }
 
 @Composable
-private fun ShareBar(
-    r: Report, title: String, note: String, amount: Long, most: Long, marked: Boolean, icon: ImageVector? = null, lead: String? = null, onClick: (() -> Unit)?,
-) {
+private fun ShareBar(r: Report, row: Share, most: Long, marked: Boolean, beside: Boolean) {
     val s = LocalStrings.current
-    val room = rememberBarRoom()
-    val sum = r.money.full(amount)
-    val part = amount.toFloat() / most
+    val colors = Ef.colors
+    val sum = r.money.full(row.amount)
+    val part = row.amount.toFloat() / most
     EfBar(
-        title, Modifier.semantics { stateDescription = shareText(amount, r.data.charts.expenses, s) }.then(if (marked) Modifier else Modifier.barLength(part, Ef.colors.borderControl)),
-        icon, lead, note.takeIf { it.isNotEmpty() && room.forNote(title, it, sum) }, sum, selected = marked, progress = part.takeIf { marked }, onClick = onClick,
+        row.title, Modifier.semantics { stateDescription = shareText(row.amount, r.data.charts.expenses, s) }.then(if (marked) Modifier else Modifier.barLength(part, colors.borderControl)),
+        row.icon, row.lead, row.note.takeIf { beside && it.isNotEmpty() }, sum.takeIf { beside }, selected = marked, progress = part.takeIf { marked }, onClick = row.open,
+        control = if (beside) null else ({
+            Stacked(sum, if (marked) colors.selectedText else colors.text) {
+                if (row.note.isNotEmpty()) Text(
+                    row.note, color = if (marked) colors.selectedText else colors.textMuted, style = (if (marked) EfType.uiStrong else EfType.ui).tabular(), maxLines = 1,
+                )
+            }
+        }),
     )
 }
+
+/**
+ * The end of a bar whose name leaves no room for [amount] and what it is compared with in one line: the latter moves above it.
+ * All bars of a list do so together, or their amounts would not stand in one column.
+ */
+@Composable
+private fun Stacked(amount: String, ink: Color, compared: @Composable () -> Unit) =
+    Column(Modifier.padding(top = 4.dp, end = 4.dp, bottom = 6.dp), horizontalAlignment = Alignment.End) {
+        compared()
+        Text(amount, color = ink, style = EfType.barStrong.tabular(), maxLines = 1)
+    }
 
 // ——— Rhythm ———
 
@@ -902,7 +921,8 @@ private fun MonthDays(r: Report) {
     Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
         SpendingCalendar(days, r.window.today, day, r.money) { picked = it.toString() }
         SentenceBar(
-            "${weekdayName(day.dayOfWeek, s)} · ${s.txCount(point.count)}", r.money.full(point.amount), lead = "${day.dayOfMonth}", selected = true, onClick = { r.act.openDay(day.toString()) },
+            weekdayName(day.dayOfWeek, s), r.money.full(point.amount), lead = "${day.dayOfMonth}", selected = true, more = s.txCount(point.count),
+            onClick = { r.act.openDay(day.toString()) },
         )
     }
 }
@@ -1076,28 +1096,38 @@ private fun FlowRows(r: Report, earning: Boolean) = Column {
     else EfSection(if (data.previousIncome == null && data.previousNet == null) s.pick("Vào bao nhiêu, ra bao nhiêu?", "How much in, how much out?") else sides(r.window, s))
     Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
         if (earning) {
-            Compared(EfIcons.ArrowDown, s.kindTitle(Kind.INCOME), data.previousIncome?.let(money::brief), money.full(data.income), Ef.colors.successText) {
-                r.act.journal(JournalFilter(flow = Kind.INCOME.name, from = r.from, to = r.to))
+            val rows = listOf(
+                Triple(s.kindTitle(Kind.INCOME), data.previousIncome, data.income), Triple(s.pick("Tiền ra", "Money out"), data.previousNet, data.net),
+                Triple(s.pick("Còn lại", "Left over"), data.previousLeft, data.left),
+            )
+            val room = rememberBarRoom()
+            val beside = rows.all { (title, before, now) -> before == null || room.forNote(title, money.brief(before) + " »", money.full(now)) }
+            rows.forEachIndexed { i, (title, before, now) ->
+                Compared(
+                    listOf(EfIcons.ArrowDown, EfIcons.ArrowUp, EfIcons.Wallet)[i], title, before?.let(money::brief), money.full(now), beside,
+                    if (i == 0) Ef.colors.successText else Ef.colors.text, if (i == 0) ({ r.act.journal(JournalFilter(flow = Kind.INCOME.name, from = r.from, to = r.to)) }) else null,
+                )
             }
-            Compared(EfIcons.ArrowUp, s.pick("Tiền ra", "Money out"), data.previousNet?.let(money::brief), money.full(data.net))
-            Compared(EfIcons.Wallet, s.pick("Còn lại", "Left over"), data.previousLeft?.let(money::brief), money.full(data.left))
         }
         if (data.refunds > 0) SentenceBar(s.pick("Hoàn tiền, đã trừ ở tiền ra", "Refunds, deducted"), money.full(data.refunds), EfIcons.Undo)
         if (data.topups.isNotEmpty()) SentenceBar(s.pick("Nạp thẻ, không tính thu chi", "Top-ups, not counted"), amountsText(data.topups), EfIcons.CreditCard)
     }
 }
 
-/** "[before] » [now]": both sides of a comparison on one line. */
+/** "[before] » [now]": both sides of a comparison on one line, or one above the other unless there is room [beside] the title. */
 @Composable
-private fun Compared(icon: ImageVector, title: String, before: String?, now: String, ink: Color = Ef.colors.text, onClick: (() -> Unit)? = null) {
+private fun Compared(icon: ImageVector, title: String, before: String?, now: String, beside: Boolean, ink: Color, onClick: (() -> Unit)?) {
     val quiet = Ef.colors.textMuted
-    val room = rememberBarRoom()
+    val then: @Composable () -> Unit = {
+        if (before != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(before, color = quiet, style = EfType.ui.tabular(), maxLines = 1)
+            Icon(EfIcons.ChevronDouble, null, Modifier.size(12.dp), quiet)
+        }
+    }
     EfBar(title, icon = icon, onClick = onClick) {
-        Row(Modifier.padding(end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (before != null && room.forNote(title, "$before »", now)) {
-                Text(before, color = quiet, style = EfType.ui.tabular(), maxLines = 1)
-                Icon(EfIcons.ChevronDouble, null, Modifier.size(12.dp), quiet)
-            }
+        if (!beside) Stacked(now, ink, then)
+        else Row(Modifier.padding(end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            then()
             Text(now, Modifier.widthIn(min = 82.dp), color = ink, style = EfType.barStrong.tabular(), textAlign = TextAlign.End, maxLines = 1)
         }
     }

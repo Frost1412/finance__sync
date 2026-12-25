@@ -50,6 +50,7 @@ import vn.qltc.sokysu.khoi.ef.EfTab
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.GuideStore
 import vn.qltc.sokysu.ui.LocalStrings
+import vn.qltc.sokysu.ui.stringsFor
 import vn.qltc.sokysu.ui.viStrings
 
 /** Analysis, monthly goals and the limit form: how they look on every kind of ledger, and that pressing things does what it says. */
@@ -304,10 +305,26 @@ class AnalysisPageTest : AppShots() {
                 val data = analyze(state.activeEntries, state.cards, windowOf(range, today, offset), currency, own = true)
                 val budget = overview(state).budget?.takeIf { range == DashboardRange.MONTH && offset == 0 && it.spent == data.net }
                 val told = insights(data, budget, viStrings)
-                val shown = notes(data, budget, viStrings, Figures(currency), act) {}
+                val shown = notes(data, budget, viStrings, Figures(currency, viStrings), act) {}
                 val heading = if (budget != null && data.forecast != null && !budget.over) 1 else 0
                 assertEquals("$range $offset ${told.map { it.title }} / ${shown.map { it.title }}", told.size - heading, shown.size)
             }
+    }
+
+    /** Rounded further, 13.432.500 ₫ would give two levels of 12.000.000 ₫ and call one of them 5% less. */
+    @Test fun suggestedLevelsDifferAndKeepTheirPercentage() {
+        fun levels(usual: Long) = listOf(5, 10, 20).map { lessThanUsual(usual, it) }
+        assertEquals(listOf(12_800_000L, 12_100_000L, 10_800_000L), levels(13_432_500))
+        assertEquals(listOf(68_000L, 64_000L, 57_000L), levels(71_414))
+        assertEquals(listOf(114L, 108L, 96L), levels(120))
+    }
+
+    @Test fun millionsAreNamedInTheLanguageOfThePage() {
+        val english = Figures("VND", stringsFor(AppLang.EN))
+        assertEquals("1,3\u00a0tr", Figures("VND", viStrings).brief(1_300_000))
+        assertEquals("1,3M", english.brief(1_300_000))
+        assertEquals("+2,5B", english.beside(2_500_000_000, "+"))
+        assertEquals("30M", english.compact(30_000_000))
     }
 
     @Test fun theAppRemembersTheTab() {

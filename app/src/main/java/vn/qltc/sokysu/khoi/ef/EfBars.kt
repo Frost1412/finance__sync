@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -39,13 +37,14 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * One item, one line: a dark cell at the head with [icon] or a short [lead] such as a day, the [title], then up to one [note]
  * and one [amount]. Long titles are cut at the end, so the head has to tell bars apart.
  *
  * [selected] turns it into the one inverted item of a screen. [progress] draws a yellow line along the foot. [tail] is a small
- * icon at the very end, usually [EfIcons.ChevronRight] for "opens something". [control] replaces the tail with a switch or a pill.
+ * icon at the very end, usually [EfIcons.ChevronRight] for "opens something". [control] replaces the tail with a pill.
  * Bars stand [EfSpace.bars] apart.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -124,32 +123,16 @@ private fun BarFrame(
             val ink = when { !enabled -> colors.textDisabled; selected -> EfFill.ink; else -> colors.text }
             if (icon != null) Icon(icon, null, Modifier.size(22.dp), ink)
             else {
-                // A time or a date just fits the head, so it stops growing before it touches the edges.
-                val size = EfType.uiStrong.fontSize
-                val most = with(LocalDensity.current) { if (lead.orEmpty().length < 5) size else minOf(size.toPx(), size.value * 1.15f * density).toSp() }
-                Text(lead.orEmpty(), color = ink, style = EfType.uiStrong.tabular().copy(fontSize = most), maxLines = 1, softWrap = false)
+                // A time or a currency just fits the head: with large text it stops growing before it touches the edges.
+                EfFitText(lead.orEmpty(), ink, Modifier.padding(horizontal = 4.dp), LEAD, LEAD_LEAST)
             }
         }
         content()
     }
 }
 
-/** A setting that is on or off: pressing anywhere on the bar flips it. */
-@Composable
-fun EfSwitchBar(
-    title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null,
-    enabled: Boolean = true,
-) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    BarFrame(modifier.toggleable(checked, source, null, enabled, Role.Switch, onCheckedChange), source, icon, null, false, null, enabled) {
-        Text(
-            title, Modifier.weight(1f).padding(start = if (icon != null) 14.dp else 16.dp, end = 12.dp),
-            color = if (enabled) Ef.colors.text else Ef.colors.textDisabled, style = EfType.bar, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Box(Modifier.padding(end = 12.dp)) { SwitchFace(checked, enabled, pressed) }
-    }
-}
+private val LEAD = EfType.uiStrong.tabular()
+private val LEAD_LEAST = LEAD.copy(fontSize = 8.sp)
 
 /** A setting with a few values: the current one sits in a pill, pressing the bar opens the list as a sheet. */
 @Composable

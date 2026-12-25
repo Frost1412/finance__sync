@@ -75,6 +75,8 @@ fun EfTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier:
         // In pixels: Android enlarges small text more than large text, so a share of the sp size would not shrink by that share.
         if (fit == 1f) TAB else with(density) { TAB.copy(fontSize = (TAB.fontSize.toPx() * fit * .99f).toSp()) }
     }
+    // Names start at the left edge like in a folder; where they fill their tabs anyway, both sides get the same.
+    val tight = with(density) { tabs.maxOf { measurer.measure(it, style, softWrap = false).size.width } + 28.dp.toPx() > maxWidth.toPx() / tabs.size }
     Layout(
         content = {
             tabs.forEachIndexed { index, name ->
@@ -94,8 +96,8 @@ fun EfTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier:
                                 drawRect(EfFill.accent, Offset(0f, size.height - foot), Size(width, foot))
                             }
                         }
-                        .padding(start = 14.dp, end = 4.dp, bottom = 4.dp),
-                    Alignment.CenterStart,
+                        .padding(start = if (tight) 9.dp else 14.dp, end = if (tight) 9.dp else 4.dp, bottom = 4.dp),
+                    if (tight) Alignment.Center else Alignment.CenterStart,
                 ) { Text(name, color = if (on) EfFill.ink else EfFill.white, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
             }
         },

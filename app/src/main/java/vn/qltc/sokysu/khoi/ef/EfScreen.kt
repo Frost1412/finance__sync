@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -130,10 +131,10 @@ internal fun EfSlashTitle(title: String, modifier: Modifier = Modifier, barcode:
     val coded = barcode && LocalDensity.current.fontScale <= 1.1f
     Row(
         modifier.clearAndSetSemantics { contentDescription = title; heading() }
-            .drawBehind { if (coded) drawBarcode(color.copy(alpha = .3f), Offset(29.5.dp.toPx(), size.height / 2 + 13.dp.toPx()), 7.dp.toPx()) },
+            .drawBehind { if (coded) drawBarcode(color.copy(alpha = .3f), Offset(29.5.dp.toPx(), size.height / 2 + 15.5.dp.toPx()), 6.dp.toPx()) },
     ) {
         Text("//", Modifier.padding(end = 8.dp), style = EfType.screen.copy(letterSpacing = .08.em), maxLines = 1)
-        Text(title.uppercase(), style = EfType.screen, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        EfFitText(title.uppercase(), color, style = EfType.screen, least = EfType.section, align = TextAlign.Start)
     }
 }
 

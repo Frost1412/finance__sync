@@ -75,6 +75,7 @@ import vn.qltc.sokysu.khoi.ef.EfSpace
 import vn.qltc.sokysu.khoi.ef.EfTabs
 import vn.qltc.sokysu.khoi.ef.EfTone
 import vn.qltc.sokysu.khoi.ef.EfType
+import vn.qltc.sokysu.khoi.ef.EfWaiting
 import vn.qltc.sokysu.khoi.ef.efBleed
 import vn.qltc.sokysu.khoi.ef.efCategoryIcon
 import vn.qltc.sokysu.khoi.ef.efFocusRing
@@ -83,6 +84,8 @@ import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.firstMonthNote
 import vn.qltc.sokysu.ui.owedText
+import vn.qltc.sokysu.khoi.ef.EfEmptyLine
+import androidx.compose.ui.platform.LocalDensity
 
 class TodayActions(
     val goals: () -> Unit, val closeDay: (LocalDate) -> Unit, val add: () -> Unit, val repeat: (Entry) -> Unit,
@@ -166,7 +169,7 @@ private fun SyncButton(pending: Int, sync: SyncState, click: () -> Unit) {
 
 /** Today's figure and the month behind it; the whole block opens the goals. */
 @Composable
-private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false) {
+private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false, short: Boolean = false) {
     val s = LocalStrings.current
     val budget = view.budget
     val (label, value) = when {
@@ -185,7 +188,7 @@ private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false)
             .efFocusRing(source, inside = true)
             .drawWithContent { drawContent(); if (pressed) drawRect(Color.Black.copy(alpha = .12f)) },
         alarm = budget != null && (budget.over || budget.leftToday < 0),
-        size = if (lone) 148.dp else if (amount.length > 10) 68.dp else 92.dp, height = if (lone) 226.dp else 218.dp,
+        size = if (lone && !short) 148.dp else if (amount.length > 10) 68.dp else 92.dp, height = if (lone) (if (short) 160.dp else 226.dp) else if (short) 196.dp else 218.dp,
         note = s.pick("Tháng này", "This month"),
         figure = if (budget == null) s.brief(view.spentMonth, view.currency) else (if (budget.approx) APPROX else "") + s.brief(budget.spent, view.currency),
         foot = if (budget != null) {
@@ -200,7 +203,7 @@ private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false)
         val elapsed = (budget.elapsed * 100).toInt()
         EfGauge(budget.used, s.pick("Đã dùng $used% hạn mức, đã qua $elapsed% tháng", "$used% of the limit used, $elapsed% of the month gone"), today = budget.elapsed)
     }
-    dualMoneyText(value, view.currency, view.exchange)?.let { Note(it, Modifier.padding(top = 8.dp)) }
+    dualMoneyText(value, view.currency, view.exchange)?.let { Note("$amount $it", Modifier.padding(top = 8.dp)) }
     if (budget != null && !budget.over && budget.leftToday < 0) Note(s.pick(
         "Đã chi ${budget.text(budget.spentToday)} · nhịp ${budget.text(budget.allowance)}/ngày",
         "Spent ${budget.text(budget.spentToday)} · ${budget.text(budget.allowance)}/day pace",
@@ -243,7 +246,9 @@ private fun StreakDays(streak: Streak, today: LocalDate, closeDay: (LocalDate) -
         },
     )
     EfDays(streak.week.mapIndexed { index, (day, closed) ->
-        EfDay(s.shortWeekday(day.dayOfWeek), day.dayOfMonth.toString(), closed, s.pick("Chưa", "Open"), current = index == streak.week.lastIndex)
+        val now = index == streak.week.lastIndex
+        // Nobody missed the days before the first one was closed.
+        EfDay(s.shortWeekday(day.dayOfWeek), day.dayOfMonth.toString(), closed, if (now || streak.best > 0) s.pick("Chưa", "Open") else "", current = now)
     })
     if (streak.current == 0) Note(
         s.pick("Mỗi tối một phút: xem lại, bổ sung, chốt. Ngày không chi cũng tính.",
@@ -253,10 +258,7 @@ private fun StreakDays(streak: Streak, today: LocalDate, closeDay: (LocalDate) -
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(EfSpace.x2)) {
         if (!streak.closedToday) EfButton(s.pick("Chốt sổ hôm nay", "Close today"), { closeDay(today) }, Modifier.fillMaxWidth(), EfIcons.Check, EfTone.Secondary)
         else EfBar(s.pick("Xem lại hôm nay", "Review today"), icon = EfIcons.CheckCircle, tail = EfIcons.ChevronRight, onClick = { closeDay(today) })
-        if (streak.canRepairYesterday) EfBar(
-            s.pick("Chốt bù hôm qua để nối chuỗi", "Close yesterday to rejoin the streak"), icon = EfIcons.Repeat, tail = EfIcons.ChevronRight,
-            onClick = { closeDay(today.minusDays(1)) },
-        )
+        if (streak.canRepairYesterday) SentenceBar(s.pick("Chốt bù hôm qua để nối chuỗi", "Close yesterday to rejoin the streak"), "", EfIcons.Repeat) { closeDay(today.minusDays(1)) }
     }
 }
 
@@ -309,10 +311,7 @@ private fun RecentBar(entry: Entry, open: () -> Unit) {
 private fun InsightBar(insight: Insight, open: () -> Unit) {
     val linked = (insight.category ?: insight.entryId ?: insight.merchant) != null
     Column {
-        EfBar(
-            insight.title, icon = if (insight.tone == Tone.WATCH) EfIcons.Warning else EfIcons.Chart,
-            tail = EfIcons.ChevronRight.takeIf { linked }, onClick = open.takeIf { linked },
-        )
+        SentenceBar(insight.title, "", if (insight.tone == Tone.WATCH) EfIcons.Warning else EfIcons.Chart, onClick = open.takeIf { linked })
         Note(insight.detail, Modifier.padding(top = 6.dp, bottom = 8.dp))
     }
 }
@@ -325,14 +324,17 @@ private fun ColumnScope.EmptyLedger(state: Snapshot, view: Overview, act: TodayA
     val restoring = sync.connected && sync.running
     BoxWithConstraints(Modifier.weight(1f)) {
         val room = maxHeight
+        val warned = sync.connected && !restoring && sync.message.isNotBlank()
+        // On a short phone the picture and the hint go first, so that the button below never cuts through a sentence.
+        val short = room < (if (warned) 620 else 545).dp * LocalDensity.current.fontScale
         Column(
             Modifier.verticalScroll(rememberScrollState()).heightIn(min = room).padding(horizontal = EfSpace.gutter).padding(bottom = 12.dp),
             Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
-                Column(Modifier.padding(bottom = 13.dp)) { MonthHero(view, act.goals, empty = true) }
-                if (sync.connected && !restoring && sync.message.isNotBlank()) EfAlert(
-                    "Google Sheets: " + s.syncMessage(sync.message), if (sync.message.startsWith("Đã đồng bộ")) EfMood.Info else EfMood.Warning,
+                Column(Modifier.padding(bottom = 13.dp)) { MonthHero(view, act.goals, empty = true, short = short) }
+                if (warned) EfAlert(
+                    s.syncMessage(sync.message).let { if ("Google Sheets" in it) it else "Google Sheets: $it" }, if (sync.message.startsWith("Đã đồng bộ")) EfMood.Info else EfMood.Warning,
                     Modifier.padding(bottom = 7.dp),
                 )
                 Plans(state, act)
@@ -342,12 +344,13 @@ private fun ColumnScope.EmptyLedger(state: Snapshot, view: Overview, act: TodayA
                 }
             }
             if (restoring) Column {
-                EfEmpty(
+                EfWaiting(
                     s.pick("Đang tải sổ của bạn về", "Bringing your ledger back"), icon = EfIcons.Download,
                     hint = s.pick("Các khoản trên Google Sheets sẽ hiện ở đây khi tải xong.", "Entries from Google Sheets appear here once they arrive."),
                 )
                 EfLoading(s.syncing, Modifier.padding(horizontal = EfSpace.x5))
-            } else EfEmpty(
+            } else if (short) EfEmptyLine(s.pick("Bắt đầu bằng một khoản", "Start with one entry"))
+            else EfEmpty(
                 s.pick("Bắt đầu bằng một khoản", "Start with one entry"), Modifier.efBleed(EfSpace.x2), icon = EfIcons.Bill,
                 hint = s.pick("Ghi khoản chi gần nhất của bạn, mất chừng năm giây.", "Log your latest expense, it takes about five seconds."),
             )

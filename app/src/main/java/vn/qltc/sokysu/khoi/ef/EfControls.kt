@@ -2,7 +2,6 @@ package vn.qltc.sokysu.khoi.ef
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -14,14 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,16 +53,20 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import vn.qltc.sokysu.data.BACKSPACE
+import androidx.compose.ui.semantics.getTextLayoutResult
 
 /** Two to four short values, one of them on: a paper thumb slides in a grey groove. [description] names the group aloud. */
 @Composable
@@ -76,27 +77,21 @@ fun EfSegmented(
 ) {
     val colors = Ef.colors
     val motion = Ef.motion
-    // Half of the space beside the words is asked for, not kept: long words may use it before they break into two lines.
+    // Half of the space beside the words is asked for, not kept: long words may use it before they get smaller.
     val side = if (size == EfSize.Small) 6.dp else 8.dp
+    val measurer = rememberTextMeasurer(12)
+    val set = remember(style) { style.copy(textAlign = TextAlign.Center) }
+    var words by remember { mutableStateOf(emptyList<TextLayoutResult>()) }
     val sources = remember(options.size) { List(options.size) { MutableInteractionSource() } }
     val pressed = sources.map { it.collectIsPressedAsState().value }.any { it }
     val place by animateFloatAsState(selected.toFloat(), tween(motion.move, easing = EfMotion.EaseOut), label = "thumb")
     Layout(
         content = {
             options.forEachIndexed { index, option ->
-                val on = index == selected
-                Box(
-                    Modifier.selectable(on, sources[index], null, enabled, Role.RadioButton) { onSelect(index) }.efFocusRing(sources[index], 100.dp, inside = true)
-                        .padding(horizontal = side, vertical = 4.dp)
-                        // The thumb is wider than its share, so every name moves with it to stay in the middle of what is left.
-                        .offset { IntOffset(((.5f - if (options.size < 2) .5f else place / (options.size - 1)) * EDGE.toPx()).roundToInt(), 0) },
-                    Alignment.Center,
-                ) {
-                    Text(
-                        option, color = if (!enabled) colors.textDisabled else if (on) EfFill.ink else EfFill.onGroove, style = style,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                    )
-                }
+                Spacer(
+                    Modifier.selectable(index == selected, sources[index], null, enabled, Role.RadioButton) { onSelect(index) }
+                        .semantics { text = AnnotatedString(option); getTextLayoutResult { all -> words.getOrNull(index)?.let(all::add) ?: false } }.efFocusRing(sources[index], 100.dp, inside = true),
+                )
             }
         },
         modifier = modifier.semantics { contentDescription = description }.selectableGroup().drawWithCache {
@@ -112,13 +107,22 @@ fun EfSegmented(
                     drawIntoCanvas { it.drawRoundRect(left, drop, left + thumb.width, thumb.height + drop, round.x, round.x, shade) }
                 } else drawRim(colors.textDisabled, this.size.height / 2)
                 drawPill(if (enabled) EfFill.paper else Color.Transparent, if (enabled) colors.controlRim else colors.textDisabled, left, thumb)
+                // The thumb is wider than its share, so every name moves with it to stay in the middle of what is left.
+                val shift = if (options.size < 2) 0f else (.5f - place / (options.size - 1)) * EDGE.toPx()
+                val each = this.size.width / options.size
+                words.forEachIndexed { index, word ->
+                    val ink = if (!enabled) colors.textDisabled else if (index == selected) EfFill.ink else EfFill.onGroove
+                    drawText(word, ink, Offset(index * each + (each - word.size.width) / 2 + shift, (this.size.height - word.size.height) / 2))
+                }
             }
         },
     ) { measurables, constraints ->
-        val needs = (measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) } + (side * 2).roundToPx()).coerceAtLeast(56.dp.roundToPx())
-        val width = (needs * measurables.size).coerceIn(constraints.minWidth, constraints.maxWidth)
-        val each = width / measurables.size
-        val tall = maxOf(height.roundToPx(), measurables.maxOf { it.minIntrinsicHeight(each) })
+        val natural = fitWords(measurer, options, Constraints.Infinity, set)
+        val needs = (natural.maxOf { it.size.width } + (side * 4).roundToPx()).coerceAtLeast(56.dp.roundToPx())
+        val width = (needs * options.size).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val each = width / options.size
+        words = fitWords(measurer, options, each - (side * 2).roundToPx(), set)
+        val tall = maxOf(height.roundToPx(), words.maxOf { it.size.height } + 8.dp.roundToPx())
         val cells = measurables.map { it.measure(Constraints.fixed(each, tall)) }
         layout(width, tall) { cells.forEachIndexed { i, cell -> cell.placeRelative(i * each, 0) } }
     }
@@ -136,68 +140,26 @@ private fun DrawScope.drawPill(fill: Color, rim: Color, left: Float, area: Size)
     )
 }
 
-/**
- * On or off, effective at once. With a [label] the whole row is the target; without one give it a [description], or use
- * [EfSwitchBar] for a line of settings.
- */
-@Composable
-fun EfSwitch(
-    checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, label: String? = null, hint: String? = null,
-    description: String? = null, enabled: Boolean = true,
-) = Choice(checked, onCheckedChange, modifier, label, hint, description, enabled, Role.Switch) { pressed -> SwitchFace(checked, enabled, pressed) }
-
-/** A yes or no that counts once a form is saved, or one of several picks. Use [EfSwitch] for what takes effect at once. */
+/** A yes or no that counts once a form is saved, or one of several picks. What takes effect at once is an [EfSegmented] with on and off. */
 @Composable
 fun EfCheckbox(
     checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, label: String? = null, hint: String? = null,
     description: String? = null, enabled: Boolean = true,
-) = Choice(checked, onCheckedChange, modifier, label, hint, description, enabled, Role.Checkbox) { pressed -> CheckFace(checked, enabled, pressed) }
-
-@Composable
-private fun Choice(
-    checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier, label: String?, hint: String?, description: String?, enabled: Boolean,
-    role: Role, face: @Composable (pressed: Boolean) -> Unit,
 ) {
     val colors = Ef.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Row(
-        modifier.toggleable(checked, source, null, enabled, role, onChange)
+        modifier.toggleable(checked, source, null, enabled, Role.Checkbox, onCheckedChange)
             .semantics { description?.let { contentDescription = it } }
             .efFocusRing(source, 2.dp).heightIn(min = 48.dp).padding(top = 12.dp, bottom = if (hint == null) 12.dp else 0.dp),
         Arrangement.spacedBy(12.dp),
     ) {
-        face(pressed)
+        CheckFace(checked, enabled, pressed)
         if (label != null) Column(Modifier.padding(top = 2.dp)) {
             Text(label, color = if (enabled) colors.text else colors.textDisabled, style = EfType.ui)
             hint?.let { Text(it, Modifier.padding(top = 4.dp), color = if (enabled) colors.textMuted else colors.textDisabled, style = EfType.caption) }
         }
-    }
-}
-
-@Composable
-internal fun SwitchFace(checked: Boolean, enabled: Boolean, pressed: Boolean) {
-    val colors = Ef.colors
-    val at by animateFloatAsState(if (checked) 1f else 0f, tween(Ef.motion.move, easing = EfMotion.EaseOut), label = "knob")
-    val fill by pressColor(
-        when {
-            !enabled -> Color.Transparent
-            checked -> if (pressed) EfFill.accentPress else EfFill.accent
-            else -> if (pressed) EfFill.groovePress else EfFill.groove
-        },
-    )
-    val ink = if (!enabled) colors.textDisabled else if (checked) EfFill.ink else EfFill.onGroove
-    Box(
-        Modifier.size(44.dp, 24.dp).drawBehind {
-            drawRoundRect(fill, cornerRadius = CornerRadius(size.height / 2))
-            if (!enabled) drawRim(colors.textDisabled, size.height / 2) else if (checked) drawRim(colors.controlRim, size.height / 2)
-        },
-    ) {
-        Box(
-            Modifier.offset { IntOffset((4.dp.toPx() + 20.dp.toPx() * at).toInt(), 4.dp.roundToPx()) }.size(16.dp)
-                .background(if (checked && enabled) ink else Color.Transparent, CircleShape).efRim(ink, 100.dp, 2.dp),
-            Alignment.Center,
-        ) { if (checked) Icon(EfIcons.Check, null, Modifier.size(12.dp), if (enabled) EfFill.accent else ink) }
     }
 }
 
@@ -348,6 +310,7 @@ fun EfPill(text: String, description: String, onClick: () -> Unit, modifier: Mod
     Box(
         modifier.clickable(source, null, enabled, role = Role.DropdownList, onClick = onClick)
             .clearAndSetSemantics { contentDescription = description; stateDescription = text }.efFocusRing(source, 100.dp),
+        propagateMinConstraints = true,
     ) { PillFace(text, enabled, pressed) }
 }
 

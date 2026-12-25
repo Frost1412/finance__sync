@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -160,7 +159,7 @@ class EfKitTest {
 
     /** A finger held down on one thing after another; each strip is cut from its own picture. */
     @Test fun pressedPictures() = surfaces.forEach { (dark, surface) ->
-        val names = listOf("Lưu", "Chốt sổ", "Để sau", "Xóa", "Đóng", "Trattoria", "Nhắc", "Khoản quen", "ON", "Danh mục", "7", "Thẻ", "Ghi")
+        val names = listOf("Lưu", "Chốt sổ", "Để sau", "Xóa", "Đóng", "Trattoria", "Khoản quen", "ON", "Danh mục", "7", "Thẻ", "Ghi")
         val activity = show(dark) {
             Column(Modifier.fillMaxSize().background(Ef.colors.canvas).padding(16.dp)) {
                 EfButton("Lưu", {}, Modifier.fillMaxWidth(), EfIcons.Check, size = EfSize.Large)
@@ -169,7 +168,6 @@ class EfKitTest {
                 EfButton("Xóa", {}, Modifier.fillMaxWidth(), EfIcons.Trash, EfTone.Danger)
                 EfIconButton(EfIcons.Close, "Đóng", {})
                 EfBar("Trattoria", icon = EfIcons.Food, amount = "15,50 €", onClick = {})
-                EfSwitchBar("Nhắc", true, {})
                 EfTabs(listOf("Gần đây", "Khoản quen"), 0, {})
                 EfSegmented(listOf("ON", "OFF"), 0, {}, "Bật tắt")
                 EfSelect("Danh mục", listOf(EfOption(1, "Ăn uống")), 1, {})
@@ -261,11 +259,11 @@ class EfKitTest {
         tab("Khoản quen").press()
         assertEquals(false, tab("Gần đây").config[SemanticsProperties.Selected])
         assertEquals(true, tab("Khoản quen").config[SemanticsProperties.Selected])
-        fun remind() = nodes(activity).named("Nhắc chốt sổ")
-        assertEquals(Role.Switch, remind().config[SemanticsProperties.Role])
-        assertEquals(ToggleableState.On, remind().config[SemanticsProperties.ToggleableState])
-        remind().press()
-        assertEquals(ToggleableState.Off, remind().config[SemanticsProperties.ToggleableState])
+        fun half(name: String) = nodes(activity).named(name)
+        assertEquals(Role.RadioButton, half("ON").config[SemanticsProperties.Role])
+        assertEquals(true, half("ON").config[SemanticsProperties.Selected])
+        half("OFF").press()
+        assertEquals(listOf(false, true), listOf("ON", "OFF").map { half(it).config[SemanticsProperties.Selected] })
         assertEquals(.4f, nodes(activity).named("Revolut").config[SemanticsProperties.ProgressBarRangeInfo].current)
     }
 

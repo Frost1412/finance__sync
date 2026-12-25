@@ -147,12 +147,14 @@ class JournalTest : AppShots() {
             shot("6-sua-tra-bang-$name")
             tap("Thời gian")
             shot("6-sua-thoi-gian-$name")
-            tap("Ngày 25.12.2026")
+            tap("Ngày", exact = true)
             shot("6-chon-ngay-$name")
             tap("Đóng")
             tap("Giờ")
             shot("6-chon-gio-$name")
             show(dark) { SplitForm(model, demo, listOf(demo.named("Trattoria Aurora")), {}) {} }
+            // It opens on the uneven shares saved before.
+            tap("Chia đều")
             tap("Thêm người")
             shot("7-chia-$name")
             tap("Tùy chỉnh")
@@ -255,7 +257,7 @@ class JournalTest : AppShots() {
         tap("Bỏ lọc", exact = true)
         wait { finds("Xem ${demo.index.visible.size} giao dịch") }
         tap("Mua sắm")
-        tap("Cần xử lý")
+        tap("Bật", exact = true)
         wait { finds("Xem 1 giao dịch") }
         tap("Xem 1 giao dịch")
         assertFalse(finds("Tìm và lọc"))
@@ -264,7 +266,7 @@ class JournalTest : AppShots() {
         wait { finds("2 giao dịch") }
         tap("Lọc, đang lọc")
         tap("Tiền vào")
-        tap("Cần xử lý")
+        tap("Tắt", exact = true)
         wait { finds("TIỀN VÀO") }
     }
 
@@ -500,7 +502,25 @@ class JournalTest : AppShots() {
         assertEquals("15,50", typedInput("15,50", "15,530", "EUR"))
     }
 
+    /** Saving at once must not turn 15,50 and 31,00 into two halves. */
+    @Test fun splittingAgainStartsFromWhatWasSaved() {
+        val bill = demo.named("Trattoria Aurora")
+        assertEquals(listOf("" to 1_550L, "" to 3_100L), savedSplit(listOf(bill)))
+        show { SplitForm(LedgerModel(app), demo, listOf(bill), {}) {} }
+        assertTrue(finds("15,50") && finds("31,00") && !finds("23,25"))
+        tap("Chia đều")
+        assertTrue(finds("23,25 €"))
+    }
+
     @Test fun readingAStoredSplit() {
+        // One bill of two: everyone's part of it, in the proportion of the whole.
+        assertEquals(List(4) { "" to 32_300_000L }, savedSplit(dinner))
+        assertEquals(List(4) { "" to 31_250_000L }, savedSplit(dinner.take(1)))
+        val (first, second) = listOf(entry("a", "2026-12-25", 6_000, "Edeka"), entry("b", "2026-12-25", 4_000, "Lidl"))
+        val note = splitSummary(listOf(first, second), listOf(1_000L, 3_000L, 6_000L), listOf("An"))
+        assertEquals(listOf("" to 600L, "An" to 1_800L, "" to 3_600L), savedSplit(listOf(first.copy(split = true, myShare = 600, splitNote = note))))
+        assertEquals("Không có tóm tắt", listOf("" to 600L, "" to 5_400L), savedSplit(listOf(first.copy(split = true, myShare = 600))))
+        assertEquals(emptyList<Pair<String, Long>>(), savedSplit(listOf(first)))
         assertEquals(List(4) { 32_300_000L }, splitShares(dinner[0].splitNote, "VND"))
         assertEquals(emptyList<Long>(), splitShares("Chia với An, mỗi người một nửa", "EUR"))
         assertEquals(emptyList<Long>(), splitShares("Phần mình — nhiều", "EUR"))

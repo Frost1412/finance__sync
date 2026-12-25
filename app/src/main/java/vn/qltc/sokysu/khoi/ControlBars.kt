@@ -20,6 +20,8 @@ import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfSegmented
 import vn.qltc.sokysu.khoi.ef.EfType
 import vn.qltc.sokysu.khoi.ef.efRim
+import vn.qltc.sokysu.ui.AppStrings
+import androidx.compose.ui.platform.LocalConfiguration
 
 /** Height of a bar that holds a control: 40 dp of control with 8 dp of bar on every side of it. */
 internal val CONTROL_BAR = 56.dp
@@ -30,11 +32,11 @@ internal val CONTROL_BAR = 56.dp
  * buttons on the screen. Controls stand 40 dp tall and bring 4 dp of their own above and below, so 48 dp can be pressed.
  */
 @Composable
-internal fun ControlBar(label: String, modifier: Modifier = Modifier, share: Float = 0f, fit: GroupFit? = null, control: @Composable () -> Unit) {
+internal fun ControlBar(label: String, modifier: Modifier = Modifier, share: Float = 0f, fit: GroupFit? = null, enabled: Boolean = true, control: @Composable () -> Unit) {
     val colors = Ef.colors
     Layout(
         content = {
-            Text(label, style = EfType.bar, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(label, color = if (enabled) colors.text else colors.textMuted, style = EfType.bar, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Box(propagateMinConstraints = true) { control() }
         },
         modifier = modifier.background(colors.bar).efRim(colors.barRim),
@@ -72,9 +74,17 @@ internal class Group(val label: String, val options: List<String>)
 internal class GroupFit(val width: Dp?, val style: TextStyle)
 
 @Composable
-internal fun GroupBar(group: Group, selected: Int, fit: GroupFit, onSelect: (Int) -> Unit) = ControlBar(group.label, fit = fit) {
-    EfSegmented(group.options, selected, onSelect, group.label, Modifier.padding(vertical = 4.dp), style = fit.style, height = 40.dp)
-}
+internal fun GroupBar(group: Group, selected: Int, fit: GroupFit, modifier: Modifier = Modifier, enabled: Boolean = true, onSelect: (Int) -> Unit) =
+    ControlBar(group.label, modifier, fit = fit, enabled = enabled) {
+        EfSegmented(group.options, selected, onSelect, group.label, Modifier.padding(vertical = 4.dp), enabled = enabled, style = fit.style, height = 40.dp)
+    }
+
+/** A setting that is on or off. Both words are in sight, "on" first, like every other choice on the page. */
+internal fun switchGroup(label: String, s: AppStrings) = Group(label, listOf(s.pick("Bật", "On"), s.pick("Tắt", "Off")))
+
+@Composable
+internal fun SwitchBar(group: Group, on: Boolean, fit: GroupFit, modifier: Modifier = Modifier, enabled: Boolean = true, change: (Boolean) -> Unit) =
+    GroupBar(group, if (on) 0 else 1, fit, modifier, enabled) { if ((it == 0) != on) change(it == 0) }
 
 /**
  * The widest group sets the width of all [groups], on bars of width [bar]. When it does not fit beside the longest label, the
@@ -82,11 +92,28 @@ internal fun GroupBar(group: Group, selected: Int, fit: GroupFit, onSelect: (Int
  * a last resort the buttons move below their labels.
  */
 @Composable
-internal fun rememberGroupFit(groups: List<Group>, bar: Dp): GroupFit {
+internal fun rememberGroupFit(groups: List<Group>, bar: Dp = barWidth()): GroupFit {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(48)
     val words = groups.flatMap { it.options + it.label }
     return remember(words, bar, density) { density.fitGroups(groups, bar) { text, style -> measurer.measure(text, style, softWrap = false).size.width.toFloat() } }
+}
+
+/** A bar between the margins of the screen. */
+@Composable
+internal fun barWidth() = (LocalConfiguration.current.screenWidthDp.coerceAtMost(680) - 32).dp
+
+/** One width for all the controls of a form: a good half of the bar, less where the longest word of a label needs the room. */
+@Composable
+internal fun rememberFormFit(labels: List<String>): GroupFit {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(24)
+    val bar = barWidth()
+    val share = if (largeText()) .67f else .57f
+    return remember(labels, bar, density) {
+        val word = labels.flatMap { it.split(' ') }.maxOf { measurer.measure(it, EfType.bar, softWrap = false).size.width }
+        GroupFit(with(density) { minOf(bar * share, bar - START - GAP * 2 - (word + 1).toDp()) }, EfType.uiStrong)
+    }
 }
 
 private fun Density.fitGroups(groups: List<Group>, bar: Dp, wide: (String, TextStyle) -> Float): GroupFit {
