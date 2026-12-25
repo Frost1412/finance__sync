@@ -1,6 +1,9 @@
 package vn.qltc.sokysu.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.res.Configuration
+import android.graphics.BitmapFactory
+import android.os.LocaleList
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,11 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import vn.qltc.sokysu.ui.Action
 import vn.qltc.sokysu.ui.Antique
 import vn.qltc.sokysu.ui.Caption
@@ -38,6 +43,11 @@ import vn.qltc.sokysu.ui.Segments
 fun WidgetPanel(modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    val previewRes = remember(context, s.lang) {
+        val locale = Locale.forLanguageTag(s.lang.code)
+        val config = Configuration(context.resources.configuration).apply { setLocales(LocaleList(locale)) }
+        context.createConfigurationContext(config).resources
+    }
     val manager = remember { context.getSystemService(AppWidgetManager::class.java) }
     var hidden by remember { mutableStateOf(LedgerWidget.hidden(context)) }
     /** Many launchers cannot be asked, and some say yes and then refuse. */
@@ -48,9 +58,13 @@ fun WidgetPanel(modifier: Modifier = Modifier) {
             "Nine kinds, place as many as you like. Widgets always use your real ledger, never the sample."))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(WidgetKind.entries, key = { it.name }) { kind ->
+                val preview = remember(previewRes, kind.preview) {
+                    BitmapFactory.decodeResource(previewRes, kind.preview)?.asImageBitmap()
+                }
                 Column(Modifier.width(196.dp), Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.width(196.dp).height(118.dp), contentAlignment = Alignment.Center) {
-                        Image(painterResource(kind.preview), null, Modifier.fillMaxSize())
+                        if (preview != null) Image(preview, null, Modifier.fillMaxSize())
+                        else Image(painterResource(kind.preview), null, Modifier.fillMaxSize())
                     }
                     Text(kind.title(s), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     if (!byHand) Action(s.pick("Thêm", "Add"), primary = false) { byHand = !manager.requestPinAppWidget(kind.component(context), null, null) }
