@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.os.LocaleList
 import android.view.HapticFeedbackConstants
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,8 +79,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -167,7 +167,6 @@ import vn.qltc.sokysu.ui.ef.efFocusRing
 import vn.qltc.sokysu.ui.ef.efGrid
 import vn.qltc.sokysu.ui.ef.efHatch
 import vn.qltc.sokysu.ui.ef.efMethodIcon
-import vn.qltc.sokysu.ui.ef.efPage
 import vn.qltc.sokysu.ui.ef.efStyle
 import vn.qltc.sokysu.ui.ef.gridPoints
 import vn.qltc.sokysu.ui.ef.tabular
@@ -226,8 +225,6 @@ internal fun Guide.place(): Pair<Int, Int> {
     return route.indexOf(step) + 1 to route.size
 }
 
-private val WIDE = 560.dp
-
 /** First run: one question per screen, most of them one tap. Answers are applied together when it ends. */
 @Composable
 fun Onboarding(
@@ -255,30 +252,28 @@ fun Onboarding(
     }
     // Someone restoring a ledger has nothing left to set up.
     LaunchedEffect(connected) { if (connected && !guide.asked) end() }
-    BackHandler { if (back != null) store.save(back) else if (guide.asked) end() else activity?.moveTaskToBack(true) }
 
-    Column(
-        // Touches stop here, so nothing underneath reacts.
-        (if (hidden) Modifier.clearAndSetSemantics {} else Modifier).fillMaxSize().efPage().pointerInput(Unit) {}
-            .then(if (guide.step == GuideStep.DONE) GLOW else Modifier).statusBarsPadding().displayCutoutPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (back != null) GuideHeader(guide, { store.save(back) }, { end() }.takeIf { guide.step != GuideStep.DONE })
-        AnimatedContent(
-            guide, Modifier.weight(1f),
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(1)) },
-            contentKey = { if (it.onCover) GuideStep.WELCOME else it.step }, label = "GuideStep",
-        ) { page ->
-            when (page.step) {
-                GuideStep.LANGUAGE, GuideStep.WELCOME ->
-                    Cover(lang, model::setLanguage, { store.save(page.begin()) }, { end() }, page.asked, demo, connect.takeIf { !connected })
-                GuideStep.WISHES -> AskWishes(page, store::save) { next(page) }
-                GuideStep.CURRENCY -> AskCurrency(page, store::save, next)
-                GuideStep.LIMIT -> AskLimit(page, state, today, store::save, next)
-                GuideStep.METHOD -> AskMethod(page, store::save, next)
-                GuideStep.REMINDER -> AskReminder(page, store::save, next)
-                GuideStep.FIRST -> AskFirst(log) { next(page) }
-                GuideStep.DONE -> Ready(page, state, today, ::end)
+    Box(if (hidden) Modifier.clearAndSetSemantics {} else Modifier) {
+        Overlay({ if (back != null) store.save(back) else if (guide.asked) end() else activity?.moveTaskToBack(true) }, fullHeight = true) {
+            Column((if (guide.step == GuideStep.DONE) GLOW else Modifier).statusBarsPadding().displayCutoutPadding()) {
+                if (back != null) GuideHeader(guide, { store.save(back) }, { end() }.takeIf { guide.step != GuideStep.DONE })
+                AnimatedContent(
+                    guide, Modifier.weight(1f),
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(1)) },
+                    contentKey = { if (it.onCover) GuideStep.WELCOME else it.step }, label = "GuideStep",
+                ) { page ->
+                    when (page.step) {
+                        GuideStep.LANGUAGE, GuideStep.WELCOME ->
+                            Cover(lang, model::setLanguage, { store.save(page.begin()) }, { end() }, page.asked, demo, connect.takeIf { !connected })
+                        GuideStep.WISHES -> AskWishes(page, store::save) { next(page) }
+                        GuideStep.CURRENCY -> AskCurrency(page, store::save, next)
+                        GuideStep.LIMIT -> AskLimit(page, state, today, store::save, next)
+                        GuideStep.METHOD -> AskMethod(page, store::save, next)
+                        GuideStep.REMINDER -> AskReminder(page, store::save, next)
+                        GuideStep.FIRST -> AskFirst(log) { next(page) }
+                        GuideStep.DONE -> Ready(page, state, today, ::end)
+                    }
+                }
             }
         }
     }
@@ -299,7 +294,11 @@ private fun LargeType(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f)), content = content)
 }
 
-private val QUESTION = efStyle(26, 33, FontWeight.Bold, (-.01).em)
+/** Narrow phones and large text: two buttons side by side, or a name between two buttons, only just fit. */
+private val tight: Boolean
+    @Composable get() = LocalConfiguration.current.screenWidthDp < 380 || LocalDensity.current.fontScale > 1.1f
+
+private val QUESTION = efStyle(26, 33, FontWeight.Bold, (-.01).em).copy(lineBreak = LineBreak.Heading)
 
 /** The step's name, where it stands among the others and the way out. The rule under a header is a row of steps here. */
 @Composable
@@ -307,18 +306,19 @@ private fun GuideHeader(guide: Guide, back: () -> Unit, skip: (() -> Unit)?) {
     val s = LocalStrings.current
     val colors = Ef.colors
     val (at, all) = guide.place()
-    // Larger text needs the room, and the row of steps says the same.
-    val counted = LocalDensity.current.fontScale <= 1.1f
+    // The row of steps says the same as the count.
+    val counted = !tight
     LargeType {
-        Column(Modifier.widthIn(max = WIDE).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.offset(x = (-6).dp)) { EfHeaderButton(EfIcons.ArrowLeft, s.back, back) }
-                EfSlashTitle(guide.step.title(s), Modifier.weight(1f).offset(x = (-4).dp), barcode = true)
-                if (counted) Text("$at/$all", Modifier.padding(start = 8.dp).clearAndSetSemantics {}, colors.textMuted, style = EfType.ui.tabular(), maxLines = 1)
-                if (skip != null) TextAction(s.pick("Bỏ qua", "Skip"), Modifier.padding(start = 8.dp).offset(x = 10.dp), onClick = skip)
+        Column(Modifier.padding(top = 12.dp, bottom = 14.dp)) {
+            // The icon and the words line up with the margins, their targets reach past them.
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = if (skip == null) 16.dp else 6.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                EfHeaderButton(EfIcons.ArrowLeft, s.back, back)
+                EfSlashTitle(guide.step.title(s), Modifier.weight(1f).padding(start = 2.dp), barcode = true)
+                if (counted) Text("$at/$all", Modifier.padding(start = 8.dp, end = if (skip == null) 0.dp else 8.dp).clearAndSetSemantics {}, colors.textMuted, style = EfType.ui.tabular(), maxLines = 1)
+                if (skip != null) TextAction(s.pick("Bỏ qua", "Skip"), onClick = skip)
             }
             Spacer(
-                Modifier.fillMaxWidth().height(6.dp).semantics {
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(6.dp).semantics {
                     contentDescription = s.pick("Bước $at trên $all", "Step $at of $all")
                     progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..all.toFloat())
                 }.drawWithCache {
@@ -373,26 +373,31 @@ private fun TextAction(label: String, modifier: Modifier = Modifier, icon: Image
 /** Scrolls when it must. [body] gets the height it has, so that pictures give way before the answers do. */
 @Composable
 private fun Page(footer: @Composable RowScope.() -> Unit, body: @Composable ColumnScope.(room: Dp) -> Unit) = Column(Modifier.fillMaxSize()) {
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
+    BoxWithConstraints(Modifier.weight(1f)) {
         val room = maxHeight
-        Column(Modifier.widthIn(max = WIDE).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) { body(room) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) { body(room) }
     }
     EfFooter(content = footer)
 }
 
 @Composable
 private fun RowScope.Main(label: String, icon: ImageVector, enabled: Boolean = true, click: () -> Unit) =
-    EfButton(label, click, Modifier.weight(1f), icon, size = EfSize.Large, enabled = enabled)
+    EfButton(label, click, Modifier.weight(1f).heightIn(min = 48.dp), icon, size = if (tight) EfSize.Medium else EfSize.Large, enabled = enabled)
 
 @Composable
-private fun Later(label: String, click: () -> Unit) =
-    EfButton(label, click, Modifier.widthIn(min = 120.dp, max = 160.dp), tone = EfTone.Tertiary, size = EfSize.Large, line = false)
+private fun Later(label: String, click: () -> Unit) = EfButton(
+    label, click, Modifier.widthIn(min = 120.dp, max = 160.dp).heightIn(min = 48.dp), tone = EfTone.Tertiary, size = if (tight) EfSize.Medium else EfSize.Large, line = false,
+)
 
 @Composable
 private fun RowScope.Continue(click: () -> Unit) = Main(LocalStrings.current.pick("Tiếp tục", "Continue"), EfIcons.ArrowRight, click = click)
 
 @Composable
 private fun Note(text: String, modifier: Modifier = Modifier) = Text(text, modifier, Ef.colors.textMuted, style = EfType.bar)
+
+/** Room for a note of so many lines at 390 dp; large text usually needs one more. */
+@Composable
+private fun noteHeight(lines: Int): Dp = LocalDensity.current.fontScale.let { 22.dp * it * (if (it > 1.1f) lines + 1 else lines) }
 
 @Composable
 private fun Question(text: String, modifier: Modifier = Modifier) = LargeType { Text(text, modifier.semantics { heading() }, Ef.colors.text, style = QUESTION) }
@@ -403,15 +408,18 @@ private fun Poster(text: String, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     val ink = Ef.colors.text
     val lines = text.uppercase().split('\n')
-    Spacer(
-        modifier.fillMaxWidth().height(56.dp * lines.size).semantics { contentDescription = text.replace('\n', ' '); heading() }.drawWithCache {
-            fun set(px: Float) = lines.map { measurer.heavy(it, px.toSp(), -.045f) }
-            val most = 47.dp.toPx()
-            val widest = set(most).maxOf { it.size.width }
-            val fits = set(most * (size.width / widest).coerceAtMost(1f))
-            onDrawBehind { fits.forEachIndexed { i, line -> line(line, ink, 0f, 56.dp.toPx() * (i + .5f)) } }
-        },
-    )
+    var face by remember { mutableStateOf(emptyList<TextLayoutResult>()) }
+    Layout(
+        modifier = modifier.semantics { contentDescription = text.replace('\n', ' '); heading() }
+            .drawBehind { face.forEachIndexed { i, line -> line(line, ink, 0f, size.height * (i + .5f) / face.size) } },
+    ) { _, constraints ->
+        fun set(px: Float) = lines.map { measurer.heavy(it, px.toSp(), -.045f) }
+        val most = 47.dp.toPx()
+        val natural = set(most)
+        val share = (constraints.maxWidth.toFloat() / natural.maxOf { it.size.width }).coerceAtMost(1f)
+        face = if (share == 1f) natural else set(most * share)
+        layout(constraints.maxWidth, (56.dp.toPx() * share * lines.size).roundToInt()) {}
+    }
 }
 
 private fun TextMeasurer.heavy(text: String, size: TextUnit, spacing: Float) =
@@ -451,7 +459,7 @@ private fun Cover(
     lang: AppLang, choose: (AppLang) -> Unit, next: () -> Unit, skip: () -> Unit, asked: Boolean, demo: () -> Unit, connect: (() -> Unit)?,
 ) {
     val s = LocalStrings.current
-    BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val room = maxHeight
         Layout(
             content = {
@@ -471,7 +479,7 @@ private fun Cover(
                     if (connect != null) TextAction(s.pick("Khôi phục từ Google Sheets", "Restore from Google Sheets"), Modifier.fillMaxWidth(), EfIcons.Refresh, onClick = connect)
                 }
             },
-            modifier = Modifier.widthIn(max = WIDE).verticalScroll(rememberScrollState()),
+            modifier = Modifier.verticalScroll(rememberScrollState()),
         ) { (cover, foot), constraints ->
             val below = foot.measure(Constraints.fixedWidth(constraints.maxWidth))
             val above = cover.measure(Constraints.fixed(constraints.maxWidth, (room.roundToPx() - below.height).coerceAtLeast(240.dp.roundToPx())))
@@ -493,13 +501,16 @@ private fun Modifier.nameOnSlab(ink: Color, measurer: TextMeasurer) = clipToBoun
     val px = minOf(164.dp.toPx() * size.width / 390.dp.toPx(), (size.height - top) / 516 * 164)
     val name = listOf("SỔ", "KÝ", "SỰ").map { measurer.heavy(it, px.toSp(), -.055f) }
     fun DrawScope.letters(color: Color) = name.forEachIndexed { i, word -> line(word, color, 14.dp.toPx(), top + px * (.134f + .9085f * (i + .5f))) }
+    // Black on a light page either way; drawn in two halves the letters would show a seam.
+    val whole = ink == EfFill.ink
     onDrawBehind {
-        letters(ink)
+        if (!whole) letters(ink)
         drawSlab(slab, hatch)
         clipPath(slab) {
             lines?.let { drawImage(it, colorFilter = tint) }
-            letters(EfFill.ink)
+            if (!whole) letters(EfFill.ink)
         }
+        if (whole) letters(ink)
         val arm = 8.5.dp.toPx()
         for (y in listOf(92.dp.toPx(), size.height * .54f, size.height - 30.dp.toPx())) {
             val mark = Offset(size.width - 30.dp.toPx(), y)
@@ -515,7 +526,7 @@ private fun AskWishes(guide: Guide, save: (Guide) -> Unit, next: () -> Unit) {
     Page({ Continue(next) }) { room ->
         Poster(s.pick("Bạn muốn\nsổ giúp gì?", "What should the\nledger do for you?"), Modifier.padding(top = 4.dp, bottom = 8.dp))
         Note(s.pick("Chọn một hoặc nhiều. Các bước sau đi theo lựa chọn này.", "Pick one or more. The next steps follow your choice."), Modifier.padding(bottom = 18.dp))
-        val tall = ((room - 124.dp - 62.dp * LocalDensity.current.fontScale - 30.dp) / 2).coerceIn(150.dp, 226.dp)
+        val tall = ((room - 172.dp - noteHeight(2)) / 2).coerceIn(150.dp, 226.dp)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Wish.entries.chunked(2).forEach { pair ->
                 Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
@@ -544,9 +555,12 @@ private fun WishTile(label: String, icon: ImageVector, on: Boolean, tall: Dp, sh
     val colors = Ef.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    // The slab starts below the words, however many lines they take: they would be lost on it.
+    var words by remember { mutableIntStateOf(0) }
+    fun Density.slab(size: Size) = maxOf(.34f, (words + 22.dp.toPx()) / size.height).let { slanted(size, .5f to 1f, .28f to 1f, from = it) }
     Box(
         modifier.toggleable(on, source, null, role = Role.Checkbox) { click() }.efFocusRing(source, inside = true).heightIn(min = tall).clipToBounds().drawWithCache {
-            val slab = slanted(size, .5f to 1f, .28f to 1f, from = .34f)
+            val slab = slab(size)
             val hatch = efHatch(Color.Black.copy(alpha = .12f))
             onDrawBehind {
                 if (on) { drawRect(colors.selected); drawSlab(slab, hatch) } else {
@@ -557,9 +571,11 @@ private fun WishTile(label: String, icon: ImageVector, on: Boolean, tall: Dp, sh
         },
     ) {
         val size = (if (shift.x > 20.dp) 158.dp else 138.dp) * (tall / 226.dp)
-        Icon(icon, null, Modifier.align(Alignment.BottomEnd).offset(shift.x, shift.y).size(size), if (on) EfFill.ink else colors.text.copy(alpha = .2f))
+        Box(Modifier.matchParentSize().then(if (!on) Modifier else Modifier.drawWithCache { slab(this.size).let { onDrawWithContent { clipPath(it) { this@onDrawWithContent.drawContent() } } } })) {
+            Icon(icon, null, Modifier.align(Alignment.BottomEnd).offset(shift.x, shift.y).requiredSize(size), if (on) EfFill.ink else colors.text.copy(alpha = .2f))
+        }
         Column(Modifier.fillMaxSize().padding(14.dp), Arrangement.SpaceBetween) {
-            Text(label, Modifier.padding(bottom = 8.dp), color = if (on) colors.selectedText else colors.text, style = CHOICE)
+            Text(label, Modifier.padding(bottom = 8.dp), color = if (on) colors.selectedText else colors.text, style = CHOICE, onTextLayout = { words = it.size.height })
             Box(
                 Modifier.size(26.dp).drawBehind {
                     if (on) drawRect(EfFill.accent)
@@ -655,7 +671,7 @@ private fun AskCurrency(guide: Guide, save: (Guide) -> Unit, next: (Guide) -> Un
         val rows = options.chunked(5)
         AnswerHero(
             s.pick("Bạn hay tiêu bằng tiền gì?", "Which currency do you spend most?"), .723f, .4f,
-            (room - 105.dp * rows.size - 51.dp - 44.dp * LocalDensity.current.fontScale).coerceIn(200.dp, 262.dp), currencySign(chosen, s),
+            (room - 105.dp * rows.size - 51.dp - noteHeight(2)).coerceIn(200.dp, 298.dp), currencySign(chosen, s),
         ) { EfNumber(chosen, name(chosen).uppercase(s.dateLocale), size = 62.dp) }
         Column(Modifier.padding(top = 18.dp, bottom = 14.dp).selectableGroup(), Arrangement.spacedBy(5.dp)) {
             rows.forEach { row ->
@@ -701,11 +717,12 @@ private fun AskLimit(guide: Guide, state: Snapshot, today: LocalDate, save: (Gui
         Later(if (current == null) s.pick("Để sau", "Later") else s.pick("Giữ nguyên", "Keep as it is")) { next(guide.copy(limit = "")) }
         Main(s.pick("Đặt hạn mức", "Set the limit"), EfIcons.Check, enabled = goal != null) { next(guide) }
     }) { room ->
+        val tall = (room - 267.dp - noteHeight(2)).coerceIn(190.dp, 284.dp)
         AnswerHero(
-            s.pick("Mỗi tháng chi tối đa?", "Your monthly limit?"), .557f, .86f, (room - 267.dp - 44.dp * LocalDensity.current.fontScale).coerceIn(190.dp, 248.dp),
+            s.pick("Mỗi tháng chi tối đa?", "Your monthly limit?"), .557f, .86f, tall,
             corner = plan?.let { s.pick("Mỗi ngày khoảng", "Per day, about") to moneyText(perDay(it.amount, today), unit) },
         ) {
-            EfNumber(typedText(amount, unit), s.pick("HẠN MỨC MỖI THÁNG", "MONTHLY LIMIT"), size = 104.dp, ink = if (amount.isEmpty()) Ef.colors.textMuted else Color.Unspecified)
+            EfNumber(typedText(amount, unit), s.pick("HẠN MỨC MỖI THÁNG", "MONTHLY LIMIT"), size = 104.dp * (tall / 284.dp), ink = if (amount.isEmpty()) Ef.colors.textMuted else Color.Unspecified)
         }
         // Two lines always, or the keys would jump while typing.
         Note(if (plan == null) s.pick("Sổ sẽ chia ra số tiền còn chi được mỗi ngày.", "The ledger turns it into what is left for each day.")
@@ -732,16 +749,16 @@ private fun AskMethod(guide: Guide, save: (Guide) -> Unit, next: (Guide) -> Unit
     val colors = Ef.colors
     val chosen = guide.method.ifEmpty { CASH }
     Page({ Continue { next(guide.copy(method = chosen)) } }) { room ->
-        val tall = (room - 253.dp - 22.dp * LocalDensity.current.fontScale).coerceIn(190.dp, 320.dp)
+        val tall = (room - 253.dp - noteHeight(1)).coerceIn(190.dp, 360.dp)
         Box(Modifier.efBleed().fillMaxWidth().height(tall).clipToBounds().drawWithCache {
             val top = 82.dp.toPx()
             val dots = gridPoints(Size(size.width, size.height - top))
             val fade = Brush.horizontalGradient(listOf(colors.text.copy(alpha = 0f), colors.text.copy(alpha = .12f)))
             onDrawBehind { translate(top = top) { drawPoints(dots, PointMode.Points, fade, 5.dp.toPx(), StrokeCap.Square) } }
         }) {
-            val size = 348.dp * (tall / 320.dp)
+            val size = 348.dp * (tall / 360.dp)
             PayMethod.of(chosen)?.let {
-                Icon(efMethodIcon(it), null, Modifier.align(Alignment.TopEnd).offset(74.dp * (tall / 320.dp), 12.dp).requiredSize(size).rotate(-14f), colors.text)
+                Icon(efMethodIcon(it), null, Modifier.align(Alignment.TopEnd).offset(74.dp * (tall / 360.dp), 12.dp).requiredSize(size).rotate(-14f), colors.text)
             }
             Question(s.pick("Bạn hay trả bằng gì?", "How do you usually pay?"), Modifier.padding(start = 16.dp, top = 6.dp).width(200.dp))
         }
@@ -806,7 +823,7 @@ private fun AskFirst(log: () -> Unit, skip: () -> Unit) {
         Later(s.pick("Để sau", "Later"), skip)
         Main(s.pick("Ghi khoản đầu tiên", "Log the first one"), EfIcons.Plus, click = log)
     }) { room ->
-        val tall = (room - 166.dp - 44.dp * LocalDensity.current.fontScale).coerceIn(190.dp, 378.dp)
+        val tall = (room - 166.dp - noteHeight(2)).coerceIn(190.dp, 378.dp)
         Box(
             Modifier.efBleed().fillMaxWidth().height(tall).drawWithCache {
                 val left = slanted(size, 0f to .46f, 0f to .22f)
@@ -817,7 +834,7 @@ private fun AskFirst(log: () -> Unit, skip: () -> Unit) {
             val share = tall / 378.dp
             listOf(EfIcons.Food, EfIcons.Train, EfIcons.Shop).forEachIndexed { i, icon ->
                 // One above the middle, one on it, one below: they follow the slant.
-                Icon(icon, null, Modifier.align(BiasAlignment(-1f + i, 0f)).offset(if (i == 0) 5.dp else if (i == 2) (-5).dp else 0.dp, 84.dp * (i - 1) * share)
+                Icon(icon, null, Modifier.align(BiasAlignment(-1f + i, 0f)).offset(if (i == 0) 5.dp else if (i == 2) (-5).dp else 0.dp, (84.dp * (i - 1) - 7.dp) * share)
                     .size((if (i == 1) 132.dp else 126.dp) * share), if (i == 1) EfFill.ink else colors.text)
             }
         }

@@ -89,10 +89,11 @@ private fun RemoteViews.headline(context: Context, face: WidgetFace, height: Flo
     fun px(dp: Float) = (dp * density).roundToInt()
     val roomy = height >= 74
     val top = if (roomy) 10f else 5f
-    val gap = if (roomy) most / 5 else 4f
     val label = 11.5f * grown(context)
     val tag = maxOf(19f, label * 1.4f)
-    val digits = ((height - top - gap - tag - 1) / .8f).coerceIn(16f, most)
+    val digits = ((height - top - (if (roomy) 10 else 4) - tag - 3) / .8f).coerceIn(16f, most)
+    // The label stands clear of the plate of squares, 48 dp tall, where there is room for that.
+    val gap = if (roomy) (height - top - digits * .8f - tag - 1).coerceIn(10f, maxOf(10f, 50 - digits * .8f)) else 4f
     val foot = top + digits * .8f + gap + tag
     val number = figure(context, face.figure, digits * density, room(top + digits * .8f) * density)
     setImageViewBitmap(R.id.widget_figure, number)
@@ -128,21 +129,32 @@ private fun fitted(text: String, most: Float, room: Float): Float {
  * Only its shape: the layout tints it, so it follows the launcher into dark mode.
  */
 private fun figure(context: Context, text: String, size: Float, room: Float): Bitmap {
-    val (whole, tail) = splitAmount(text)
+    if (text == MASK) return dots(context, minOf(size, room / 2))
+    val (whole, tail) = splitAmount(text).let { (whole, tail) -> whole to tail.trimStart() }
     val heavy = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = context.resources.getFont(R.font.harmonyos_sans_black); fontFeatureSettings = "tnum" }
     fun main(px: Float) = heavy.apply { textSize = px; letterSpacing = -.05f }
     fun rest(px: Float) = heavy.apply { textSize = px * .42f; letterSpacing = -.02f }
     fun width(px: Float) = main(px).measureText(whole) + if (tail.isEmpty()) 0f else rest(px).measureText(tail) + px * .03f
     val px = minOf(size, size * room / width(size) * .99f)
-    val bitmap = Bitmap.createBitmap(ceil(width(px)).toInt().coerceAtLeast(1), ceil(px * .8f).toInt().coerceAtLeast(1), Bitmap.Config.ALPHA_8)
-    bitmap.density = context.resources.displayMetrics.densityDpi
-    val canvas = Canvas(bitmap)
-    // Android puts half of the letter spacing in front of the first digit.
-    canvas.drawText(whole, px * .025f, px * .7925f, main(px))
-    val start = main(px).measureText(whole) + px * .03f
-    if (tail.isNotEmpty()) canvas.drawText(tail, start, px * .42f * .8925f, rest(px))
-    return bitmap
+    return shape(context, width(px), px * .8f) {
+        // Android puts half of the letter spacing in front of the first digit.
+        drawText(whole, px * .025f, px * .7925f, main(px))
+        val start = main(px).measureText(whole) + px * .03f
+        if (tail.isNotEmpty()) drawText(tail, start, px * .42f * .8925f, rest(px))
+    }
 }
+
+/** One dot for each sign of [MASK], closer together than the font would set them. */
+private fun dots(context: Context, size: Float) = shape(context, size * 1.95f, size * .8f) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    MASK.indices.forEach { drawCircle(size * (.17f + .4f * it), size * .45f, size * .15f, paint) }
+}
+
+private fun shape(context: Context, width: Float, height: Float, draw: Canvas.() -> Unit): Bitmap =
+    Bitmap.createBitmap(ceil(width).toInt().coerceAtLeast(1), ceil(height).toInt().coerceAtLeast(1), Bitmap.Config.ALPHA_8).also {
+        it.density = context.resources.displayMetrics.densityDpi
+        Canvas(it).draw()
+    }
 
 /** The same bar as on Today: fill = money used, tick = where the calendar stands. */
 private fun RemoteViews.budgetBar(budget: BudgetStatus, width: Float, density: Float) {

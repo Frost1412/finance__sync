@@ -18,6 +18,7 @@
             <FrameLayout
                 android:id="@+id/widget_head"
                 style="@style/WidgetFill"
+                android:clipToPadding="false"
                 android:paddingStart="14dp"
                 android:paddingTop="10dp">
 
@@ -147,7 +148,7 @@
                     android:id="@+id/widget_tick"
                     style="@style/WidgetFill"
                     android:importantForAccessibility="no"
-                    android:paddingLeft="220dp"
+                    android:paddingLeft="238dp"
                     android:scaleType="matrix"
                     android:src="@drawable/widget_tick" />
             </FrameLayout>

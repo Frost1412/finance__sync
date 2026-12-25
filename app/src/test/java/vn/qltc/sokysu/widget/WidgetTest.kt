@@ -250,7 +250,7 @@ class WidgetTest {
         }
     }
 
-    /** Every state on a launcher's grey, light and dark; the pictures in the widget picker are cut from the first one. */
+    /** Every state on a launcher's grey, light and dark; the pictures for the widget picker of Android 11 and older come from here. */
     @Test
     fun drawsEveryState() {
         val before = spent(3_000, today.minusDays(2))
@@ -266,11 +266,14 @@ class WidgetTest {
             )
             val views = faces.flatMap { face -> listOf(SizeF(358f, 176f), SizeF(172f, 172f), SizeF(230f, 110f), SizeF(110f, 110f)).map { show(face, it, s) } } +
                 listOf(SizeF(358f, 176f), SizeF(110f, 110f)).map { frame(LayoutInflater.from(app).inflate(R.layout.widget_loading, null), it) } +
-                frame(LayoutInflater.from(app).inflate(R.layout.widget_medium, null), MEDIUM) + show(faces[1], SizeF(400f, 320f), s)
+                sample() + show(faces[1], SizeF(400f, 320f), s)
             sheet("widget-${lang.code}-$mode", views, if (mode == "night") 0xFF33393C.toInt() else 0xFFA9B2B6.toInt())
-            picture("widget_preview-${lang.code}-$mode", show(faces[0], MEDIUM, s))
+            picture("widget_preview-${lang.code}-$mode", sample())
         }
     }
+
+    /** What the widget picker shows. */
+    private fun sample() = frame(LayoutInflater.from(app).inflate(R.layout.widget_medium, null), MEDIUM)
 
     private fun sheet(name: String, views: List<View>, back: Int) = save(name, 1_840, 4_100) { canvas ->
         canvas.drawColor(back)

@@ -12,6 +12,7 @@
             android:id="@+id/widget_head"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipToPadding="false"
             android:paddingStart="14dp"
             android:paddingTop="10dp">
 
