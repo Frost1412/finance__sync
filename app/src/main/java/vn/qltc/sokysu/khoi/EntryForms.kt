@@ -112,16 +112,19 @@ import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SYNCED
-import vn.qltc.sokysu.data.categories
+import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.entryInCardCurrency
+import vn.qltc.sokysu.data.validDebts
 import vn.qltc.sokysu.data.currencyCode
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.equalShares
 import vn.qltc.sokysu.data.fractionDigits
-import vn.qltc.sokysu.data.incomeCategories
+import vn.qltc.sokysu.ui.LocalCategories
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
@@ -201,6 +204,7 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
     var kind by rememberSaveable { mutableStateOf(entry?.kind ?: Kind.EXPENSE.name) }
     var note by rememberSaveable { mutableStateOf(entry?.note.orEmpty()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val book = LocalCategories.current
     val lockedKind = editing && (entry!!.effectiveKind == Kind.TOPUP || entry.refundOf.isNotEmpty())
     val work = formWork()
     fun save() = work.submit {
@@ -229,7 +233,7 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
                     val kinds = listOf(Kind.EXPENSE, Kind.INCOME, Kind.REFUND)
                     if (!lockedKind) EfSegmented(kinds.map(s::kindTitle), kinds.indexOfFirst { it.name == kind }, {
                         kind = kinds[it].name
-                        val fitting = if (kind == Kind.INCOME.name) incomeCategories else categories
+                        val fitting = book.options(kind == Kind.INCOME.name)
                         if (category !in fitting) category = if (kind == Kind.INCOME.name) fitting.first() else OTHER
                     }, s.typeField, Modifier.fillMaxWidth())
                     EfTextField(merchant, {
@@ -237,7 +241,7 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
                         // Follow the merchant only while the category is still the untouched guess.
                         if (!editing && kind != Kind.INCOME.name && category == guessed) { guessed = suggestCategory(it, state.activeEntries); category = guessed }
                     }, s.merchantField)
-                    val names = ((if (kind == Kind.INCOME.name) incomeCategories else categories) + category).distinct()
+                    val names = (book.options(kind == Kind.INCOME.name) + category).distinct()
                     EfSelectBar(s.categoryField, names.map { EfOption(it, s.categoryLabel(it), efCategoryIcon(it)) }, category, { category = it })
                     EfTextField(note, { note = it }, s.noteField, singleLine = false, minLines = 2)
                 }
@@ -248,9 +252,9 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
                         if (kind != Kind.TOPUP.name) addAll(PayMethod.entries.map { EfOption(it.id, s.methodLabel(it), efMethodIcon(it)) })
                     }, method, {
                         method = it
-                        state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
+                        if (kind == Kind.TOPUP.name) state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
                     })
-                    if (state.cards.none { it.id == method }) EfTextField(currency, { currency = it.take(3).uppercase() }, s.currencyCodeField)
+                    if (kind != Kind.TOPUP.name) EfTextField(currency, { currency = it.take(3).uppercase() }, s.currencyCodeField)
                 }
                 else -> MomentBars(date, time, { date = it }, { time = it })
             }
@@ -416,7 +420,7 @@ private fun EntryPage(state: Snapshot, entry: Entry, today: LocalDate, work: For
     // The card that shares a word with the name Wallet sent comes first and is already chosen.
     val cards = remember(state.cards, entry) {
         val words = searchText(entry.cardRaw).split(' ', '•').filter { it.length > 2 }
-        state.cards.filter { it.currency == entry.currency }.map { card -> card to words.any { it in searchText(card.name) } }.sortedByDescending { it.second }
+        state.cards.map { card -> card to words.any { it in searchText(card.name) } }.sortedByDescending { it.second }
     }
     var chosen by rememberSaveable { mutableStateOf(cards.firstOrNull { it.second }?.first?.id) }
     val foot: @Composable RowScope.() -> Unit = {
@@ -439,6 +443,9 @@ private fun EntryPage(state: Snapshot, entry: Entry, today: LocalDate, work: For
         if (asking) UnknownCard(entry)
         Column(Modifier.padding(horizontal = EfSpace.gutter)) {
             val moment = "${dayName(LocalDate.parse(entry.date), today, s)}, ${entry.time}"
+            dualMoneyText(entry.amount, entry.currency, state.exchange)?.let {
+                Text(it, Modifier.padding(top = EfSpace.x2), color = Ef.colors.textMuted, style = EfType.barStrong.tabular())
+            }
             if (asking) {
                 EfBar(moment, Modifier.padding(top = 14.dp).semantics { stateDescription = s.categoryLabel(entry.category) }, efCategoryIcon(entry.category), amount = moneyText(entry.amount, entry.currency))
                 EfSection(s.assignCardField)
@@ -449,7 +456,16 @@ private fun EntryPage(state: Snapshot, entry: Entry, today: LocalDate, work: For
                     Modifier.padding(top = 10.dp), color = Ef.colors.textMuted, style = EfType.ui,
                 )
             }
-            if (entry.split) SplitShares(entry, act)
+            if (entry.split) {
+                SplitShares(entry, act)
+                remember(state.debts, entry) {
+                    validDebts(state.debts, listOf(entry))
+                }.forEach { debt ->
+                    val status = if (debt.left == 0L) s.pick("đã trả xong", "paid back")
+                    else moneyText(debt.left, debt.currency).let { s.pick("còn nợ $it", "owes $it") }
+                    Text("${debt.person}: $status", Modifier.padding(top = EfSpace.x2), style = EfType.body)
+                }
+            }
             Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(EfSpace.bars)) {
                 if (!asking) EntryFacts(state, entry, moment, act.edit)
                 if (!state.demo) EfBar(
@@ -464,6 +480,7 @@ private fun EntryPage(state: Snapshot, entry: Entry, today: LocalDate, work: For
                 EfSection(title)
                 Text(text, style = EfType.body)
             }
+            if (!state.demo && !entry.deleted && !still) ReceiptStrip(entry, work)
         }
     }
 }
@@ -485,6 +502,20 @@ private fun EntryFacts(state: Snapshot, entry: Entry, moment: String, edit: () -
         card != null -> EfBar(card.name, icon = EfIcons.CreditCard, note = s.cardTypeTitle(card.prepaid))
         method != null -> EfBar(s.methodLabel(method), icon = efMethodIcon(method), note = s.methodField)
         else -> EfBar(entry.cardRaw.ifBlank { s.unknownCardLabel }, icon = EfIcons.Help, note = s.unknownCardLabel.takeIf { entry.cardRaw.isNotBlank() })
+    }
+    if (card != null && card.currency != entry.currency) {
+        val deducted = entryInCardCurrency(entry, card, state.exchange)
+        Text(if (deducted != null) {
+            s.pick(
+                "Đã quy đổi sang ${moneyText(deducted, card.currency)} trên thẻ ${card.name} (${card.currency}).",
+                "Converted to ${moneyText(deducted, card.currency)} on card ${card.name} (${card.currency}).",
+            )
+        } else {
+            s.pick(
+                "Chưa có tỷ giá ${entry.currency} → ${card.currency} để trừ vào thẻ.",
+                "Missing ${entry.currency} → ${card.currency} rate to deduct from this card.",
+            )
+        }, color = if (deducted == null) Ef.colors.dangerText else Ef.colors.textMuted, style = EfType.ui)
     }
 }
 
@@ -553,16 +584,20 @@ private fun tightDots(text: String) = buildAnnotatedString {
 }
 
 /**
- * Who pays what. The people are only written down in the summary; when that covers several bills it says nothing about this
- * one, so then the others stand together.
+ * A summary may cover several bills. In that case only our own share is known for this one.
  */
 @Composable
 private fun SplitShares(entry: Entry, act: EntryActions) {
     val s = LocalStrings.current
     val mine = entry.myShare ?: entry.amount
     val noted = remember(entry) { splitShares(entry.splitNote, entry.currency) }
-    val shares = if (noted.sum() == entry.amount && noted.firstOrNull() == mine) noted.mapIndexed { i, share -> (if (i == 0) s.myPortionField else s.personNField(i + 1)) to share }
-    else listOf(s.myPortionField to mine, s.pick("Người khác", "Others") to entry.amount - mine)
+    val shares = if (noted.sum() == entry.amount && noted.firstOrNull() == mine) {
+        val labels = entry.splitNote.lines().takeLast(noted.size)
+        noted.mapIndexed { i, share ->
+            val person = labels[i].substringBeforeLast(" — ")
+            (if (i == 0) s.myPortionField else if (person == "Người ${i + 1}") s.personNField(i + 1) else person) to share
+        }
+    } else listOf(s.myPortionField to mine, s.pick("Người khác", "Others") to entry.amount - mine)
     var copied by remember { mutableStateOf(false) }
     val open = entry.active && entry.effectiveKind == Kind.EXPENSE
     EfSection(
@@ -600,10 +635,8 @@ private fun ShareTile(name: String, share: String, mine: Boolean, modifier: Modi
 
 /** The people's shares out of a stored summary, the user's own first; empty when it reads like nothing this app wrote. */
 internal fun splitShares(note: String, currency: String): List<Long> = runCatching {
-    note.lines().filter { it.matches(PERSON) }.map { parseMoney(it.substringAfterLast(" — "), currency) }
+    note.lines().dropWhile { !it.startsWith("Phần mình — ") }.map { parseMoney(it.substringAfterLast(" — "), currency) }
 }.getOrDefault(emptyList())
-
-private val PERSON = Regex("(Phần mình|Người \\d+) — .+")
 
 // ---------- Split and refund ----------
 
@@ -616,7 +649,9 @@ fun SplitForm(model: LedgerModel, state: Snapshot, entries: List<Entry>, close: 
     val currencies = entries.map(Entry::currency).distinct()
     var currency by rememberSaveable { mutableStateOf(currencies.first()) }
     var excluded by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    var people by rememberSaveable { mutableIntStateOf(2) }
+    val known = remember { state.debts.filter { debt -> entries.any { it.id == debt.entryId } }.map { it.person }.distinct() }
+    var people by rememberSaveable { mutableIntStateOf((known.size + 1).coerceIn(2, 30)) }
+    var names by rememberSaveable { mutableStateOf<List<String>>(known) }
     var custom by rememberSaveable { mutableStateOf(false) }
     /** What was typed for each person; blank follows the even split. */
     var typed by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
@@ -625,14 +660,14 @@ fun SplitForm(model: LedgerModel, state: Snapshot, entries: List<Entry>, close: 
     val total = chosen.sumOf(Entry::amount)
     val even = equalShares(total, people)
     val amounts = List(people) { typed.getOrNull(it)?.ifEmpty { null } ?: typedAmount(even[it], currency) }
-    fun name(index: Int) = if (index == 0) s.myPortionField else s.personNField(index + 1)
+    fun name(index: Int) = if (index == 0) s.myPortionField else names.getOrNull(index - 1)?.trim()?.ifEmpty { null } ?: s.personNField(index + 1)
     TaskPage(s.splitTitle, work, close, foot = {
         if (summary.isNotBlank()) EfButton(s.copySummary, { copy(context, summary); notice(s.summaryCopied); close() }, Modifier.weight(1f), EfIcons.Copy, size = EfSize.Large)
         else EfButton(s.saveSplit, {
             work.submit {
                 require(chosen.isNotEmpty()) { s.pickOneBillError }
                 val shares = if (custom) amounts.map { parseMoney(it.trimEnd(','), currency) } else even
-                summary = model.edit { split(chosen.map(Entry::id), shares) }
+                summary = model.edit { split(chosen.map(Entry::id), shares, names.take(people - 1)) }
             }
         }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large, busy = work.busy)
     }) {
@@ -647,12 +682,21 @@ fun SplitForm(model: LedgerModel, state: Snapshot, entries: List<Entry>, close: 
             EfTabs(listOf(s.splitEven, s.splitCustom), if (custom) 1 else 0, { custom = it == 1 })
             Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
                 repeat(people) { index ->
+                    if (index > 0) EfTextField(
+                        names.getOrNull(index - 1).orEmpty(),
+                        { value -> names = List(maxOf(names.size, index)) { if (it == index - 1) value.take(60) else names.getOrNull(it).orEmpty() } },
+                        s.pick("Tên người ${index + 1} (không bắt buộc)", "Name of person ${index + 1} (optional)"),
+                    )
                     if (!custom) EfBar(name(index), lead = "${index + 1}", amount = moneyText(even[index], currency))
                     else EfBar(name(index), lead = "${index + 1}") {
                         ShareInput(amounts[index], currency, name(index)) { text -> typed = List(maxOf(people, typed.size)) { if (it == index) text else typed.getOrNull(it).orEmpty() } }
                     }
                 }
             }
+            Text(s.pick(
+                "Ai có tên sẽ được theo dõi ở mục Ai còn nợ mình. Tên cũng nằm trong ghi chú chia tiền trên Google Sheets.",
+                "Anyone with a name is followed under Who owes me. Names are also part of the split note on Google Sheets.",
+            ), Modifier.padding(top = EfSpace.x2), style = EfType.ui, color = Ef.colors.textMuted)
             EfSection(s.pick("Hóa đơn", "Bills"), count = "${chosen.size}", action = moneyText(total, currency).takeIf { chosen.size > 1 })
             Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
                 if (currencies.size > 1) EfSelectBar(s.currencyField, currencies.map { EfOption(it, it) }, currency, { currency = it; typed = emptyList() })
@@ -718,7 +762,7 @@ private fun ShareInput(amount: String, currency: String, name: String, change: (
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     BasicTextField(
-        amount, { change(typedInput(amount, it, currency)) }, Modifier.width(118.dp).heightIn(min = EfSpace.touch).semantics { contentDescription = name }, singleLine = true,
+        amount.replace(',', NumberStyle.current.decimal), { change(typedInput(amount, it.replace('.', ','), currency)) }, Modifier.width(118.dp).heightIn(min = EfSpace.touch).semantics { contentDescription = name }, singleLine = true,
         textStyle = EfType.uiStrong.tabular().copy(color = colors.text, textAlign = TextAlign.End), interactionSource = source, cursorBrush = SolidColor(if (colors.dark) EfFill.accent else EfFill.ink),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         decorationBox = { field ->

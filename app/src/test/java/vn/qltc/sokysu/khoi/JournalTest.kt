@@ -24,7 +24,10 @@ import org.robolectric.annotation.Config
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.CASH
+import vn.qltc.sokysu.data.Debt
 import vn.qltc.sokysu.data.Entry
+import vn.qltc.sokysu.data.Owed
+import vn.qltc.sokysu.data.owed
 import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Kind
@@ -263,6 +266,81 @@ class JournalTest : AppShots() {
         tap("Tiền vào")
         tap("Cần xử lý")
         wait { finds("TIỀN VÀO") }
+    }
+
+    @Test fun filterByCardOrMethod() {
+        show { Journal(demo) }
+        wait { finds("64,85 €") }
+        tap("Lọc", exact = true)
+        wait { finds("Trả bằng") }
+        tap("Trả bằng")
+        tap("Visa Credit")
+        wait { finds("Bỏ lọc Visa Credit") }
+        tap("Xem ")
+        wait { finds("REWE City") }
+        assertFalse(finds("Trattoria Aurora"))
+        tap("Bỏ lọc Visa Credit")
+        wait { finds("Trattoria Aurora") }
+        show { Journal(demo, JournalFilter(payer = CASH)) }
+        wait { finds("Bỏ lọc Tiền mặt") }
+        assertFalse(finds("Trattoria Aurora"))
+    }
+
+    @Test fun namedSplitAndPartialPayment() {
+        val model = showApp()
+        press("Nhật ký")
+        wait { finds("Café am Markt") }
+        tap("Café am Markt")
+        tap("Chia hóa đơn")
+        fill("Tên người 2", "An")
+        shot("no-chia")
+        tap("Lưu kết quả chia")
+        wait { model.snapshot.value.debts.any { it.person == "An" } }
+        val state = model.snapshot.value
+        val who = owed(state.debts, state.entries).single { it.person == "An" }
+        assertEquals(260L, who.left)
+        assertEquals(listOf(260L, 260L), splitShares(state.named("Café am Markt").splitNote, "EUR"))
+        show {
+            var paying by remember { mutableStateOf<Owed?>(null) }
+            Frame { DebtsScreen(state, { paying = it }, {}, {}) }
+            paying?.let { ReceiveForm(model, it) { paying = null } }
+        }
+        tap("Đã trả lại")
+        fill("Số tiền đã nhận", "1,20")
+        shot("no-nhan")
+        tap("Ghi nhận")
+        wait { model.snapshot.value.debts.any { it.person == "An" && it.left == 140L } }
+        show { Detail(model, model.snapshot.value, who.rows.first().entryId) }
+        assertTrue(finds("An: còn nợ 1,40 €"))
+    }
+
+    @Test fun debtScreens() {
+        surfaces.forEach { (dark, suffix) -> debtShots(suffix, dark, AppLang.VI) }
+        debtShots("en", true, AppLang.EN)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi")
+    fun narrowDebtScreens() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        debtShots("360-130", true, AppLang.VI)
+    }
+
+    private fun debtShots(name: String, dark: Boolean, lang: AppLang) {
+        val state = messy.copy(debts = listOf(
+            Debt(entryId = "long", person = "Hà Anh", amount = 31_250_000, paid = 2_000_000, currency = "VND", date = "2026-12-25"),
+            Debt(entryId = "group", person = "Minh", amount = 1_050_000, paid = 1_050_000, currency = "VND", date = "2026-12-25", paidOn = "2026-12-26"),
+        ))
+        show(dark, lang) { Frame { DebtsScreen(state, {}, {}, {}) } }
+        wait { finds("29.250.000 ₫") }
+        shot("no-$name")
+        val model = LedgerModel(app)
+        val bill = dinner.last().copy(cardId = "demo-visa", cardName = "Visa Credit", split = false, splitNote = "", myShare = null)
+        show(dark, lang) { EntryDetail(model, state, bill, {}, {}, {}, {}, {}) }
+        assertTrue(finds(if (lang == AppLang.VI) "Đã quy đổi sang" else "Converted to"))
+        assertTrue(finds(if (lang == AppLang.VI) "Chọn ảnh" else "Choose photo"))
+        shot("no-quy-doi-$name")
+        show(dark, lang) { EntryDetail(model, state.copy(exchange = Exchange()), bill, {}, {}, {}, {}, {}) }
+        assertTrue(finds(if (lang == AppLang.VI) "Chưa có tỷ giá" else "Missing VND"))
     }
 
     @Test fun turningDays() {

@@ -87,6 +87,7 @@ import vn.qltc.sokysu.data.SpendingValue
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.journalLines
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.payMethod
@@ -108,6 +109,8 @@ import vn.qltc.sokysu.khoi.ef.EfIconTone
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfNumber
 import vn.qltc.sokysu.khoi.ef.EfNumberTone
+import vn.qltc.sokysu.khoi.ef.EfOption
+import vn.qltc.sokysu.khoi.ef.EfSelectBar
 import vn.qltc.sokysu.khoi.ef.EfRule
 import vn.qltc.sokysu.khoi.ef.EfSection
 import vn.qltc.sokysu.khoi.ef.EfSegmented
@@ -261,7 +264,7 @@ private fun WholeJournal(journal: JournalView, index: LedgerIndex, today: LocalD
             contentType = { if (it === newest) 2 else if (it is JournalLine.Day) 1 else 0 },
         ) { line ->
             when (line) {
-                is JournalLine.Row -> EntryBar(line.entry, journal.amount(line.entry), index.isOpen(line.entry), s, LINE.padding(bottom = EfSpace.bars)) { act.entry(line.entry.id) }
+                is JournalLine.Row -> EntryBar(line.entry, journal.amount(line.entry), index.isOpen(line.entry), s, exchange, LINE.padding(bottom = EfSpace.bars)) { act.entry(line.entry.id) }
                 is JournalLine.Day -> Column {
                     val sum = journal.days.getValue(line.date)
                     if (sum.month) EfSection(monthName(sum.date, today, s), LINE, above = if (line === newest) 8.dp else 22.dp)
@@ -382,7 +385,7 @@ private fun DayHead(sum: DaySum, today: LocalDate, exchange: Exchange, open: () 
  * missing. [lead] replaces the category's icon with a time or a day.
  */
 @Composable
-private fun EntryBar(entry: Entry, amount: Long, loose: Boolean, s: AppStrings, modifier: Modifier = Modifier, lead: String? = null, open: () -> Unit) {
+private fun EntryBar(entry: Entry, amount: Long, loose: Boolean, s: AppStrings, exchange: Exchange, modifier: Modifier = Modifier, lead: String? = null, open: () -> Unit) {
     val colors = Ef.colors
     val kind = entry.effectiveKind
     val incoming = kind == Kind.INCOME || kind == Kind.REFUND
@@ -400,10 +403,15 @@ private fun EntryBar(entry: Entry, amount: Long, loose: Boolean, s: AppStrings, 
             val ink = if (incoming) colors.successText else if (kind == Kind.EXPENSE) colors.text else colors.textMuted
             val sign = if (kind == Kind.TOPUP) EfIcons.Transfer else EfIcons.Split.takeIf { entry.split && kind == Kind.EXPENSE }
             sign?.let { Icon(it, null, Modifier.size(15.dp), ink) }
-            Text(
-                remember(amount, entry.currency, incoming) { (if (incoming) "+" else "") + moneyText(amount, entry.currency) }, color = ink,
-                style = EfType.barStrong.tabular(), textDecoration = TextDecoration.LineThrough.takeIf { kind == Kind.VOID }, maxLines = 1,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    (if (incoming) "+" else "") + moneyText(amount, entry.currency), color = ink,
+                    style = EfType.barStrong.tabular(), textDecoration = TextDecoration.LineThrough.takeIf { kind == Kind.VOID }, maxLines = 1,
+                )
+                if (kind != Kind.VOID) remember(amount, entry.currency, exchange) {
+                    dualMoneyText(amount, entry.currency, exchange)
+                }?.let { Text(it, color = colors.textMuted, style = EfType.ui.tabular(), maxLines = 1) }
+            }
         }
     }
 }
@@ -470,7 +478,7 @@ private fun FoundEntries(journal: JournalView, index: LedgerIndex, today: LocalD
                 // The head of a line has room for day and month only.
                 val year = entry.date.take(4)
                 if (year != (rows.getOrNull(at - 1)?.date ?: today.toString()).take(4)) EfSection(year, LINE)
-                EntryBar(entry, journal.amount(entry), index.isOpen(entry), s, LINE.padding(bottom = EfSpace.bars), displayDate(entry.date).take(5)) { act.entry(entry.id) }
+                EntryBar(entry, journal.amount(entry), index.isOpen(entry), s, exchange, LINE.padding(bottom = EfSpace.bars), displayDate(entry.date).take(5)) { act.entry(entry.id) }
             }
         }
     }
@@ -549,6 +557,15 @@ private fun FilterSheet(index: LedgerIndex, filter: JournalFilter, count: Int, t
         if (index.hasIncome || filter.flow.isNotEmpty()) EfSegmented(
             listOf(s.pick("Tất cả", "All"), s.pick("Tiền ra", "Money out"), s.kindTitle(Kind.INCOME)), flows.indexOf(filter.flow),
             { change(filter.copy(flow = flows[it])) }, s.pick("Dòng tiền", "Direction"), Modifier.fillMaxWidth(),
+        )
+        val methods by produceState(emptyList<String>(), index) {
+            value = withContext(Dispatchers.Default) { index.visible.mapTo(linkedSetOf()) { payerKey(it, index.cards) }.toList() }
+        }
+        val payers = (methods + filter.payer).filter(String::isNotEmpty).distinct()
+        if (payers.isNotEmpty()) EfSelectBar(
+            s.pick("Trả bằng", "Paid with"),
+            listOf(EfOption("", s.pick("Tất cả", "All"))) + payers.map { EfOption(it, payerName(it, index.cards, s)) },
+            filter.payer, { change(filter.copy(payer = it)) }, icon = EfIcons.CreditCard,
         )
         Column(Modifier.selectableGroup()) {
             // One that no entry uses any more can still be picked by the analysis page.
@@ -630,7 +647,7 @@ fun DayScreen(state: Snapshot, view: Overview, today: LocalDate, date: String, o
                 }
             }
             if (tab == 0 || bills.isEmpty()) items(rows, key = Entry::id, contentType = { 0 }) { entry ->
-                EntryBar(entry, journal.amount(entry), state.index.isOpen(entry), s, LINE.padding(bottom = EfSpace.bars), entry.time) { act.entry(entry.id) }
+                EntryBar(entry, journal.amount(entry), state.index.isOpen(entry), s, view.exchange, LINE.padding(bottom = EfSpace.bars), entry.time) { act.entry(entry.id) }
             } else item("split-$shown") { SplitPicker(rows.filter { it.id in bills }, act.split) }
         }
     }
