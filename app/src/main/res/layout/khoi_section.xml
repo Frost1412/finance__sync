@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The heading of a list: a yellow tick, the name, a line that ends in the sign of the widget. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_section"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="12dp"
+    android:paddingTop="11dp"
+    android:paddingBottom="7dp">
+
+    <ImageView
+        android:layout_width="4dp"
+        android:layout_height="14dp"
+        android:background="@color/khoi_yellow"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/khoi_text"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <ImageView
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="8dp"
+        android:layout_weight="1"
+        android:background="@color/khoi_rail"
+        android:importantForAccessibility="no" />
+
+    <ImageView
+        android:id="@+id/widget_sign"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:importantForAccessibility="no"
+        android:tint="@color/khoi_muted" />
+</LinearLayout>

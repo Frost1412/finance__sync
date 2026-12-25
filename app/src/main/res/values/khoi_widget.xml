@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colours of khoi/ef/EfTheme.kt for a light launcher; values-night has the dark ones. The launcher picks between them by itself. -->
+<resources>
+    <color name="khoi_panel">#FFFFFDFD</color>
+    <color name="khoi_text">#FF222222</color>
+    <color name="khoi_muted">#FF5F5E5E</color>
+    <color name="khoi_rail">#FFDCDADA</color>
+    <color name="khoi_grid">#1F222222</color>
+    <color name="khoi_yellow">#FFFFEF00</color>
+    <color name="khoi_slab">#FFFFE600</color>
+    <color name="khoi_on_slab">#FF222222</color>
+    <color name="khoi_red">#FFA32A2C</color>
+    <color name="khoi_on_red">#FFFFFDFD</color>
+    <color name="khoi_press">#408F8E8E</color>
+    <!-- A bar, the cell at its head, and amounts that warn or gain. -->
+    <color name="khoi_bar">#FFEFEDED</color>
+    <color name="khoi_lead">#FFDFDDDD</color>
+    <color name="khoi_warning">#FFA32A2C</color>
+    <color name="khoi_gain">#FF3D5C00</color>
+    <!-- The same amounts on the one inverted bar. -->
+    <color name="khoi_warning_on">#FFFF9393</color>
+    <color name="khoi_gain_on">#FFC3E05A</color>
+
+    <dimen name="khoi_radius">6dp</dimen>
+
+    <style name="KhoiFill">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+    </style>
+    <style name="KhoiRoot" parent="KhoiFill">
+        <item name="android:background">@drawable/khoi_panel</item>
+    </style>
+    <style name="KhoiNumber">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:contentDescription">@string/widget_sample_figure</item>
+        <item name="android:src">@drawable/khoi_sample_figure</item>
+        <item name="android:tint">@color/khoi_text</item>
+    </style>
+    <!-- The solid strip at the foot of a number. Its text size is set to fit by the app. -->
+    <style name="KhoiTag">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">19dp</item>
+        <item name="android:paddingStart">7dp</item>
+        <item name="android:paddingEnd">7dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">11.5dp</item>
+        <item name="android:background">@color/khoi_text</item>
+        <item name="android:textColor">@color/khoi_panel</item>
+    </style>
+    <!-- Heights in sp grow with the text size; the text itself shrinks before it is ever cut off. -->
+    <style name="KhoiDetail">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">18sp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/khoi_muted</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">7dp</item>
+        <item name="android:autoSizeMaxTextSize">12.5sp</item>
+        <item name="android:autoSizeStepGranularity">0.5dp</item>
+    </style>
+    <style name="KhoiButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
+        <item name="android:autoSizeMaxTextSize">15sp</item>
+        <item name="android:autoSizeStepGranularity">0.5dp</item>
+    </style>
+    <style name="KhoiBar" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">8dp</item>
+        <item name="android:layout_gravity">center_vertical</item>
+        <item name="android:minHeight">8dp</item>
+        <item name="android:max">1000</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+</resources>

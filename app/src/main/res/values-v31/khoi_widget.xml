@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launchers clip widgets to this radius. -->
+    <dimen name="khoi_radius">@android:dimen/system_app_widget_background_radius</dimen>
+    <style name="KhoiRoot" parent="KhoiFill">
+        <item name="android:background">@drawable/khoi_panel</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+</resources>

@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.qltc.sokysu.Reminder
 import vn.qltc.sokysu.ReportPdf
+import vn.qltc.sokysu.Skin
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
 import vn.qltc.sokysu.data.Backup
@@ -489,8 +490,37 @@ fun TransactionRow(
     }
 }
 
+@Composable
+private fun <T> SlantChoice(options: List<Pair<T, String>>, chosen: T, choose: (T) -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (option, name) ->
+            val selected = option == chosen
+            val shape = SlantShape(8f)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .tactileClickable(role = Role.RadioButton, pressedScale = 0.95f) { choose(option) }
+                    .clip(shape)
+                    .background(
+                        if (selected) Brush.horizontalGradient(listOf(CarmineBright, Carmine, CarmineDeep))
+                        else Brush.horizontalGradient(listOf(PanelRaised, InkDeep))
+                    )
+                    .border(1.dp, if (selected) AntiqueBright else OutlineInk, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (selected) {
+                        Canvas(Modifier.size(7.dp)) { drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright) }
+                    }
+                    Text(name, color = if (selected) Paper else Muted, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                }
+            }
+        }
+    }
+
 fun LazyListScope.settings(
-    state: Snapshot, sync: SyncState, connection: Connection?, lang: AppLang, setLang: (AppLang) -> Unit, s: AppStrings,
+    state: Snapshot, sync: SyncState, connection: Connection?, lang: AppLang, setLang: (AppLang) -> Unit, setSkin: (Skin) -> Unit, s: AppStrings,
     configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, restore: suspend (Backup) -> Int, currencies: LazyListScope.() -> Unit,
     numbers: NumberStyle, setNumbers: (NumberStyle) -> Unit, categories: () -> Unit, cards: () -> Unit,
 ) {
@@ -500,32 +530,14 @@ fun LazyListScope.settings(
         LedgerPanel(Modifier.metaphorEntrance("set-lang", delayMs = 20), accent = AntiqueBright) {
             Headline(s.languageTitle, size = 22)
             Quiet(s.languageHint)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppLang.entries.forEach { option ->
-                    val selected = option == lang
-                    val shape = SlantShape(8f)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .tactileClickable(role = Role.RadioButton, pressedScale = 0.95f) { setLang(option) }
-                            .clip(shape)
-                            .background(
-                                if (selected) Brush.horizontalGradient(listOf(CarmineBright, Carmine, CarmineDeep))
-                                else Brush.horizontalGradient(listOf(PanelRaised, InkDeep))
-                            )
-                            .border(1.dp, if (selected) AntiqueBright else OutlineInk, shape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (selected) {
-                                Canvas(Modifier.size(7.dp)) { drawDiamond(Offset(size.width / 2f, size.height / 2f), size.minDimension * 0.45f, AntiqueBright) }
-                            }
-                            Text(option.nativeName, color = if (selected) Paper else Muted, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                        }
-                    }
-                }
-            }
+            SlantChoice(AppLang.entries.map { it to it.nativeName }, lang, setLang)
+        }
+    }
+    item("skin") {
+        LedgerPanel(Modifier.metaphorEntrance("set-skin", delayMs = 30)) {
+            Headline(s.pick("Kiểu giao diện", "Skin"), size = 22)
+            Quiet(s.pick("Đổi cách trình bày của app và widget. Sổ và thiết lập giữ nguyên.", "Changes how the app and its widget look. Your ledger and settings stay the same."))
+            SlantChoice(Skin.entries.map { it to it.title(s) }, Skin.CLASSIC, setSkin)
         }
     }
     item("numbers") {

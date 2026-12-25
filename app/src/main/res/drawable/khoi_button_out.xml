@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/khoi_press">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:bottomLeftRadius="@dimen/khoi_radius" />
+            <solid android:color="@color/khoi_text" />
+        </shape>
+    </item>
+</ripple>

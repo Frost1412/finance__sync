@@ -277,6 +277,9 @@ Bản quyền toàn bộ mã nguồn, tranh minh họa, tài liệu và bản d�
 
 Giao diện **Sổ Ký Sự** lấy cảm hứng từ cách dàn trang sách cổ và menu RPG tối màu: phông serif **Playfair Display**, nền obsidian – xanh ngọc trầm, điểm nhấn vàng đồng và đỏ son, khung vát góc kép có ngàm *filigree*, họa tiết la bàn thiên văn và chuyển động nhấn lò xo ngắn. Nguồn tham khảo về cách phối hội họa, typography và nhịp chuyển động: [Buổi nói chuyện của Koji Ise tại GDC](https://gdcvault.com/play/1035332/From-Persona-to-Metaphor-ReFantazio) và [ATLUS Exclusive Showcase](https://www.youtube.com/watch?v=AMO-eAwvvuY&t=1002s).
 
+Phần trên là kiểu **Cổ điển** (gói `ui`). Kiểu **Khối** (gói `khoi`) dùng chung sổ, thiết lập và chuỗi chữ, nhưng có màn và widget riêng: mảng vàng vát chéo, số cực đậm trên lưới chấm, thanh có ô icon đầu dòng, sáng hoặc tối theo máy. Component của nó nằm trong `khoi/ef`, chuyển từ Endfield UI Kit. Đổi kiểu ở Cài đặt; thêm kiểu mới thì khai báo trong `Skin.kt`.
+
+- Giấy phép của kiểu Khối: [HarmonyOS Sans](app/src/main/assets/licenses/HarmonyOS_Sans-LICENSE.txt) (chữ), [Phosphor Icons](app/src/main/assets/licenses/PhosphorIcons-LICENSE.txt) (icon).
 - Tranh bìa: [astral_ledger.webp](app/src/main/res/drawable-nodpi/astral_ledger.webp) (tạo bằng công cụ ImageGen tích hợp, prompt gốc lưu bên dưới để tham khảo).
 - Giấy phép font: [PlayfairDisplay-OFL.txt](app/src/main/assets/licenses/PlayfairDisplay-OFL.txt).
 

@@ -3,6 +3,8 @@ package vn.qltc.sokysu
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -10,9 +12,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,14 +66,13 @@ import vn.qltc.sokysu.data.decodeDueRule
 import vn.qltc.sokysu.data.decodeResetRule
 import vn.qltc.sokysu.data.exchange
 import vn.qltc.sokysu.data.overviewOf
+import vn.qltc.sokysu.khoi.LockCover
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.GuideStore
-import vn.qltc.sokysu.ui.LedgerApp
 import vn.qltc.sokysu.ui.LockedApp
 import vn.qltc.sokysu.ui.stringsFor
 import vn.qltc.sokysu.widget.LedgerWidget
 import vn.qltc.sokysu.widget.WidgetRequest
-import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     private val model: LedgerModel by viewModels()
@@ -74,7 +80,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        systemBars(model.skin.value)
         gate = Gate(this)
         secure()
         Reminder.schedule(this)
@@ -82,7 +88,21 @@ class MainActivity : ComponentActivity() {
         LedgerWidget.watch(this)
         // A restored activity still carries the intent it was first opened with.
         if (savedInstanceState == null) model.request(intent)
-        setContent { LockedApp(gate, ::secure) { LedgerApp(model) } }
+        setContent {
+            val skin by model.skin.collectAsStateWithLifecycle()
+            LaunchedEffect(skin) { systemBars(skin) }
+            val app = @Composable { SkinnedApp(model) }
+            if (skin == Skin.BLOCK) LockedApp(gate, ::secure, { LockCover(it) }, app) else LockedApp(gate, ::secure, content = app)
+        }
+    }
+
+    /** The classic skin is always dark. The block one follows the phone, except for the bar at its foot, which is black either way. */
+    private fun systemBars(skin: Skin) {
+        val clear = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(if (skin == Skin.BLOCK) SystemBarStyle.auto(clear, clear) else SystemBarStyle.dark(clear), SystemBarStyle.dark(clear))
+        // Seen for a moment while the ledger opens; the theme's own is dark.
+        val light = skin == Skin.BLOCK && resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
+        window.setBackgroundDrawable(ColorDrawable(if (light) 0xFFDCDADA.toInt() else 0xFF0C1012.toInt()))
     }
 
     /** With the lock on, Recents and screenshots show nothing either. */
@@ -181,6 +201,19 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     fun setLanguage(lang: AppLang) {
         prefs.edit().putString(AppLang.KEY, lang.code).apply()
         _language.value = lang
+    }
+
+    private val _skin = MutableStateFlow(Skin.saved(application))
+    val skin = _skin.asStateFlow()
+    /** A new skin opens on Settings, where it was picked, so the two can be compared on the spot. */
+    var skinJustChanged = false
+        private set
+
+    fun setSkin(skin: Skin) {
+        if (skin == _skin.value) return
+        Skin.save(getApplication(), skin)
+        skinJustChanged = true
+        _skin.value = skin
     }
 
     private val _numbers = MutableStateFlow(NumberStyle.of(prefs.getString(NumberStyle.KEY, null)).also { NumberStyle.current = it })

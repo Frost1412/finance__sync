@@ -151,7 +151,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     /** Pages opened on top of the tab, newest last. */
-    var stack by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var stack by rememberSaveable { mutableStateOf(if (model.skinJustChanged) listOf(SETTINGS) else emptyList()) }
     var filter by rememberSaveable(stateSaver = JournalFilter.Saver) { mutableStateOf(JournalFilter()) }
     // The same default as Today and the limits, so the first number seen on every page agrees.
     var own by rememberSaveable { mutableStateOf(true) }
@@ -346,7 +346,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                                 }
                             }
                             top == SETTINGS -> PageList {
-                                settings(state, sync, connection, lang, model::setLanguage, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, { model.edit { restore(it) } }, {
+                                settings(state, sync, connection, lang, model::setLanguage, model::setSkin, s, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, { model.edit { restore(it) } }, {
                                     currencySettings(view, s, { scope.launch { model.edit { reportIn(it) } } }) { rate = it }
                                 }, numbers, model::setNumbers, { push(CATEGORIES) }) { go(Tab.CARDS) }
                             }

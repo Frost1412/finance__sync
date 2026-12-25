@@ -27,11 +27,11 @@ import vn.qltc.sokysu.AppLock
 import vn.qltc.sokysu.Gate
 
 /** Changes the lock after the owner of the phone confirmed it. Null in previews and tests. */
-private val LocalLock = staticCompositionLocalOf<((Boolean, (Boolean) -> Unit) -> Unit)?> { null }
+internal val LocalLock = staticCompositionLocalOf<((Boolean, (Boolean) -> Unit) -> Unit)?> { null }
 
 /** Keeps the app running underneath, so an entry that was half typed is still there after unlocking. */
 @Composable
-fun LockedApp(gate: Gate, secure: () -> Unit, content: @Composable () -> Unit) {
+fun LockedApp(gate: Gate, secure: () -> Unit, cover: @Composable (unlock: () -> Unit) -> Unit = { LedgerTheme { Cover(it) } }, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val change = { on: Boolean, done: (Boolean) -> Unit ->
         gate.confirm { sure ->
@@ -47,7 +47,7 @@ fun LockedApp(gate: Gate, secure: () -> Unit, content: @Composable () -> Unit) {
     if (gate.locked) Dialog(
         { (context as? Activity)?.moveTaskToBack(true) },
         DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) { LedgerTheme { Cover(gate::unlock) } }
+    ) { cover(gate::unlock) }
 }
 
 @Composable
