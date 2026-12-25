@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.CASH
+import vn.qltc.sokysu.data.CardResetRule
 import vn.qltc.sokysu.data.CardType
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.Entry
@@ -479,7 +480,13 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
 }
 
 @Composable
-fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit, deleted: () -> Unit = close) {
+fun CardForm(
+    model: LedgerModel,
+    card: WalletCard?,
+    resetRule: CardResetRule? = null,
+    close: () -> Unit,
+    deleted: () -> Unit = close,
+) {
     val s = LocalStrings.current
     val work = formWork()
     var name by rememberSaveable { mutableStateOf(card?.name.orEmpty()) }
@@ -487,14 +494,32 @@ fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit, deleted: 
     var currency by rememberSaveable { mutableStateOf(card?.currency ?: defaultCurrency) }
     var type by rememberSaveable { mutableStateOf(card?.type ?: CardType.PREPAID.name) }
     var initial by rememberSaveable { mutableStateOf(card?.let { typedAmount(it.initial, it.currency) } ?: "0") }
+    var resetDay by rememberSaveable { mutableStateOf(resetRule?.day?.toString().orEmpty()) }
+    var autoReset by rememberSaveable { mutableStateOf(if (resetRule?.auto == true) "auto" else "manual") }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val colors = listOf("#75C9B0" to s.colorJade, "#E69A79" to s.colorCopper, "#E8C576" to s.colorGold, "#AAA2D9" to s.colorViolet)
     var color by rememberSaveable { mutableStateOf(card?.color ?: colors.first().first) }
+    val dayOptions = remember(s.lang) {
+        listOf("" to s.pick("Không đặt", "Not set")) + (1..31).map { d -> "$d" to s.pick("Ngày $d hằng tháng", "Day $d each month") }
+    }
     Form(if (card == null) s.addCardTitle else s.editCardTitle, work, close) {
         Field(s.cardNameField, name, { name = it })
         Choice(s.cardTypeField, type, CardType.entries.map { it.name to s.cardTypeTitle(it == CardType.PREPAID) }) { type = it }
         Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
-        if (type == CardType.PREPAID.name) Field(s.initialBalanceField, initial, { initial = it }, keyboard = KeyboardType.Decimal)
+        if (type == CardType.PREPAID.name) {
+            Field(s.initialBalanceField, initial, { initial = it }, keyboard = KeyboardType.Decimal)
+            Choice(s.pick("Ngày reset số dư gốc", "Monthly reset day"), resetDay, dayOptions) { resetDay = it }
+            if (resetDay.isNotBlank()) {
+                Choice(
+                    s.pick("Chế độ reset", "Reset mode"),
+                    autoReset,
+                    listOf(
+                        "manual" to s.pick("Thủ công (bấm khi tiền đã về)", "Manual (tap when topped up)"),
+                        "auto" to s.pick("Tự động đúng ngày", "Automatic on reset day"),
+                    ),
+                ) { autoReset = it }
+            }
+        }
         Field(s.aliasesField, aliases, { aliases = it }, multiline = true)
         Choice(s.cardColorField, color, colors) { color = it }
         Action(s.saveCard, Modifier.fillMaxWidth()) {
@@ -503,7 +528,11 @@ fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit, deleted: 
                 val opening = if (type == CardType.PREPAID.name) parseMoney(initial, unit) else 0
                 val value = (card ?: WalletCard(name = name, currency = unit))
                     .copy(name = name.trim(), aliases = aliases, currency = unit, type = type, initial = opening, color = color)
-                model.edit { saveCard(value) }
+                val day = if (type == CardType.PREPAID.name) resetDay.toIntOrNull() else null
+                model.edit {
+                    saveCard(value)
+                    saveCardReset(value.id, day, autoReset == "auto")
+                }
                 close()
             }
         }

@@ -71,6 +71,8 @@ import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.isResetDue
+import vn.qltc.sokysu.data.nextResetDate
 import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.journalLines
 import vn.qltc.sokysu.data.moneyText
@@ -258,6 +260,18 @@ private fun CardTile(card: WalletCard, state: Snapshot, s: AppStrings, modifier:
                 val progress = (value.toDouble() / card.initial).coerceIn(0.0, 1.0).toFloat()
                 SegmentedEnergyBar(progress, color, Modifier.padding(top = 6.dp), segments = 10, height = 8.dp)
             }
+            if (card.prepaid) state.resetRules[card.id]?.let { rule ->
+                val due = isResetDue(rule, LocalDate.now())
+                val mode = if (rule.auto) s.pick("tự động", "auto") else s.pick("thủ công", "manual")
+                Text(
+                    if (due) s.pick("Đến hạn reset ngày ${rule.day} · $mode", "Reset due (day ${rule.day}) · $mode")
+                    else s.pick("Reset ngày ${rule.day} hằng tháng · $mode", "Resets day ${rule.day} monthly · $mode"),
+                    color = if (due) AntiqueBright else Paper.copy(alpha = 0.68f),
+                    fontSize = 12.sp,
+                    fontWeight = if (due) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
     }
 }
@@ -265,17 +279,53 @@ private fun CardTile(card: WalletCard, state: Snapshot, s: AppStrings, modifier:
 @OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.cardDetail(
     state: Snapshot, card: WalletCard, today: LocalDate, s: AppStrings, edit: () -> Unit,
-    fund: (Boolean) -> Unit, open: (String) -> Unit,
+    fund: (Boolean) -> Unit, reset: () -> Unit = {}, open: (String) -> Unit,
 ) {
+    val resetRule = state.resetRules[card.id]
     pageTitle(card.name, if (card.prepaid) s.prepaidCaps else s.postpaidCaps)
     item { CardTile(card, state, s, Modifier.fillMaxWidth()) }
     item {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            if (card.prepaid) {
-                Action(s.topUp, onClick = { fund(false) })
-                Action(s.reconcile, primary = false, onClick = { fund(true) })
+        var confirmReset by remember { mutableStateOf(false) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (card.prepaid) {
+                    Action(s.topUp, onClick = { fund(false) })
+                    Action(s.reconcile, primary = false, onClick = { fund(true) })
+                    Action(
+                        if (confirmReset) s.pick("Xác nhận reset", "Confirm reset") else s.pick("Reset số dư", "Reset balance"),
+                        primary = false,
+                    ) {
+                        if (!confirmReset) confirmReset = true
+                        else { confirmReset = false; reset() }
+                    }
+                }
+                Action(s.editCard, primary = false, onClick = edit)
             }
-            Action(s.editCard, primary = false, onClick = edit)
+            if (confirmReset && card.prepaid) {
+                val current = state.index.book(card).figure
+                Quiet(s.pick(
+                    "Bấm lần nữa để đưa số dư từ ${moneyText(current, card.currency)} về số dư gốc ${moneyText(card.initial, card.currency)}. Mọi giao dịch cũ vẫn giữ nguyên.",
+                    "Tap again to reset balance from ${moneyText(current, card.currency)} back to ${moneyText(card.initial, card.currency)}. Past entries stay intact.",
+                ))
+            }
+        }
+    }
+    if (card.prepaid && resetRule != null) item {
+        val due = isResetDue(resetRule, today)
+        val nextDate = displayDate(nextResetDate(today, resetRule.day).toString())
+        val mode = if (resetRule.auto) s.pick("tự động đúng ngày", "automatic on reset day") else s.pick("thủ công (bấm Reset khi đã nạp đủ)", "manual (tap Reset when ready)")
+        LedgerPanel(accent = if (due) AntiqueBright else Jade) {
+            Quiet(if (due) {
+                s.pick(
+                    "Thẻ đã tới chu kỳ reset (ngày ${resetRule.day}). Chế độ: $mode. Bạn có thể bấm Reset số dư ở trên bất cứ lúc nào.",
+                    "This card has reached its reset day (day ${resetRule.day}). Mode: $mode. Tap Reset balance above anytime.",
+                )
+            } else {
+                s.pick(
+                    "Chu kỳ reset tiếp theo: $nextDate (ngày ${resetRule.day} · $mode). Số dư gốc: ${moneyText(card.initial, card.currency)}.",
+                    "Next reset: $nextDate (day ${resetRule.day} · $mode). Base balance: ${moneyText(card.initial, card.currency)}.",
+                )
+            })
         }
     }
     val book = state.index.book(card)

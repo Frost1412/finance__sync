@@ -631,6 +631,8 @@ private val englishValidation = mapOf(
     "Tên hoặc bí danh đã được dùng cho một thẻ cùng tiền tệ" to "That name or alias is already used by another card in this currency.",
     "Không thể đổi tiền tệ của thẻ đã có lịch sử" to "Cannot change the currency of a card that already has history.",
     "Không thể xóa thẻ đã có giao dịch hoặc lịch sử nạp tiền" to "Cannot delete a card that already has entries or top-ups.",
+    "Ngày reset phải từ 1 đến 31" to "Reset day must be between 1 and 31.",
+    "Chỉ reset được thẻ trả trước" to "Only prepaid cards can be reset.",
     "Hạn mức phải lớn hơn 0" to "Limit must be greater than 0.",
     "Chỉ chốt được hôm nay hoặc hôm qua" to "Only today or yesterday can be closed.",
     "Không tìm thấy thẻ" to "Card not found.",

@@ -168,6 +168,21 @@ class LedgerStorageTest {
         Unit
     }
 
+    @Test
+    fun deleteVoidedEntryNeverRemovesActiveRows() = runBlocking {
+        val repository = memory()
+        val active = Entry(id = "keep", date = "2026-12-25", time = "09:00", amount = 500, currency = "EUR", merchant = "Cafe", cardId = CASH)
+        val voided = Entry(id = "gone", date = "2026-12-19", time = "09:00", amount = 500, currency = "EUR", merchant = "Old", cardId = CASH, kind = Kind.VOID.name, deleted = true)
+        repository.dao.upsert(active)
+        repository.dao.upsert(voided)
+        repository.dao.deleteVoidedEntry("keep")
+        repository.dao.deleteVoidedEntry("gone")
+        assertEquals(listOf("keep"), repository.dao.allEntries().map(Entry::id))
+        val parsed = decodeLedger(JSONObject("""{"transactions":[],"cards":[],"topups":[],"purged_ids":["gone"],"server_time":"2026-12-25T00:00:00Z"}"""))
+        assertEquals(listOf("gone"), parsed.purgedIds)
+        Unit
+    }
+
     private val opened = mutableListOf<LedgerDatabase>()
     private fun memory() = Repository(
         Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).allowMainThreadQueries().build().also { opened += it },

@@ -181,3 +181,17 @@ test('deletes a card row idempotently', () => {
   assert.equal(api.post({kind: 'delete_card', record: {card_id: 'mistake-1'}}).deleted, false);
   assert.equal(api.get().cards.length, 0);
 });
+
+test('purges voided transactions older than 5 days and reports purged_ids', () => {
+  const api = harness();
+  assert.equal(api.post({id: 'old-void', amount: 10, currency: 'EUR', tx_type: 'VOID', deleted: true}).status, 'ok');
+  assert.equal(api.post({id: 'recent-void', amount: 12, currency: 'EUR', tx_type: 'VOID', deleted: true}).status, 'ok');
+  assert.equal(api.post({id: 'active-buy', amount: 20, currency: 'EUR', tx_type: 'EXPENSE'}).status, 'ok');
+  const rows = api.sheets.get('Transactions').data;
+  rows[1][19] = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString();
+  rows[2][19] = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+  const pulled = api.get();
+  assert.deepEqual(pulled.purged_ids, ['old-void']);
+  assert.deepEqual(pulled.transactions.map((r) => r.id), ['recent-void', 'active-buy']);
+  assert.equal(api.get(pulled.server_time).purged_ids.length, 0);
+});

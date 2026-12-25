@@ -91,7 +91,7 @@ fun appsScriptUrl(input: String): String {
 
 data class RemoteLedger(
     val entries: List<Entry>, val cards: List<WalletCard>, val topups: List<Topup>, val cursor: String,
-    val skipped: List<String> = emptyList(),
+    val skipped: List<String> = emptyList(), val purgedIds: List<String> = emptyList(),
 )
 
 /** One hand-edited row that cannot be read must not hold back every other row, on this pull or the next. */
@@ -106,10 +106,13 @@ fun decodeLedger(result: JSONObject): RemoteLedger {
                 null
             }
         }
+    val purged = result.optJSONArray("purged_ids")?.let { arr ->
+        List(arr.length()) { arr.optString(it) }.filter(String::isNotBlank)
+    }.orEmpty()
     return RemoteLedger(
         read("transactions", "id", ::decodeEntry), read("cards", "card_id", ::decodeCard),
         read("topups", "topup_id", ::decodeTopup),
-        result.getString("server_time").also { Instant.parse(it) }, skipped,
+        result.getString("server_time").also { Instant.parse(it) }, skipped, purged,
     )
 }
 

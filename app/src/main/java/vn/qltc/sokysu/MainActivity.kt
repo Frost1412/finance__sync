@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import vn.qltc.sokysu.data.CARD_RESET_PREFIX
+import vn.qltc.sokysu.data.CardResetRule
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.ConnectionStore
 import vn.qltc.sokysu.data.Entry
@@ -42,6 +44,7 @@ import vn.qltc.sokysu.data.Repository
 import vn.qltc.sokysu.data.SyncLog
 import vn.qltc.sokysu.data.Topup
 import vn.qltc.sokysu.data.WalletCard
+import vn.qltc.sokysu.data.decodeResetRule
 import vn.qltc.sokysu.data.exchange
 import vn.qltc.sokysu.data.overviewOf
 import vn.qltc.sokysu.ui.AppLang
@@ -86,6 +89,7 @@ data class Snapshot(
     val goals: List<Goal> = emptyList(),
     val checks: List<String> = emptyList(),
     val exchange: Exchange = Exchange(),
+    val resetRules: Map<String, CardResetRule> = emptyMap(),
     val loaded: Boolean = false,
 ) {
     val entries: List<Entry> get() = index.entries
@@ -118,8 +122,15 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         val index = combine(
             dao.entries().distinctUntilChanged(), dao.cards().distinctUntilChanged(), dao.topups().distinctUntilChanged(), _today, dao.exchange(), ::LedgerIndex,
         )
-        combine(index, dao.logs(), dao.goals(), dao.dayChecks(), dao.exchange()) { ledger, logs, goals, checks, exchange ->
-            Snapshot(demo, ledger, logs, goals, checks, exchange, loaded = true)
+        val resetFlow = dao.preferences(CARD_RESET_PREFIX)
+        val extras = combine(dao.goals(), dao.dayChecks(), dao.exchange(), resetFlow) { goals, checks, exchange, resetPrefs ->
+            val rules = resetPrefs.mapNotNull { pref ->
+                decodeResetRule(pref.value)?.let { pref.name.removePrefix(CARD_RESET_PREFIX) to it }
+            }.toMap()
+            Triple(Triple(goals, checks, exchange), rules, Unit)
+        }
+        combine(index, dao.logs(), extras) { ledger, logs, (core, rules, _) ->
+            Snapshot(demo, ledger, logs, core.first, core.second, core.third, rules, loaded = true)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, Snapshot())
     private val prefs = application.getSharedPreferences(AppLang.PREFS, Context.MODE_PRIVATE)
@@ -150,8 +161,12 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
     val connection = _connection.asStateFlow()
 
     fun resume() {
-        _today.value = LocalDate.now()
-        viewModelScope.launch { RateSync.refreshIfStale(getApplication(), force = false) }
+        val now = LocalDate.now()
+        _today.value = now
+        viewModelScope.launch {
+            runCatching { live.autoResetDueCards(now) }
+            RateSync.refreshIfStale(getApplication(), force = false)
+        }
         syncNow()
     }
 

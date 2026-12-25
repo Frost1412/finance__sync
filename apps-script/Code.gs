@@ -78,6 +78,8 @@ function doGet(event) {
   return locked(props, (book, cursor) => {
     const since = params.since ? Date.parse(params.since) : -Infinity;
     if (Number.isNaN(since)) throw new InputError('Invalid since');
+    const nowMs = Date.parse(cursor);
+    const purgedIds = purgeOldVoided(book, props, nowMs, since);
     // Version 1.1.0 and older stop syncing for good on a type they do not know, so it is never sent to them.
     const knowsIncome = Number(params.v || 1) >= 2;
     const read = (name) => records(book[name], name).filter((record) => {
@@ -89,8 +91,64 @@ function doGet(event) {
       return record;
     });
     const transactions = read('Transactions').filter((row) => knowsIncome || row.tx_type !== 'INCOME');
-    return {transactions, cards: read('Cards'), topups: read('CardTopups'), server_time: cursor};
+    return {transactions, cards: read('Cards'), topups: read('CardTopups'), purged_ids: purgedIds, server_time: cursor};
   });
+}
+
+const VOID_RETENTION_MS = 5 * 24 * 60 * 60 * 1000;
+const PURGED_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
+
+function cleanupVoidedRows() {
+  const props = PropertiesService.getScriptProperties();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const purged = purgeOldVoided(openBook(props), props, Date.now(), -Infinity);
+    SpreadsheetApp.flush();
+    return purged;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function purgeOldVoided(book, props, nowMs, sinceMs) {
+  let history = [];
+  try {
+    const parsed = JSON.parse(props.getProperty('PURGED_IDS') || '[]');
+    if (Array.isArray(parsed)) history = parsed.filter((item) => item && item.id && nowMs - item.at <= PURGED_KEEP_MS);
+  } catch (_) {
+    history = [];
+  }
+  const seen = new Set(history.map((item) => item.id));
+  const recordPurged = (id) => {
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      history.push({id, at: nowMs});
+    }
+  };
+  let changed = false;
+
+  const txRows = records(book.Transactions, 'Transactions')
+    .filter((row) => (bool(row.deleted) || row.tx_type === 'VOID') && nowMs - Date.parse(row.updated_at) >= VOID_RETENTION_MS)
+    .sort((a, b) => b._sheet_row - a._sheet_row);
+  txRows.forEach((row) => {
+    book.Transactions.deleteRow(row._sheet_row);
+    recordPurged(row.id);
+    changed = true;
+  });
+
+  const topupRows = records(book.CardTopups, 'CardTopups')
+    .filter((row) => bool(row.voided) && nowMs - Date.parse(row.updated_at) >= VOID_RETENTION_MS)
+    .sort((a, b) => b._sheet_row - a._sheet_row);
+  topupRows.forEach((row) => {
+    book.CardTopups.deleteRow(row._sheet_row);
+    recordPurged(row.topup_id);
+    changed = true;
+  });
+
+  if (history.length > 500) history = history.slice(history.length - 500);
+  if (changed) props.setProperty('PURGED_IDS', JSON.stringify(history));
+  return history.filter((item) => item.at > sinceMs).map((item) => item.id);
 }
 
 function setupLedger() {

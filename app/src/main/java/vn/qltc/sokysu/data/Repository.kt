@@ -121,6 +121,7 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
         val hasTopups = dao.allTopups().any { !it.voided && it.cardId == card.id }
         require(!hasEntries && !hasTopups) { "Không thể xóa thẻ đã có giao dịch hoặc lịch sử nạp tiền" }
         dao.deleteCard(card.id)
+        dao.deletePreference(resetPrefKey(card.id))
         if (config?.linked == true) {
             val queued = (dao.preferenceValue(DELETED_CARDS).orEmpty().lineSequence().filter(String::isNotBlank) + card.id).distinct()
             dao.upsert(Preference(DELETED_CARDS, queued.joinToString("\n")))
@@ -165,6 +166,62 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
             currency = card.currency, merchant = "Nạp tiền", cardId = card.id,
             cardName = card.name, kind = Kind.TOPUP.name, note = note,
         ))
+    }
+
+    suspend fun saveCardReset(
+        cardId: String,
+        day: Int?,
+        auto: Boolean,
+        today: LocalDate = LocalDate.now(),
+    ) = database.withTransaction {
+        val key = resetPrefKey(cardId)
+        if (day == null) {
+            dao.deletePreference(key)
+            return@withTransaction
+        }
+        require(day in 1..31) { "Ngày reset phải từ 1 đến 31" }
+        val existing = decodeResetRule(dao.preferenceValue(key))
+        val last = if (existing != null && existing.day == day && existing.lastReset.isNotBlank()) existing.lastReset else today.toString()
+        dao.upsert(Preference(key, encodeResetRule(CardResetRule(day, auto, last))))
+    }
+
+    suspend fun resetCard(
+        cardId: String,
+        today: LocalDate = LocalDate.now(),
+        note: String = "",
+    ) = database.withTransaction {
+        val card = dao.card(cardId) ?: error("Không tìm thấy thẻ")
+        require(card.prepaid) { "Chỉ reset được thẻ trả trước" }
+        val cards = dao.allCards()
+        val entries = dao.allEntries().filter { resolveCard(it, cards)?.id == cardId }
+        val current = balance(card, entries, dao.allTopups(), Exchange(dao.allRates()))
+        val difference = card.initial - current
+        if (difference != 0L) {
+            dao.upsert(Topup(
+                cardId = cardId,
+                date = today.toString(),
+                amount = difference,
+                currency = card.currency,
+                note = note.ifBlank { "Reset chu kỳ thẻ về số dư gốc" },
+                adjustment = true,
+                sync = PENDING,
+            ))
+        }
+        val key = resetPrefKey(cardId)
+        decodeResetRule(dao.preferenceValue(key))?.let { rule ->
+            dao.upsert(Preference(key, encodeResetRule(rule.copy(lastReset = today.toString()))))
+        }
+    }
+
+    suspend fun autoResetDueCards(today: LocalDate = LocalDate.now()) = database.withTransaction {
+        val prefs = dao.preferencesList(CARD_RESET_PREFIX)
+        prefs.forEach { pref ->
+            val cardId = pref.name.removePrefix(CARD_RESET_PREFIX)
+            val rule = decodeResetRule(pref.value) ?: return@forEach
+            if (!rule.auto || !isResetDue(rule, today)) return@forEach
+            val card = dao.card(cardId) ?: return@forEach
+            if (card.prepaid) resetCard(cardId, today, "Tự động reset chu kỳ thẻ")
+        }
     }
 
     suspend fun reconcile(cardId: String, actual: Long, note: String) = database.withTransaction {
@@ -278,6 +335,10 @@ class Repository(private val database: LedgerDatabase, private val config: Conne
                     received.topups.forEach { topup ->
                         if (dao.topup(topup.id)?.sync in listOf(null, SYNCED) &&
                             dao.entry(topup.id)?.sync in listOf(null, SYNCED)) dao.upsert(topup)
+                    }
+                    received.purgedIds.forEach { id ->
+                        dao.deleteVoidedEntry(id)
+                        dao.deleteVoidedTopup(id)
                     }
                 }
                 config.saveCursor(received.cursor)

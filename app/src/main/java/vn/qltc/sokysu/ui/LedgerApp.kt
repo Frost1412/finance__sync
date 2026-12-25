@@ -296,7 +296,15 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                             card != null -> PageList {
                                 cardDetail(
                                     state, card, today, s, edit = { modal = Sheet.Card(card) },
-                                    fund = { modal = Sheet.Fund(card.id, it) }, open = { modal = Sheet.Detail(it) },
+                                    fund = { modal = Sheet.Fund(card.id, it) },
+                                    reset = {
+                                        scope.launch {
+                                            runCatching { model.edit { resetCard(card.id, today) } }
+                                                .onSuccess { notice(s.pick("Đã reset số dư thẻ về số dư gốc.", "Card balance reset to base amount.")) }
+                                                .onFailure { if (it is Exception) notice(s.saveError(it)) }
+                                        }
+                                    },
+                                    open = { modal = Sheet.Detail(it) },
                                 )
                             }
                             top == GOALS -> PageList { goalsPage(view, s, { rate = it }) { limit = it } }
@@ -364,7 +372,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                     { modal = Sheet.Split(listOf(entry.id)) }, { modal = Sheet.Refund(entry.id) }, ::notice)
             }
             is Sheet.Split -> SplitForm(model, state.activeEntries.filter { it.id in sheet.ids }, ::close, ::notice)
-            is Sheet.Card -> CardForm(model, sheet.card, ::close, deleted = {
+            is Sheet.Card -> CardForm(model, sheet.card, sheet.card?.let { state.resetRules[it.id] }, ::close, deleted = {
                 close()
                 sheet.card?.let { removed -> if (stack.lastOrNull() == CARD + removed.id) stack = stack.dropLast(1) }
             })
