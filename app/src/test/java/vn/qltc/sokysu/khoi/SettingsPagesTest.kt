@@ -23,7 +23,7 @@ import vn.qltc.sokysu.ui.LocalLock
 
 class SettingsPagesTest : AppShots() {
     private fun tap(label: String) {
-        nodes().last { SemanticsActions.OnClick in it.config && it.words() == label }.config[SemanticsActions.OnClick].action!!()
+        soon({ missing(label) }) { nodes().lastOrNull { SemanticsActions.OnClick in it.config && it.words() == label } }.config[SemanticsActions.OnClick].action!!()
         settle()
     }
 
@@ -50,11 +50,11 @@ class SettingsPagesTest : AppShots() {
         type("Tên danh mục", "Dụng cụ học vẽ")
         press("Biểu tượng 3")
         press("Lưu danh mục")
-        await { model.snapshot.value.categories.icon("Dụng cụ học vẽ") == "store" }
+        await { model.snapshot.value.categories.icon("Dụng cụ học vẽ") == "store" && !sees("Lưu danh mục") }
         press("Dụng cụ học vẽ")
         type("Tên danh mục", "Họa cụ")
         press("Lưu danh mục")
-        await { model.snapshot.value.categories.knows("Họa cụ") }
+        await { model.snapshot.value.categories.knows("Họa cụ") && !sees("Lưu danh mục") }
         press("Họa cụ")
         press("Xóa danh mục")
         assertTrue(model.snapshot.value.categories.knows("Họa cụ"))

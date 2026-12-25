@@ -357,15 +357,15 @@ class AnalysisPageTest : AppShots() {
         wait { look("Đổi hạn mức tháng") }
         val goals = { model.snapshot.value.goals.associate { it.category to it.amount } }
         tap("Đổi hạn mức tháng"); type("7", "5", "0")
-        tap("Lưu hạn mức"); wait { goals()[""] == 75_000L }
-        tap("Mua sắm"); tap("Bỏ hạn mức"); wait { "Mua sắm" !in goals() }
+        tap("Lưu hạn mức"); wait { goals()[""] == 75_000L && !look("Lưu hạn mức") }
+        tap("Mua sắm"); tap("Bỏ hạn mức"); wait { "Mua sắm" !in goals() && !look("Lưu hạn mức") }
         tap("Thêm"); tap("Di chuyển")
         assertTrue(nodes().any { "Nhập số tiền" in it.words() && SemanticsProperties.Disabled in it.config })
-        type("9", "0", ",", "5", "1", "Xóa một số"); tap("Lưu hạn mức"); wait { goals()["Di chuyển"] == 9_050L }
+        type("9", "0", ",", "5", "1", "Xóa một số"); tap("Lưu hạn mức"); wait { goals()["Di chuyển"] == 9_050L && !look("Lưu hạn mức") }
         // Another currency starts from an empty amount.
         tap("Thêm"); type("8"); tap("loại tiền"); shot("chon-loai-tien"); tap("VND"); assertTrue(look("0 ₫"))
         type("5", "000", "000"); tap("Lưu hạn mức")
-        wait { model.snapshot.value.goals.any { it.currency == "VND" && it.amount == 5_000_000L } }
+        wait { model.snapshot.value.goals.any { it.currency == "VND" && it.amount == 5_000_000L } && !look("Lưu hạn mức") }
         tap("Thêm"); tap("Đóng"); tap("Quay lại"); assertEquals("back", heard.last())
     }
 

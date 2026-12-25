@@ -175,17 +175,27 @@ abstract class AppShots {
 
     protected fun sees(text: String) = nodes(merged = false).any { text in it.words() }
 
+    /**
+     * What [search] finds, now or shortly. Saving writes on another thread, and the form closes a moment after the ledger already
+     * shows the change; on a busy machine the next step comes in between.
+     */
+    protected fun <T : Any> soon(missing: () -> String, search: () -> T?): T {
+        repeat(300) { search()?.let { return it }; settle(16); Thread.sleep(10) }
+        error(missing())
+    }
+
+    protected fun missing(text: String) = "Không có nút “$text”. Đang có: " + nodes().filter { SemanticsActions.OnClick in it.config }.joinToString(" | ") { it.words() }
+
     /** Presses the first thing that can be pressed and whose words contain [text]. */
     protected fun press(text: String) {
-        val target = nodes().firstOrNull { SemanticsActions.OnClick in it.config && text in it.words() }
-            ?: error("Không có nút “$text”. Đang có: " + nodes().filter { SemanticsActions.OnClick in it.config }.joinToString(" | ") { it.words() })
+        val target = soon({ missing(text) }) { nodes().firstOrNull { SemanticsActions.OnClick in it.config && text in it.words() } }
         target.config[SemanticsActions.OnClick].action!!()
         settle()
     }
 
     /** Types into the field whose label or value contains [field]. */
     protected fun type(field: String, text: String) {
-        nodes().first { SemanticsActions.SetText in it.config && field in it.words() }.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
+        soon({ "Không có ô “$field”" }) { nodes().firstOrNull { SemanticsActions.SetText in it.config && field in it.words() } }.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
         settle(200)
     }
 }

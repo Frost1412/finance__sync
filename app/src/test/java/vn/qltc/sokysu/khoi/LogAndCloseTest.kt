@@ -57,7 +57,7 @@ class LogAndCloseTest : AppShots() {
 
     private fun keys(vararg keys: String) = keys.forEach { key ->
         val words = if (key == BACKSPACE) "Xóa một số" else key
-        nodes().first { SemanticsActions.OnClick in it.config && it.words() == words }.config[SemanticsActions.OnClick].action!!()
+        soon({ missing(words) }) { nodes().firstOrNull { SemanticsActions.OnClick in it.config && it.words() == words } }.config[SemanticsActions.OnClick].action!!()
         settle(48)
     }
 
