@@ -841,17 +841,6 @@ internal fun CurrencySheet(currency: String, options: List<String>, close: () ->
     }
 }
 
-/** The amount being typed, centred, with a [button] beside it. Long amounts shrink, so the button keeps its full width. */
-@Composable
-fun AmountLine(amount: String, currency: String, button: @Composable () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 14.dp), Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-    ) {
-        TypedNumber(amount, currency, Modifier.weight(1f, fill = false), 72.dp)
-        button()
-    }
-}
-
 /** Five to a row. On narrow phones or with large text the names shrink a little first, then a column goes, so none is cut off. */
 @Composable
 fun CategoryGrid(selected: String, options: List<String> = categories, pick: (String) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {

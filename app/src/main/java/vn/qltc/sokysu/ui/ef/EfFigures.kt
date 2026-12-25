@@ -150,7 +150,7 @@ private class NumberFace(val main: TextLayoutResult, val rest: TextLayoutResult?
                 text, with(density) { TextStyle(fontFamily = EfFont, fontWeight = FontWeight.Black, fontSize = px.toSp(), letterSpacing = spacing.em).tabular() },
                 softWrap = false, maxLines = 1,
             )
-            return NumberFace(set(whole, size, -.05f), if (tail.isEmpty()) null else set(tail, size * SMALL, -.02f), size)
+            return NumberFace(set(whole, size, -.05f), if (tail.isEmpty()) null else set(tail.trimStart(), size * SMALL, -.02f), size)
         }
     }
 }

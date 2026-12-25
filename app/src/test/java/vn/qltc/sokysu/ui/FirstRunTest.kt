@@ -105,7 +105,6 @@ class FirstRunTest : AppShots() {
                         QuickHint(store, guided = true, typed = false)
                         QuickHint(store, guided = true, typed = true)
                         OneTimeHint(GuideStore(app), if (dark) Hint.QUICK else Hint.CLOSE_DAY, "Chốt sổ là xác nhận đã ghi đủ. Ngày không chi cũng tính.")
-                        GuidePanel {}
                     }
                 }
             }

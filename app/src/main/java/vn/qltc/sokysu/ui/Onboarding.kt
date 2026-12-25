@@ -957,8 +957,3 @@ fun QuickHint(store: GuideStore, guided: Boolean, typed: Boolean) {
         else -> HintLine(s.pick("Gõ số tiền bạn vừa chi.", "Type what you just spent."))
     }
 }
-
-/** The line in Settings that opens the guide again. */
-@Composable
-fun GuidePanel(open: () -> Unit) =
-    EfBar(LocalStrings.current.pick("Xem lại hướng dẫn", "Show the guide again"), icon = EfIcons.Help, tail = EfIcons.ChevronRight, onClick = open)

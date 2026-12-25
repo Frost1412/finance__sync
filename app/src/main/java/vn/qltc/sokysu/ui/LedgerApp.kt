@@ -29,7 +29,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -37,8 +36,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
@@ -57,8 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
@@ -324,20 +319,5 @@ private fun DemoStrip(s: AppStrings, exit: () -> Unit) = EfSurface(dark = true) 
         Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = exit).padding(horizontal = 12.dp), Alignment.Center) {
             Text(s.exitDemo, color = EfFill.white, style = EfType.section, maxLines = 1)
         }
-    }
-}
-
-@Composable
-fun IconAction(icon: String, label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .semantics { contentDescription = label }
-            .tactileClickable(role = Role.Button, pressedScale = 0.88f, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(34.dp).background(PanelRaised, DiamondShape()).border(1.dp, Antique.copy(alpha = 0.55f), DiamondShape()),
-            contentAlignment = Alignment.Center,
-        ) { Sigil(icon, AntiqueBright, Modifier.size(16.dp)) }
     }
 }
