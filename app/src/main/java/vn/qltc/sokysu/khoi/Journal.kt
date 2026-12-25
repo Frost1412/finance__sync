@@ -84,11 +84,13 @@ import vn.qltc.sokysu.data.LedgerIndex
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SpendingValue
+import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.journalLines
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.payMethod
+import vn.qltc.sokysu.data.payerKey
 import vn.qltc.sokysu.data.searchText
 import vn.qltc.sokysu.data.totals
 import vn.qltc.sokysu.data.weekdayName
@@ -126,12 +128,15 @@ import vn.qltc.sokysu.khoi.ef.tabular
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.MoneyRows
+import vn.qltc.sokysu.ui.payerName
 
 /** Narrows the journal; the analysis page opens it with the slice behind a number. */
 data class JournalFilter(
     val query: String = "", val category: String = "", val open: Boolean = false, val from: String = "", val to: String = "",
     /** Kind name to show only money out or only money in. */
     val flow: String = "",
+    /** Key of one card or way to pay, see [payerKey]. */
+    val payer: String = "",
 ) {
     val active get() = this != JournalFilter()
 
@@ -143,7 +148,7 @@ data class JournalFilter(
         return index.visible.filterIndexed { at, entry ->
             (category.isEmpty() || entry.category == category) &&
                 (from.isEmpty() || entry.date >= from) && (to.isEmpty() || entry.date <= to) &&
-                (!open || index.isOpen(entry)) &&
+                (!open || index.isOpen(entry)) && (payer.isEmpty() || payerKey(entry, index.cards) == payer) &&
                 when (flow) {
                     Kind.INCOME.name -> entry.effectiveKind == Kind.INCOME
                     Kind.EXPENSE.name -> entry.effectiveKind == Kind.EXPENSE || entry.effectiveKind == Kind.REFUND
@@ -156,8 +161,8 @@ data class JournalFilter(
 
     companion object {
         val Saver = listSaver<JournalFilter, Any>(
-            { listOf(it.query, it.category, it.open, it.from, it.to, it.flow) },
-            { JournalFilter(it[0] as String, it[1] as String, it[2] as Boolean, it[3] as String, it[4] as String, it[5] as String) },
+            { listOf(it.query, it.category, it.open, it.from, it.to, it.flow, it.payer) },
+            { JournalFilter(it[0] as String, it[1] as String, it[2] as Boolean, it[3] as String, it[4] as String, it[5] as String, it[6] as String) },
         )
     }
 }
@@ -435,7 +440,7 @@ private fun FoundEntries(journal: JournalView, index: LedgerIndex, today: LocalD
     val rows = remember(journal) { journal.lines.filterIsInstance<JournalLine.Row>().map { it.entry } }
     val parts = remember(journal, exchange) { moneyParts(journal.money, exchange) }
     if (rows.isEmpty()) return Column {
-        FilterChips(journal.filter, act.filter)
+        FilterChips(journal.filter, index.cards, act.filter)
         EfEmpty(
             s.pick("Không có giao dịch nào khớp.", "Nothing matches."), LINE.weight(1f), icon = EfIcons.Search,
             action = s.pick("Bỏ lọc", "Clear filters"), actionIcon = EfIcons.Reset,
@@ -443,7 +448,7 @@ private fun FoundEntries(journal: JournalView, index: LedgerIndex, today: LocalD
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_END) {
         item("total") { FoundTotal(parts.first(), journal.filter, own) }
-        item("chips") { FilterChips(journal.filter, act.filter) }
+        item("chips") { FilterChips(journal.filter, index.cards, act.filter) }
         val more = parts.flatMap { part -> part.figures.map { part to it } }.drop(1)
         val notes = moneyNotes(journal.money, parts, s)
         if (more.isNotEmpty() || notes.isNotEmpty()) item("more") {
@@ -491,12 +496,13 @@ private fun FoundTotal(part: MoneyPart, filter: JournalFilter, own: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterChips(filter: JournalFilter, change: (JournalFilter) -> Unit) {
+private fun FilterChips(filter: JournalFilter, cards: List<WalletCard>, change: (JournalFilter) -> Unit) {
     val s = LocalStrings.current
     Row(LINE.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
         FlowRow(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
             if (filter.query.isNotBlank()) FilterChip("“${filter.query.trim()}”") { change(filter.copy(query = "")) }
             if (filter.category.isNotEmpty()) FilterChip(s.categoryLabel(filter.category)) { change(filter.copy(category = "")) }
+            if (filter.payer.isNotEmpty()) FilterChip(payerName(filter.payer, cards, s)) { change(filter.copy(payer = "")) }
             if (filter.flow.isNotEmpty()) FilterChip(if (filter.flow == Kind.INCOME.name) s.kindTitle(Kind.INCOME) else s.pick("Tiền ra", "Money out")) { change(filter.copy(flow = "")) }
             if (filter.open) FilterChip(looseLabel(s)) { change(filter.copy(open = false)) }
             if (filter.from.isNotEmpty()) FilterChip(periodText(filter)) { change(filter.copy(from = "", to = "")) }
