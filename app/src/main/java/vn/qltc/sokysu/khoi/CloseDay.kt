@@ -689,7 +689,7 @@ private val GLOW = Color(0xFFFFFBC4)
 private val RIBBON = efStyle(20, 40, FontWeight.Bold, .04.em)
 
 /** The kit's flame without the hole in it, as a number stands there. */
-private val FLAME: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+internal val FLAME: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
     ImageVector.Builder("streak", 24.dp, 24.dp, 24f, 24f).addPath(
         addPathNodes("M12.5 1.5c.8 4 6.5 6.3 6.5 12.7A7 7 0 0 1 12 21.5a7 7 0 0 1-7-7.3c0-3.5 2.3-4.9 3-8 1.500 1 2.200 2.500 2.200 4.300 1.700-2 2.600-5 2.300-9z"),
         fill = SolidColor(Color.Black),

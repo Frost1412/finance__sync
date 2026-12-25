@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -38,23 +39,22 @@ import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
-import vn.qltc.sokysu.data.NumberStyle
-import vn.qltc.sokysu.data.Saving
-import vn.qltc.sokysu.data.dualMoneyText
-import vn.qltc.sokysu.data.owed
-import vn.qltc.sokysu.ui.owedText
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
 import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Insight
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.Overview
+import vn.qltc.sokysu.data.Saving
 import vn.qltc.sokysu.data.Streak
 import vn.qltc.sokysu.data.Tone
 import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.decimal
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.moneyText
+import vn.qltc.sokysu.data.owed
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfAlert
 import vn.qltc.sokysu.khoi.ef.EfBar
@@ -82,6 +82,7 @@ import vn.qltc.sokysu.khoi.ef.tabular
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.firstMonthNote
+import vn.qltc.sokysu.ui.owedText
 
 class TodayActions(
     val goals: () -> Unit, val closeDay: (LocalDate) -> Unit, val add: () -> Unit, val repeat: (Entry) -> Unit,
@@ -122,17 +123,21 @@ private fun Plans(state: Snapshot, act: TodayActions) {
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(EfSpace.bars)) {
         if (state.savings.isNotEmpty()) {
             val totals = remember(state.savings) { state.savings.groupBy(Saving::currency).mapValues { (_, rows) -> rows.sumOf(Saving::saved) } }
-            Tile(s.pick("Để dành", "Savings") + " · " + amountsText(totals), icon = EfIcons.Target,
-                tail = EfIcons.ChevronRight, onClick = act.savings, lines = Int.MAX_VALUE)
+            PlanBar(s.pick("Để dành", "Savings"), amountsText(totals), EfIcons.Coins, act.savings)
         }
         if (state.debts.isNotEmpty()) {
             val people = remember(state.debts, state.index) { owed(state.debts, state.entries) }
             val totals = if (people.isEmpty()) s.pick("Mọi người đã trả xong", "Everyone has paid back") else owedText(people)
-            Tile(s.pick("Ai còn nợ mình", "Who owes me") + " · " + totals, icon = EfIcons.Split,
-                tail = EfIcons.ChevronRight, onClick = act.debts, lines = Int.MAX_VALUE)
+            PlanBar(s.pick("Ai còn nợ mình", "Who owes me"), totals, EfIcons.Split, act.debts)
         }
     }
 }
+
+/** The figure at the end of the bar; one too long for that, in several currencies, goes on with the name over as many lines as it takes. */
+@Composable
+private fun PlanBar(title: String, figure: String, icon: ImageVector, open: () -> Unit) =
+    if (figure.length <= 14) EfBar(title, icon = icon, amount = figure, tail = EfIcons.ChevronRight, onClick = open)
+    else Tile("$title · $figure", icon = icon, wide = true, tail = EfIcons.ChevronRight, onClick = open, lines = Int.MAX_VALUE)
 
 /** Turns while syncing. A dot says that this phone holds something Google Sheets does not. */
 @Composable

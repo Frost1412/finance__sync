@@ -107,6 +107,9 @@ private sealed interface Sheet {
     data class Category(val category: CustomCategory?, val income: Boolean) : Sheet
 }
 
+/** A sheet over the page it was opened from; everything else is a page of its own. */
+private val Sheet?.floats get() = this is Sheet.Fund || this is Sheet.Receive || this is Sheet.MoveSaving
+
 private data class QuickRequest(val date: String, val template: Entry? = null, val kind: Kind = Kind.EXPENSE, val category: String = "", val serial: String = newId())
 
 private const val DAY = "day:"
@@ -225,7 +228,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         }
     }
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
-    val covered = quick != null || closing != null || limit != null || rate != null || guide != null || modal != null && modal !is Sheet.Fund
+    val covered = quick != null || closing != null || limit != null || rate != null || guide != null || modal != null && !modal.floats
     val journal = JournalActions(
         { filter = it }, ::openDay, { modal = Sheet.Detail(it) }, { modal = Sheet.Split(it) }, { if (it == null) add() else add(it) },
     )
@@ -317,7 +320,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
 
     fun close() { modal = null }
     // All but the card's money are pages. A refund lies on its entry, so going back and forth between them changes nothing behind.
-    Rising(modal.takeIf { it !is Sheet.Fund }) { sheet ->
+    Rising(modal.takeIf { !it.floats }) { sheet ->
         key(sheet) { when (sheet) {
             is Sheet.Edit -> EntryForm(model, state, sheet.entry, ::close)
             is Sheet.Detail -> state.entries.find { it.id == sheet.id }?.let { entry ->
@@ -332,15 +335,15 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                     if (stack.lastOrNull() == CARD + sheet.card?.id) stack = stack.dropLast(1)
                 },
             )
-            is Sheet.Receive -> ReceiveForm(model, sheet.who, ::close)
             is Sheet.Save -> SavingForm(model, sheet.saving, overview?.currency ?: defaultCurrency, ::close)
-            is Sheet.MoveSaving -> SavingMoveForm(model, sheet.saving, ::close)
             is Sheet.Category -> CategoryForm(model, sheet.category, sheet.income, ::close)
             is Sheet.Refund -> state.activeEntries.find { it.id == sheet.entryId }?.let { RefundForm(model, state, it) { modal = Sheet.Detail(it.id) } }
             Sheet.Connection -> ConnectionForm(model, connection, ::close)
-            is Sheet.Fund -> Unit
+            is Sheet.Fund, is Sheet.Receive, is Sheet.MoveSaving -> Unit
         } }
     }
+    (modal as? Sheet.Receive)?.let { ReceiveForm(model, it.who, ::close) }
+    (modal as? Sheet.MoveSaving)?.let { SavingMoveForm(model, it.saving, ::close) }
     (modal as? Sheet.Fund)?.let { sheet ->
         state.cards.find { it.id == sheet.cardId }?.let { key(sheet) { FundForm(model, state, it, sheet.reconcile, ::close) } }
     }

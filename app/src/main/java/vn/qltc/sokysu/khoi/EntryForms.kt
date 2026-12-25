@@ -109,6 +109,7 @@ import java.util.Locale
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.CASH
+import vn.qltc.sokysu.data.Debt
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Kind
@@ -116,15 +117,13 @@ import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SYNCED
-import vn.qltc.sokysu.data.dualMoneyText
-import vn.qltc.sokysu.data.entryInCardCurrency
-import vn.qltc.sokysu.data.validDebts
 import vn.qltc.sokysu.data.currencyCode
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.entryInCardCurrency
 import vn.qltc.sokysu.data.equalShares
 import vn.qltc.sokysu.data.fractionDigits
-import vn.qltc.sokysu.ui.LocalCategories
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
@@ -135,6 +134,7 @@ import vn.qltc.sokysu.data.suggestCategory
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.data.typedText
+import vn.qltc.sokysu.data.validDebts
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfAlert
 import vn.qltc.sokysu.khoi.ef.EfBar
@@ -177,6 +177,7 @@ import vn.qltc.sokysu.khoi.ef.efShadow
 import vn.qltc.sokysu.khoi.ef.efSlab
 import vn.qltc.sokysu.khoi.ef.tabular
 import vn.qltc.sokysu.ui.FormWork
+import vn.qltc.sokysu.ui.LocalCategories
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.formWork
 
@@ -443,9 +444,6 @@ private fun EntryPage(state: Snapshot, entry: Entry, today: LocalDate, work: For
         if (asking) UnknownCard(entry)
         Column(Modifier.padding(horizontal = EfSpace.gutter)) {
             val moment = "${dayName(LocalDate.parse(entry.date), today, s)}, ${entry.time}"
-            dualMoneyText(entry.amount, entry.currency, state.exchange)?.let {
-                Text(it, Modifier.padding(top = EfSpace.x2), color = Ef.colors.textMuted, style = EfType.barStrong.tabular())
-            }
             if (asking) {
                 EfBar(moment, Modifier.padding(top = 14.dp).semantics { stateDescription = s.categoryLabel(entry.category) }, efCategoryIcon(entry.category), amount = moneyText(entry.amount, entry.currency))
                 EfSection(s.assignCardField)
@@ -460,10 +458,13 @@ private fun EntryPage(state: Snapshot, entry: Entry, today: LocalDate, work: For
                 SplitShares(entry, act)
                 remember(state.debts, entry) {
                     validDebts(state.debts, listOf(entry))
-                }.forEach { debt ->
-                    val status = if (debt.left == 0L) s.pick("đã trả xong", "paid back")
-                    else moneyText(debt.left, debt.currency).let { s.pick("còn nợ $it", "owes $it") }
-                    Text("${debt.person}: $status", Modifier.padding(top = EfSpace.x2), style = EfType.body)
+                }.takeIf(List<Debt>::isNotEmpty)?.let { debts ->
+                    Column(Modifier.padding(top = EfSpace.bars), Arrangement.spacedBy(EfSpace.bars)) {
+                        debts.forEach { debt ->
+                            EfBar(debt.person, icon = EfIcons.User, note = if (debt.left == 0L) s.pick("đã trả xong", "paid back")
+                                else moneyText(debt.left, debt.currency).let { s.pick("còn nợ $it", "owes $it") })
+                        }
+                    }
                 }
             }
             Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(EfSpace.bars)) {
@@ -503,19 +504,13 @@ private fun EntryFacts(state: Snapshot, entry: Entry, moment: String, edit: () -
         method != null -> EfBar(s.methodLabel(method), icon = efMethodIcon(method), note = s.methodField)
         else -> EfBar(entry.cardRaw.ifBlank { s.unknownCardLabel }, icon = EfIcons.Help, note = s.unknownCardLabel.takeIf { entry.cardRaw.isNotBlank() })
     }
-    if (card != null && card.currency != entry.currency) {
-        val deducted = entryInCardCurrency(entry, card, state.exchange)
-        Text(if (deducted != null) {
-            s.pick(
-                "Đã quy đổi sang ${moneyText(deducted, card.currency)} trên thẻ ${card.name} (${card.currency}).",
-                "Converted to ${moneyText(deducted, card.currency)} on card ${card.name} (${card.currency}).",
-            )
-        } else {
-            s.pick(
-                "Chưa có tỷ giá ${entry.currency} → ${card.currency} để trừ vào thẻ.",
-                "Missing ${entry.currency} → ${card.currency} rate to deduct from this card.",
-            )
-        }, color = if (deducted == null) Ef.colors.dangerText else Ef.colors.textMuted, style = EfType.ui)
+    val deducted = card?.takeIf { it.currency != entry.currency }?.let { entryInCardCurrency(entry, it, state.exchange) }
+    when {
+        deducted != null -> EfBar(s.pick("Đã quy đổi sang", "Converted to"), icon = EfIcons.Transfer, amount = moneyText(deducted, card.currency))
+        card != null && card.currency != entry.currency -> EfAlert(
+            s.pick("Chưa có tỷ giá ${entry.currency} → ${card.currency} để trừ vào thẻ.", "Missing ${entry.currency} → ${card.currency} rate to deduct from this card."), EfMood.Warning,
+        )
+        else -> dualMoneyText(entry.amount, entry.currency, state.exchange)?.let { EfBar(s.pick("Quy đổi", "Converted"), icon = EfIcons.Transfer, amount = it) }
     }
 }
 

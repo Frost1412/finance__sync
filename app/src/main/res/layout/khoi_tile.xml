@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:padding="2.5dp">
+
+    <LinearLayout
+        android:id="@+id/widget_button"
+        style="@style/KhoiFill"
+        android:background="@color/khoi_bar"
+        android:foreground="@drawable/khoi_press"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/widget_button_sign"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:importantForAccessibility="no"
+            android:scaleType="center"
+            android:tint="@color/khoi_text" />
+
+        <TextView
+            android:id="@+id/widget_button_name"
+            android:layout_width="match_parent"
+            android:layout_height="17sp"
+            android:autoSizeMaxTextSize="11sp"
+            android:autoSizeMinTextSize="6dp"
+            android:autoSizeStepGranularity="0.5dp"
+            android:autoSizeTextType="uniform"
+            android:background="@color/khoi_lead"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingHorizontal="3dp"
+            android:textColor="@color/khoi_text"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>

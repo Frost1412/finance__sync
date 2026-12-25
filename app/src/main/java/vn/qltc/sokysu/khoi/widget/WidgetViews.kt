@@ -118,10 +118,10 @@ private fun RemoteViews.headline(context: Context, face: WidgetFace, height: Flo
 }
 
 /** The text setting, as far as a widget can follow it before labels push the number out. */
-private fun grown(context: Context) = context.resources.configuration.fontScale.coerceIn(.85f, 1.3f)
+internal fun grown(context: Context) = context.resources.configuration.fontScale.coerceIn(.85f, 1.3f)
 
 /** The size, at most [most], at which a bold [text] is no wider than [room]. The launcher's own font may run a little wider. */
-private fun fitted(text: String, most: Float, room: Float): Float {
+internal fun fitted(text: String, most: Float, room: Float): Float {
     val width = Paint().apply { typeface = Typeface.DEFAULT_BOLD; textSize = 100f }.measureText(text) * 1.04f / 100
     return minOf(most, room / width)
 }
@@ -130,7 +130,7 @@ private fun fitted(text: String, most: Float, room: Float): Float {
  * An amount in the kit's heavy digits, which no launcher has, set like EfNumber: cents and the currency small and raised.
  * Only its shape: the layout tints it, so it follows the launcher into dark mode.
  */
-private fun figure(context: Context, text: String, size: Float, room: Float): Bitmap {
+internal fun figure(context: Context, text: String, size: Float, room: Float): Bitmap {
     if (text == MASK) return dots(context, minOf(size, room / 2))
     val (whole, tail) = splitAmount(text).let { (whole, tail) -> whole to tail.trimStart() }
     val heavy = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = context.resources.getFont(R.font.harmonyos_sans_black); fontFeatureSettings = "tnum" }
@@ -152,7 +152,7 @@ private fun dots(context: Context, size: Float) = shape(context, size * 1.95f, s
     MASK.indices.forEach { drawCircle(size * (.17f + .4f * it), size * .45f, size * .15f, paint) }
 }
 
-private fun shape(context: Context, width: Float, height: Float, draw: Canvas.() -> Unit): Bitmap =
+internal fun shape(context: Context, width: Float, height: Float, draw: Canvas.() -> Unit): Bitmap =
     Bitmap.createBitmap(ceil(width).toInt().coerceAtLeast(1), ceil(height).toInt().coerceAtLeast(1), Bitmap.Config.ALPHA_8).also {
         it.density = context.resources.displayMetrics.densityDpi
         Canvas(it).draw()

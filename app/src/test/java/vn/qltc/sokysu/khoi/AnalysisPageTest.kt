@@ -366,20 +366,20 @@ class AnalysisPageTest : AppShots() {
         put(true, AppLang.VI) { SavingForm(model, null, "EUR") {} }
         wait { model.snapshot.value.demo && model.snapshot.value.loaded }
         super.type("Để dành cho", "Du lịch mùa thu")
-        super.type("Cần bao nhiêu", "600")
+        type("6", "0", "0")
         shot("saving-goal")
         tap("Lưu mục tiêu")
         fun saved() = model.snapshot.value.savings.firstOrNull { it.name == "Du lịch mùa thu" }
         wait { saved() != null }
         val empty = saved()!!
         put(false, AppLang.VI) { SavingMoveForm(model, empty) {} }
-        super.type("Số tiền", "200")
+        type("2", "0", "0")
         tap("Lưu giao dịch")
         wait { saved()?.saved == 20_000L }
         val funded = saved()!!
         put(true, AppLang.EN) { SavingMoveForm(model, funded) {} }
         tap("Take out")
-        super.type("Amount", "50")
+        type("5", "0")
         shot("saving-withdraw-en")
         tap("Save entry")
         wait { saved()?.saved == 15_000L }

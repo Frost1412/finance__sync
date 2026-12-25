@@ -1,15 +1,13 @@
 package vn.qltc.sokysu.khoi
 
-import android.net.Uri
 import android.content.ActivityNotFoundException
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,9 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -51,6 +51,7 @@ import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfButton
 import vn.qltc.sokysu.khoi.ef.EfConfirm
 import vn.qltc.sokysu.khoi.ef.EfFill
+import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfSection
 import vn.qltc.sokysu.khoi.ef.EfSpace
 import vn.qltc.sokysu.khoi.ef.EfTone
@@ -77,7 +78,7 @@ internal fun ReceiptStrip(entry: Entry, work: FormWork) {
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::keep) }
     val shoot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) target?.let(::keep) }
-    EfSection(s.pick("ẢNH BIÊN LAI", "RECEIPT PHOTOS"))
+    EfSection(s.pick("Ảnh biên lai", "Receipt photos"))
     if (files.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(files, key = File::getName) { file ->
             Box(
@@ -94,10 +95,10 @@ internal fun ReceiptStrip(entry: Entry, work: FormWork) {
             target = uri
             // A tablet may have no camera app at all; picking a picture still works there.
             try { shoot.launch(uri) } catch (_: ActivityNotFoundException) { target = null }
-        }, Modifier.weight(1f), tone = EfTone.Secondary, enabled = !work.busy)
+        }, Modifier.weight(1f), EfIcons.Camera, EfTone.Secondary, enabled = !work.busy)
         EfButton(s.pick("Chọn ảnh", "Choose photo"), {
             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }, Modifier.weight(1f), tone = EfTone.Tertiary, enabled = !work.busy)
+        }, Modifier.weight(1f), EfIcons.Image, EfTone.Tertiary, enabled = !work.busy)
     }
     Text(s.pick("Ảnh chỉ nằm trên máy này: không lên Sheets, không có trong bản sao lưu JSON, và mất khi gỡ app.",
         "Photos stay on this device: not on Sheets, not in the JSON backup, and gone when the app is removed."), style = EfType.ui, color = Ef.colors.textMuted)

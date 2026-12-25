@@ -71,7 +71,8 @@ fun EfTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier:
     val style = remember(tabs, density, maxWidth) {
         val room = with(density) { (maxWidth - TAB_SIDES * tabs.size).toPx() }
         val fit = (room / tabs.sumOf { measurer.measure(it, TAB, softWrap = false).size.width + 1 }).coerceIn(.7f, 1f)
-        if (fit == 1f) TAB else TAB.copy(fontSize = TAB.fontSize * fit)
+        // In pixels: Android enlarges small text more than large text, so a share of the sp size would not shrink by that share.
+        if (fit == 1f) TAB else with(density) { TAB.copy(fontSize = (TAB.fontSize.toPx() * fit * .99f).toSp()) }
     }
     Layout(
         content = {

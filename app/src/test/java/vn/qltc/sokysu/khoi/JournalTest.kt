@@ -306,12 +306,12 @@ class JournalTest : AppShots() {
             paying?.let { ReceiveForm(model, it) { paying = null } }
         }
         tap("Đã trả lại")
-        fill("Số tiền đã nhận", "1,20")
+        listOf("1", ",", "2", "0").forEach { tap(it, exact = true) }
         shot("no-nhan")
         tap("Ghi nhận")
         wait { model.snapshot.value.debts.any { it.person == "An" && it.left == 140L } }
         show { Detail(model, model.snapshot.value, who.rows.first().entryId) }
-        assertTrue(finds("An: còn nợ 1,40 €"))
+        assertTrue(finds("còn nợ 1,40 €"))
     }
 
     @Test fun debtScreens() {

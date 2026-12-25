@@ -11,7 +11,7 @@ const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app/src/
 // Kit icons this app needs. Add a name here and run the script again.
 const FROM_KIT = `alert-circle arrow-down arrow-left arrow-right arrow-up ban bell book calendar caret-down caret-up chart check
   check-circle chevron-double chevron-left chevron-right clock close copy credit-card download edit empty exclaim external-link eye
-  eye-off file filter grid heart help home language link lock minus moon more-vertical phone pin play plus refresh reset save search
+  eye-off file filter grid heart help home image language link lock minus moon more-vertical phone pin play plus refresh reset save search
   settings share signal skip-next sort-desc star sun table text-size trash upload user warning`.split(/\s+/);
 
 const icons = [];

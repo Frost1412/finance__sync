@@ -179,6 +179,7 @@ class CardsSettingsTest : AppShots() {
         Reminder.set(app, LocalTime.of(20, 15))
         settings("chan-thong-bao", "Chung", many)
         assertTrue(sees("Android đang chặn thông báo"))
+        press("Thêm widget"); shot("kho-them-widget")
         assertTrue("Máy không cho ghim thì chỉ cách làm tay", sees("Nhấn giữ một chỗ trống") || sees("nhấn giữ một chỗ trống"))
     }
 

@@ -54,13 +54,12 @@ import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.BACKSPACE
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Goal
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Saving
 import vn.qltc.sokysu.data.allOrOwn
 import vn.qltc.sokysu.data.amountsText
-import vn.qltc.sokysu.ui.LocalCategories
-import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.challenges
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.parseMoney
@@ -98,6 +97,7 @@ import vn.qltc.sokysu.khoi.ef.efRim
 import vn.qltc.sokysu.khoi.ef.efStyle
 import vn.qltc.sokysu.khoi.ef.tabular
 import vn.qltc.sokysu.ui.AppStrings
+import vn.qltc.sokysu.ui.LocalCategories
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.firstMonthNote
 import vn.qltc.sokysu.ui.formWork
@@ -341,7 +341,7 @@ fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, to
 
 /** Below the amount: the currency it is in, or the way to drop the limit. */
 @Composable
-private fun FootButton(text: String, value: String? = null, spoken: String = text, onClick: () -> Unit) = Row(
+internal fun FootButton(text: String, value: String? = null, spoken: String = text, onClick: () -> Unit) = Row(
     Modifier.heightIn(min = EfSpace.touch).clickable(null, null, role = Role.Button, onClick = onClick).semantics { contentDescription = spoken },
     Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
 ) {
@@ -355,7 +355,7 @@ private fun FootButton(text: String, value: String? = null, spoken: String = tex
 }
 
 /** "800" rather than "800,00": there is nothing to edit in empty decimals. */
-private fun wholeAmount(amount: Long, currency: String): String = typedAmount(amount, currency).let { text ->
+internal fun wholeAmount(amount: Long, currency: String): String = typedAmount(amount, currency).let { text ->
     if (',' in text) text.trimEnd('0').trimEnd(',') else text
 }
 

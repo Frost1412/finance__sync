@@ -105,17 +105,16 @@ import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.WalletCard
-import vn.qltc.sokysu.ui.LocalCategories
-import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.currenciesByUse
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.fractionDigits
-import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.payMethod
@@ -160,6 +159,7 @@ import vn.qltc.sokysu.khoi.ef.efStyle
 import vn.qltc.sokysu.khoi.ef.gridPoints
 import vn.qltc.sokysu.khoi.ef.tabular
 import vn.qltc.sokysu.ui.AppStrings
+import vn.qltc.sokysu.ui.LocalCategories
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.formWork
 
@@ -359,7 +359,7 @@ private fun Modifier.gapAbove(gap: Dp) = layout { measurable, constraints ->
 
 /** Gives its room to the system keyboard as that slides over it, so nothing above has to move. */
 @Composable
-private fun Modifier.behindKeyboard(): Modifier {
+internal fun Modifier.behindKeyboard(): Modifier {
     val keyboard = WindowInsets.ime
     val bar = WindowInsets.navigationBars
     return clipToBounds().layout { measurable, constraints ->
@@ -673,9 +673,9 @@ private fun Slots(content: @Composable () -> Unit) = Layout(content) { (payment,
     }
 }
 
-/** Where the money went or came from: typed right on the bar. */
+/** Where the money went or came from, or what it is for: typed right on the bar. [needed] drops the word that says it may stay empty. */
 @Composable
-private fun MerchantField(value: String, question: String, change: (String) -> Unit) {
+internal fun MerchantField(value: String, question: String, icon: ImageVector = EfIcons.Pin, needed: Boolean = false, change: (String) -> Unit) {
     val s = LocalStrings.current
     val colors = Ef.colors
     val focus = LocalFocusManager.current
@@ -683,19 +683,19 @@ private fun MerchantField(value: String, question: String, change: (String) -> U
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     BasicTextField(
-        value, change, Modifier.fillMaxWidth().semantics { contentDescription = "$question $optional" },
+        value, change, Modifier.fillMaxWidth().semantics { contentDescription = if (needed) question else "$question $optional" },
         singleLine = true, textStyle = EfType.bar.copy(color = colors.text), cursorBrush = SolidColor(if (colors.dark) EfFill.accent else EfFill.ink),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { focus.clearFocus() }, interactionSource = source,
         decorationBox = { field ->
             Row(Modifier.heightIn(min = SLOT).barFace(46.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(46.dp), Alignment.Center) { Icon(EfIcons.Pin, null, Modifier.size(22.dp), colors.text) }
+                Box(Modifier.width(46.dp), Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), colors.text) }
                 Box(Modifier.weight(1f).padding(start = 14.dp, end = 12.dp)) {
                     // A field shows whatever part it was scrolled to; at rest the start of a long name says more.
                     if (value.isEmpty()) Text(question, Modifier.clearAndSetSemantics {}, color = colors.textMuted, style = EfType.bar, maxLines = 1)
                     else if (!focused) Text(value, Modifier.clearAndSetSemantics {}, color = colors.text, style = EfType.bar, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Box(Modifier.alpha(if (focused) 1f else 0f)) { field() }
                 }
-                if (value.isEmpty()) Text(optional, Modifier.clearAndSetSemantics {}, color = colors.textMuted, style = EfType.ui, maxLines = 1)
+                if (value.isEmpty() && !needed) Text(optional, Modifier.clearAndSetSemantics {}, color = colors.textMuted, style = EfType.ui, maxLines = 1)
                 else Icon(EfIcons.Edit, null, Modifier.size(16.dp), colors.textMuted)
             }
         },

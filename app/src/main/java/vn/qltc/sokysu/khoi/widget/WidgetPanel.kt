@@ -3,20 +3,26 @@ package vn.qltc.sokysu.khoi.widget
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import vn.qltc.sokysu.khoi.ControlBar
+import vn.qltc.sokysu.khoi.Pairs
+import vn.qltc.sokysu.khoi.Tile
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfBar
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfSection
 import vn.qltc.sokysu.khoi.ef.EfSegmented
+import vn.qltc.sokysu.khoi.ef.EfSheet
 import vn.qltc.sokysu.khoi.ef.EfSpace
 import vn.qltc.sokysu.khoi.ef.EfType
 import vn.qltc.sokysu.ui.AppStrings
@@ -35,6 +41,17 @@ fun WidgetPanel(modifier: Modifier = Modifier) {
     var hidden by remember { mutableStateOf(LedgerWidget.hidden(context)) }
     /** Many launchers cannot be asked, and some say yes and then refuse. */
     var byHand by remember { mutableStateOf(manager?.isRequestPinAppWidgetSupported != true) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    if (adding) EfSheet(s.pick("Thêm widget", "Add widget"), { adding = false }) {
+        Pairs(WidgetKind.entries) { kind, cell ->
+            Tile(kind.title(s), cell, tail = EfIcons.Plus.takeUnless { byHand }, onClick = if (byHand) null else ({ byHand = !manager.requestPinAppWidget(kind.component(context), null, null) }))
+        }
+        Text(
+            (if (byHand) addByHand(s) + " " else "") + s.pick("Đặt bao nhiêu cái cũng được. Widget luôn dùng sổ thật, không dùng sổ mẫu.",
+                "Place as many as you like. Widgets always use your real ledger, never the sample."),
+            Modifier.padding(top = 12.dp), color = Ef.colors.textMuted, style = EfType.ui,
+        )
+    }
     Column(modifier) {
         EfSection(s.pick("Widget màn hình chính", "Home screen widget"))
         Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
@@ -42,17 +59,8 @@ fun WidgetPanel(modifier: Modifier = Modifier) {
             ControlBar(amounts) {
                 EfSegmented(listOf(s.pick("Hiện", "Show"), s.pick("Ẩn", "Hide")), if (hidden) 1 else 0, { LedgerWidget.hide(context, it == 1); hidden = it == 1 }, amounts)
             }
-            Text(s.pick("Chín kiểu widget, đặt bao nhiêu cái cũng được. Widget luôn dùng sổ thật, không dùng sổ mẫu.",
-                "Nine kinds, place as many as you like. Widgets always use your real ledger, never the sample."),
-                color = Ef.colors.textMuted, style = EfType.ui)
-            if (byHand) Text(addByHand(s), color = Ef.colors.textMuted, style = EfType.ui)
-            WidgetKind.entries.forEach { kind ->
-                EfBar(kind.title(s), tail = if (byHand) null else EfIcons.ChevronRight,
-                    note = if (byHand) null else s.pick("Thêm widget", "Add widget"),
-                    onClick = if (byHand) null else ({
-                        byHand = !manager.requestPinAppWidget(kind.component(context), null, null)
-                    }))
-            }
+            EfBar(s.pick("Thêm widget", "Add widget"), icon = EfIcons.Grid, note = s.pick("${WidgetKind.entries.size} kiểu", "${WidgetKind.entries.size} kinds"),
+                tail = EfIcons.ChevronRight, onClick = { adding = true })
         }
     }
 }

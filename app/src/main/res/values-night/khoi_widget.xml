@@ -5,6 +5,10 @@
     <color name="khoi_muted">#FFC4C2C2</color>
     <color name="khoi_rail">#FF3C4143</color>
     <color name="khoi_grid">#1FFFFDFD</color>
-    <color name="khoi_warning">#FF9393</color>
-    <color name="khoi_highlight">#FFE600</color>
+    <color name="khoi_bar">#FF2B3032</color>
+    <color name="khoi_lead">#FF394043</color>
+    <color name="khoi_warning">#FFFF9393</color>
+    <color name="khoi_gain">#FFC3E05A</color>
+    <color name="khoi_warning_on">#FFA32A2C</color>
+    <color name="khoi_gain_on">#FF3D5C00</color>
 </resources>

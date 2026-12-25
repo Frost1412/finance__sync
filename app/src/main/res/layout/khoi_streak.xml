@@ -1,55 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
-    style="@style/KhoiFill"
-    android:background="@drawable/khoi_panel">
+    style="@style/KhoiRoot">
 
     <LinearLayout
-        android:id="@+id/widget_content"
         style="@style/KhoiFill"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/widget_title"
-            style="@style/KhoiWidgetTitle"
-            android:textColor="@color/khoi_on_slab" />
-
-        <LinearLayout
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_weight="1">
 
+            <!-- Slab, flame and number are black on yellow whatever the launcher does, so they are one picture. -->
             <ImageView
-                android:id="@+id/widget_flame"
-                android:layout_width="28dp"
-                android:layout_height="match_parent"
-                android:layout_marginEnd="6dp"
-                android:importantForAccessibility="no"
-                android:scaleType="fitCenter"
-                android:src="@drawable/khoi_flame" />
-
-            <TextView
                 android:id="@+id/widget_figure"
-                style="@style/KhoiWidgetFigure"
-                android:layout_width="0dp"
-                android:layout_height="match_parent" />
-        </LinearLayout>
+                style="@style/KhoiFill"
+                android:scaleType="fitXY" />
 
-        <ImageView
-            android:id="@+id/widget_week"
-            android:layout_width="wrap_content"
-            android:layout_height="16dp"
-            android:layout_marginTop="4dp"
-            android:adjustViewBounds="true"
-            android:scaleType="fitStart" />
+            <LinearLayout
+                android:id="@+id/widget_side"
+                style="@style/KhoiFill"
+                android:gravity="center_vertical|end"
+                android:orientation="vertical"
+                android:paddingEnd="12dp">
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    style="@style/KhoiTag" />
+
+                <LinearLayout
+                    android:id="@+id/widget_week"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="end"
+                    android:orientation="horizontal" />
+            </LinearLayout>
+        </FrameLayout>
 
         <TextView
             android:id="@+id/widget_close"
-            style="@style/KhoiButton"
             android:layout_width="match_parent"
-            android:layout_marginTop="6dp"
-            android:layout_weight="0" />
+            android:layout_height="42dp"
+            android:background="@drawable/khoi_foot"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/khoi_panel"
+            android:textSize="14sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </FrameLayout>

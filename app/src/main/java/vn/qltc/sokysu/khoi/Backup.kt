@@ -96,15 +96,15 @@ internal fun ExportPanel(state: Snapshot, restore: suspend (Backup) -> Int) {
             "Lưu bảng CSV (mở được bằng Excel) hoặc bản sao lưu JSON ngay trên máy. Khôi phục chỉ thêm những gì sổ còn thiếu, không ghi đè.",
             "Save a CSV spreadsheet or a full JSON backup on this device. Restoring only adds what the ledger is missing and overwrites nothing.",
         ), Modifier.padding(bottom = 8.dp), color = Ef.colors.textMuted, style = EfType.ui)
-        EfBar(s.pick("Xuất CSV", "Export CSV"), tail = EfIcons.ArrowUp, onClick = {
+        EfBar(s.pick("Xuất CSV", "Export CSV"), icon = EfIcons.Table, tail = EfIcons.ChevronRight, onClick = {
             csvLauncher.launch("so-ky-su-${LocalDate.now()}.csv")
         })
-        EfBar(s.pick("Sao lưu JSON", "Backup JSON"), tail = EfIcons.ArrowUp, onClick = {
+        EfBar(s.pick("Sao lưu JSON", "Backup JSON"), icon = EfIcons.Save, tail = EfIcons.ChevronRight, onClick = {
             jsonLauncher.launch("so-ky-su-backup-${LocalDate.now()}.json")
         })
         EfBar(
             if (restoring) s.pick("Đang khôi phục...", "Restoring...") else s.pick("Khôi phục từ tệp JSON", "Restore from a JSON file"),
-            tail = EfIcons.ArrowDown, enabled = !restoring,
+            icon = EfIcons.Download, tail = EfIcons.ChevronRight, enabled = !restoring,
             onClick = { restoreLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
         )
         if (months.isNotEmpty()) {
@@ -117,7 +117,7 @@ internal fun ExportPanel(state: Snapshot, restore: suspend (Backup) -> Int) {
                 label, months.map { EfOption(it, "${it.takeLast(2)}/${it.take(4)}") }, chosenMonth,
                 { month = it; choosing = false }, { choosing = false },
             )
-            EfBar(s.pick("Xuất báo cáo PDF", "Export PDF report"), tail = EfIcons.ArrowUp, onClick = {
+            EfBar(s.pick("Xuất báo cáo PDF", "Export PDF report"), icon = EfIcons.File, tail = EfIcons.ChevronRight, onClick = {
                 pdfLauncher.launch("so-ky-su-$chosenMonth.pdf")
             })
         }

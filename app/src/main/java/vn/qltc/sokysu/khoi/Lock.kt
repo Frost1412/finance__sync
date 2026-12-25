@@ -1,21 +1,32 @@
 package vn.qltc.sokysu.khoi
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import vn.qltc.sokysu.AppLock
 import vn.qltc.sokysu.khoi.ef.*
+import vn.qltc.sokysu.khoi.ef.EfFooter
+import vn.qltc.sokysu.khoi.ef.EfSpace
+import vn.qltc.sokysu.khoi.ef.contourImage
+import vn.qltc.sokysu.khoi.ef.drawSlab
+import vn.qltc.sokysu.khoi.ef.efHatch
+import vn.qltc.sokysu.khoi.ef.efPage
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.LocalLock
 import vn.qltc.sokysu.ui.LocalStrings
@@ -26,24 +37,31 @@ fun LockCover(unlock: () -> Unit) {
     val lang = AppLang.saved(LocalContext.current)
     val s = stringsFor(lang)
     EfTheme(isSystemInDarkTheme(), if (lang == AppLang.EN) EfStrings.English else EfStrings.Vietnamese) {
-        Box(Modifier.fillMaxSize().background(Ef.colors.canvas).safeDrawingPadding(), Alignment.Center) {
-            Column(
-                Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(28.dp),
-                Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.fillMaxWidth().height(176.dp).efSlab(.85f, .15f), Alignment.Center) {
-                    Box(Modifier.size(108.dp).background(EfFill.ink), Alignment.Center) {
-                        Icon(EfIcons.Lock, null, Modifier.size(64.dp), EfFill.accent)
-                    }
-                }
-                Text(s.pick("Sổ đang khóa", "The ledger is locked"), style = EfType.title, textAlign = TextAlign.Center)
+        Column(Modifier.fillMaxSize().efPage()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().lockSlab(), Alignment.Center) {
+                Icon(EfIcons.Lock, null, Modifier.statusBarsPadding().offset(y = (-18).dp).size(minOf(maxWidth * .6f, maxHeight * .52f)), EfFill.ink)
+            }
+            Column(Modifier.padding(horizontal = EfSpace.gutter).padding(top = 6.dp, bottom = 26.dp), Arrangement.spacedBy(8.dp)) {
+                Text(s.pick("Sổ đang khóa", "The ledger is locked"), style = EfType.display)
                 Text(
                     s.pick("Dùng vân tay, khuôn mặt hoặc mã khóa màn hình của máy.", "Use the fingerprint, face or screen lock of this phone."),
-                    style = EfType.ui, color = Ef.colors.textMuted, textAlign = TextAlign.Center,
+                    color = Ef.colors.textMuted, style = EfType.body,
                 )
-                EfButton(s.pick("Mở khóa", "Unlock"), unlock, Modifier.fillMaxWidth(), size = EfSize.Large)
             }
+            EfFooter { EfButton(s.pick("Mở khóa", "Unlock"), unlock, Modifier.weight(1f), EfIcons.Lock, size = EfSize.Large) }
         }
+    }
+}
+
+/** The slab of a whole stage: from edge to edge at the top, its foot cut at a slant. */
+private fun Modifier.lockSlab(): Modifier = drawWithCache {
+    val slab = Path().apply { lineTo(size.width, 0f); lineTo(size.width, size.height * .82f); lineTo(0f, size.height * .97f); close() }
+    val hatch = (this as Density).efHatch(Color.Black.copy(alpha = .06f))
+    val lines = contourImage(size, 420.dp.toPx(), 1f, 0f, null)
+    val tint = ColorFilter.tint(EfFill.ink.copy(alpha = .2f))
+    onDrawBehind {
+        drawSlab(slab, hatch)
+        clipPath(slab) { lines?.let { drawImage(it, colorFilter = tint) } }
     }
 }
 

@@ -24,6 +24,7 @@ object EfIcons {
     val Book: ImageVector by icon("book", 48f, false, "M3.5 8.72L16.92 8.72L22.5 14.3L22.5 39.28L18.03 35.18L3.5 35.18ZM44.5 8.72L31.08 8.72L25.49 14.3L25.49 39.28L29.96 35.18L44.5 35.18Z")
     val Briefcase: ImageVector by icon("briefcase", 24f, true, "M8.500 3h7L17 6h5v7H2V6h5l1.500-3zm1.300 2-.5 1h5.400l-.5-1H9.800zM2 14.500h8V17h4v-2.500h8V21H2v-6.500z")
     val Calendar: ImageVector by icon("calendar", 48f, false, "M10.16 7.55L10.16 12.73L5 12.73L5 40.45L43 40.45L43 12.73L37.84 12.73L37.84 7.55L30.84 7.55L30.84 12.72L17.16 12.72L17.16 7.55L10.16 7.55ZM17.15 17.96L17.15 24.94L10.19 24.94L10.19 17.96L17.15 17.96ZM37.81 17.96L37.81 24.94L30.85 24.94L30.85 17.96L37.81 17.96ZM17.16 28.26L17.16 35.24L10.19 35.24L10.19 28.26L17.16 28.26ZM27.5 28.26L27.5 35.24L20.5 35.24L20.5 28.26L27.5 28.26ZM37.81 28.26L37.81 35.24L30.84 35.24L30.84 28.26L37.81 28.26Z")
+    val Camera: ImageVector by icon("camera", 24f, true, "M9 4h6l1.500 3H21a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4.500zM12 9a4.250 4.250 0 1 0 0 8.500A4.250 4.250 0 0 0 12 9zM12 11a2.250 2.250 0 1 1 0 4.500A2.250 2.250 0 0 1 12 11z")
     val CaretDown: ImageVector by icon("caret-down", 48f, false, "M7 13.46L24 34.54L41 13.46L7 13.46Z")
     val CaretUp: ImageVector by icon("caret-up", 48f, false, "M7 34.54L24 13.46L41 34.54L7 34.54Z")
     val Cash: ImageVector by icon("cash", 24f, true, "M2 5h20v14H2V5zm10 3.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM4.500 7.500v2l2-2h-2zm15 0h-2l2 2v-2zm-15 9h2l-2-2v2zm15 0v-2l-2 2h2z")
@@ -54,6 +55,7 @@ object EfIcons {
     val Heart: ImageVector by icon("heart", 48f, false, "M24 40.58L7.94 24.52C5.13 21.71 4.24 17.51 5.68 13.81C7.12 10.1 10.61 7.6 14.58 7.42C18.55 7.25 22.24 9.44 24 13C25.76 9.44 29.45 7.25 33.42 7.42C37.39 7.6 40.88 10.1 42.32 13.81C43.76 17.51 42.87 21.71 40.06 24.52Z")
     val Help: ImageVector by icon("help", 48f, false, "M13.28 10.58C15.15 5.94 20.49 3.22 25.84 4.19C31.2 5.16 34.97 9.53 34.72 14.46C34.72 18.34 32.97 20.86 30.45 23C27.54 25.42 26.18 26.49 25.99 30.08L20.36 30.08C20.56 25.71 21.23 24.06 23.27 22.22C25.6 20.09 28.41 18.34 28.41 14.46C28.37 11.98 26.69 9.91 24.44 9.5C22.19 9.1 19.98 10.49 19.2 12.81ZM19.15 40.17C19.15 38.05 20.87 36.34 22.98 36.34C25.1 36.34 26.81 38.05 26.81 40.17C26.81 42.28 25.1 44 22.98 44C20.87 44 19.15 42.28 19.15 40.17Z")
     val Home: ImageVector by icon("home", 48f, false, "M24 6.28L43 19.12L43 41.72L28.91 41.72L28.91 29.38L19.09 29.38L19.09 41.72L5 41.72L5 19.12Z")
+    val Image: ImageVector by icon("image", 48f, false, "M6.5 6.59L6.5 41.41L41.5 41.41L41.5 6.59L6.5 6.59ZM19.28 14.08C21.35 13.47 23.16 15.19 23.71 16.98C24.29 18.87 22.78 21.12 20.89 21.52C18.98 21.92 16.83 20.41 16.39 18.54C15.92 16.55 17.37 14.65 19.28 14.08ZM36.35 19.14C36.37 23.24 36.36 27.34 36.36 31.44C36.36 32.63 36.81 34.93 35.92 35.86C34.81 37.02 28.35 36.49 26.54 36.49C22.84 36.49 19.14 36.52 15.44 36.52C14.33 36.52 12.3 36.88 11.65 35.67C11.2 34.79 11.93 33.79 12.52 33.21C14.22 31.57 15.78 29.88 17.61 28.4L22.48 33.13L36.35 19.14Z")
     val Language: ImageVector by icon("language", 48f, false, "M3.04 8L3.04 33.23L16.78 33.23L13.9 40L44.96 40L44.96 16.15L30.14 16.15L32.39 8L3.04 8ZM16.35 11.43L16.35 13.65L23.13 13.65L23.13 16.98L21.21 16.98L17.24 24.97L22.8 27.14L21.42 30.27L14.65 26.95C13.67 27.53 9.02 30.31 8.09 29.89C6.94 29.36 6.91 28.33 6.69 27.23L12.35 24.91L8.56 16.96L6.27 16.96C6.28 16.18 6.05 14.81 6.61 14.1C7.29 13.21 12.38 13.66 13.55 13.71L13.55 11.43L16.35 11.43ZM11.57 16.95L14.83 23.43L18.3 16.95L11.57 16.95ZM34.94 20.05L40.81 37.18L37.28 37.18L35.79 33.44L30.2 33.44L28.48 37.2L25.04 37.2L31.22 20.05L34.94 20.05ZM30.7 30.45L35.06 30.45L33.04 23.84L30.7 30.45Z")
     val Link: ImageVector by icon("link", 48f, false, "M17.97 23.51L23.33 23.51C24.7 18.51 26.39 17.03 31.38 16.01L31.38 10.87C23.11 12.12 20.22 15.78 17.97 23.51ZM3.26 23.52L8.25 23.52C10.11 19.03 10.99 17.3 15.94 16.03L15.94 11.07C10.85 11.56 6.29 14.36 4.33 19.31C3.83 20.6 3.58 22.19 3.26 23.52ZM32.34 10.99L32.34 16.03C36.76 17.23 38.89 18.87 39.76 23.5L45 23.5C43.7 16.21 39.81 11.98 32.34 10.99ZM3 24.58C3.51 25.99 3.86 27.68 4.48 29.04C6.73 34.04 10.64 36.16 15.84 37.13L15.84 31.86C10.72 30.6 10.15 29.32 8.39 24.58L3 24.58ZM24.88 24.58C23.72 29.69 21.66 30.91 16.8 32.16L16.8 36.94C17.96 36.87 19.26 36.9 20.4 36.57C24.5 35.41 28.28 31.84 29.57 27.74C29.88 26.76 29.93 25.57 30.07 24.58L24.88 24.58ZM39.8 24.6C38.8 29.08 36.84 30.93 32.39 31.94L32.39 37.06C39.88 35.66 43.87 32.4 44.91 24.6L39.8 24.6Z")
     val Lock: ImageVector by icon("lock", 48f, false, "M8 20.75L40 20.75L40 44.59L8 44.59ZM11.61 21.16L11.61 15.79C11.61 8.95 17.16 3.41 24 3.41C30.84 3.41 36.39 8.95 36.39 15.79L36.39 21.16L31.33 21.16L31.33 15.79C31.33 11.75 28.05 8.46 24 8.46C19.95 8.46 16.67 11.75 16.67 15.79L16.67 21.16Z")
@@ -95,12 +97,12 @@ object EfIcons {
     /** For the gallery only; reading it parses every icon. */
     internal fun all(): List<ImageVector> = listOf(
         AlertCircle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backspace, Ban, Bell, Bill, Book, Briefcase,
-        Calendar, CaretDown, CaretUp, Cash, Chart, Check, CheckCircle, ChevronDouble, ChevronLeft,
+        Calendar, Camera, CaretDown, CaretUp, Cash, Chart, Check, CheckCircle, ChevronDouble, ChevronLeft,
         ChevronRight, Clock, Close, Coins, Copy, CreditCard, Download, Edit, Empty, Exclaim, ExternalLink,
-        Eye, EyeOff, File, Filter, Flame, Food, Gift, Grid, Heart, Help, Home, Language, Link, Lock, Market,
-        Minus, Moon, MoreVertical, Phone, Pin, Play, Plus, Refresh, Repeat, Reset, Save, Search, Settings,
-        Share, Shop, Signal, SkipNext, SortDesc, Split, Star, Sun, Table, Target, TextSize, Ticket, Train,
-        Transfer, Trash, Undo, Upload, User, Wallet, Warning,
+        Eye, EyeOff, File, Filter, Flame, Food, Gift, Grid, Heart, Help, Home, Image, Language, Link, Lock,
+        Market, Minus, Moon, MoreVertical, Phone, Pin, Play, Plus, Refresh, Repeat, Reset, Save, Search,
+        Settings, Share, Shop, Signal, SkipNext, SortDesc, Split, Star, Sun, Table, Target, TextSize, Ticket,
+        Train, Transfer, Trash, Undo, Upload, User, Wallet, Warning,
     )
 
     private fun icon(name: String, size: Float, evenOdd: Boolean, path: String) = lazy(LazyThreadSafetyMode.PUBLICATION) {

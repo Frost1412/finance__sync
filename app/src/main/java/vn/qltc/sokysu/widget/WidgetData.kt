@@ -44,7 +44,7 @@ import java.time.LocalDate
 /** The ledger as read for one redraw. Each part is only worked out when a placed widget asks for it. */
 internal class WidgetData(
     private val entries: List<Entry>, val cards: List<WalletCard>, private val topups: List<Topup>, goals: List<Goal>, checks: List<String>,
-    private val exchange: Exchange, val savings: List<Saving>, private val prefs: List<Preference>,
+    private val exchange: Exchange, val savings: List<Saving>, val prefs: List<Preference>,
     val today: LocalDate, val s: AppStrings, val hidden: Boolean,
 ) {
     val view by lazy { overviewOf(entries, cards, goals, checks, today, s, exchange) }

@@ -1,5 +1,11 @@
 package vn.qltc.sokysu.khoi.widget
 
+import vn.qltc.sokysu.data.CardDueRule
+import vn.qltc.sokysu.data.encodeDueRule
+import vn.qltc.sokysu.data.CARD_DUE_PREFIX
+import vn.qltc.sokysu.data.Preference
+import vn.qltc.sokysu.data.Saving
+import vn.qltc.sokysu.data.sampleLedger
 import android.app.AlarmManager
 import android.app.Application
 import android.appwidget.AppWidgetManager
@@ -274,6 +280,28 @@ class WidgetTest {
     }
 
     /** Every state on a launcher's grey, light and dark; the pictures for the widget picker of Android 11 and older come from here. */
+    /** Every kind with a full ledger and with an empty one, in the sizes people place them, on a light and a dark launcher. */
+    @Test
+    fun everyBoard() {
+        val sample = sampleLedger(today)
+        val savings = listOf(Saving(name = "Du lịch mùa thu", currency = "EUR", target = 60_000, saved = 27_500), Saving(name = "Máy ảnh", currency = "EUR", target = 90_000, saved = 90_000),
+            Saving(name = "Quỹ dự phòng", currency = "VND", target = 50_000_000, saved = 12_500_000))
+        val cards = sample.cards
+        val rules = sample.cards.filterNot { it.prepaid }.map { Preference(CARD_DUE_PREFIX + it.id, encodeDueRule(CardDueRule(20, 26))) }
+        val sizes = listOf(SizeF(358f, 176f), SizeF(172f, 172f), SizeF(250f, 110f), SizeF(110f, 110f), SizeF(358f, 270f))
+        for (mode in listOf("night", "notnight")) {
+            RuntimeEnvironment.setQualifiers("vi-$mode-xhdpi")
+            Skin.save(app, Skin.BLOCK)
+            fun data(full: Boolean, hidden: Boolean = false) = if (!full) WidgetData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), Exchange(), emptyList(), emptyList(), today, vi, hidden)
+                else WidgetData(sample.entries, cards, emptyList(), sample.goals, sample.checks.map { it.date }, Exchange(), savings, rules, today, vi, hidden)
+            fun board(kind: WidgetKind, data: WidgetData, size: SizeF) = frame(kind.draw(app, data, size).apply(app as Context, FrameLayout(app)), size)
+            val views = WidgetKind.entries.drop(1).flatMap { kind ->
+                (if (kind == WidgetKind.QUICK) listOf(SizeF(358f, 74f), SizeF(250f, 50f), SizeF(110f, 50f)) + sizes.take(3) else sizes).map { board(kind, data(true), it) } + board(kind, data(false), SizeF(250f, 110f))
+            } + board(WidgetKind.MONTH, data(true, hidden = true), sizes[0]) + board(WidgetKind.CARDS, data(true, hidden = true), sizes[0])
+            sheet("boards-$mode", views, if (mode == "night") 0xFF5B6468.toInt() else 0xFFA9B2B6.toInt())
+        }
+    }
+
     @Test
     fun allNineFollowSkinAndLanguage() {
         for (lang in AppLang.entries) for (mode in listOf("night", "notnight")) {
@@ -316,11 +344,11 @@ class WidgetTest {
     /** What the widget picker shows. */
     private fun sample() = frame(LayoutInflater.from(app).inflate(R.layout.khoi_medium, null), MEDIUM)
 
-    private fun sheet(name: String, views: List<View>, back: Int) = save(name, 1_840, 4_100) { canvas ->
+    private fun sheet(name: String, views: List<View>, back: Int) = save(name, 2_260, 5_000) { canvas ->
         canvas.drawColor(back)
         var x = 20f; var y = 20f; var tall = 0
         views.forEach { view ->
-            if (x + view.width > 1_830) { x = 20f; y += tall + 20; tall = 0 }
+            if (x + view.width > 2_250) { x = 20f; y += tall + 20; tall = 0 }
             canvas.save(); canvas.translate(x, y); rounded(canvas, view); canvas.restore()
             x += view.width + 20; tall = maxOf(tall, view.height)
         }

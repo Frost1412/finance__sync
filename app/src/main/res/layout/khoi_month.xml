@@ -1,36 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
-    style="@style/KhoiFill"
-    android:background="@drawable/khoi_panel">
+    style="@style/KhoiRoot">
 
     <LinearLayout
-        android:id="@+id/widget_content"
         style="@style/KhoiFill"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/widget_title"
-            style="@style/KhoiWidgetTitle"
-            android:textColor="@color/khoi_on_slab" />
-
-        <TextView
-            android:id="@+id/widget_figure"
-            style="@style/KhoiWidgetFigure" />
+        <include layout="@layout/khoi_stage" />
 
         <TextView
             android:id="@+id/widget_detail"
-            style="@style/WidgetTitle"
-            android:layout_marginBottom="2dp"
-            android:textColor="@color/khoi_muted"
-            android:textStyle="normal" />
+            style="@style/KhoiDetail"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginTop="4dp" />
 
-        <ImageView
-            android:id="@+id/widget_chart"
+        <FrameLayout
+            android:id="@+id/widget_bars"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:adjustViewBounds="true"
-            android:importantForAccessibility="no" />
+            android:layout_height="0dp"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="12dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/widget_chart_ahead"
+                style="@style/KhoiFill"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:tint="@color/khoi_rail" />
+
+            <ImageView
+                android:id="@+id/widget_chart"
+                style="@style/KhoiFill"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:tint="@color/khoi_text" />
+
+            <ImageView
+                android:id="@+id/widget_chart_today"
+                style="@style/KhoiFill"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:tint="@color/khoi_yellow" />
+        </FrameLayout>
     </LinearLayout>
 </FrameLayout>

@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -54,6 +55,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -72,19 +75,14 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import vn.qltc.sokysu.data.CategoryBook
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.Analysis
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Cadence
+import vn.qltc.sokysu.data.CategoryBook
 import vn.qltc.sokysu.data.CategoryTrend
 import vn.qltc.sokysu.data.DashboardRange
 import vn.qltc.sokysu.data.Entry
-import vn.qltc.sokysu.data.payerKey
-import vn.qltc.sokysu.ui.payerName
-import vn.qltc.sokysu.khoi.ef.EfCheckbox
-import vn.qltc.sokysu.khoi.ef.EfButton
-import vn.qltc.sokysu.khoi.ef.EfTone
 import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Forecast
 import vn.qltc.sokysu.data.Insight
@@ -102,11 +100,13 @@ import vn.qltc.sokysu.data.analyze
 import vn.qltc.sokysu.data.changePercent
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.moneyText
+import vn.qltc.sokysu.data.payerKey
 import vn.qltc.sokysu.data.previousLabel
 import vn.qltc.sokysu.data.weekdayName
 import vn.qltc.sokysu.data.windowOf
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfBar
+import vn.qltc.sokysu.khoi.ef.EfButton
 import vn.qltc.sokysu.khoi.ef.EfColors
 import vn.qltc.sokysu.khoi.ef.EfEmpty
 import vn.qltc.sokysu.khoi.ef.EfEmptyLine
@@ -114,6 +114,8 @@ import vn.qltc.sokysu.khoi.ef.EfFill
 import vn.qltc.sokysu.khoi.ef.EfFixedText
 import vn.qltc.sokysu.khoi.ef.EfHeader
 import vn.qltc.sokysu.khoi.ef.EfHeaderButton
+import vn.qltc.sokysu.khoi.ef.EfIconButton
+import vn.qltc.sokysu.khoi.ef.EfIconTone
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfMilestone
 import vn.qltc.sokysu.khoi.ef.EfNumber
@@ -122,6 +124,7 @@ import vn.qltc.sokysu.khoi.ef.EfOption
 import vn.qltc.sokysu.khoi.ef.EfSection
 import vn.qltc.sokysu.khoi.ef.EfSegmented
 import vn.qltc.sokysu.khoi.ef.EfSelect
+import vn.qltc.sokysu.khoi.ef.EfSelectBar
 import vn.qltc.sokysu.khoi.ef.EfSheet
 import vn.qltc.sokysu.khoi.ef.EfSize
 import vn.qltc.sokysu.khoi.ef.EfSpace
@@ -142,6 +145,7 @@ import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.GuideStore
 import vn.qltc.sokysu.ui.Hint
 import vn.qltc.sokysu.ui.LocalStrings
+import vn.qltc.sokysu.ui.payerName
 import vn.qltc.sokysu.ui.rateAge
 import vn.qltc.sokysu.ui.shareText
 
@@ -290,21 +294,26 @@ fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boole
             }
         }
     }
-    if (filtering) EfSheet(s.pick("Lọc", "Filter"), { filtering = false }) {
+    if (filtering) TaskSheet(s.pick("Lọc", "Filter"), { filtering = false }, EfIcons.Filter, foot = {
+        if (filters.active) EfIconButton(EfIcons.Reset, s.pick("Bỏ lọc", "Clear"), { payer = ""; without = emptyList() }, tone = EfIconTone.Secondary, size = EfSize.Large)
+        EfButton(s.pick("Xem phân tích", "Show analysis"), { filtering = false }, Modifier.weight(1f), EfIcons.Check, size = EfSize.Large)
+    }) {
         val payers = remember(state.index) { state.activeEntries.map { payerKey(it, state.cards) }.distinct() }
         val categories = remember(state.index) { state.activeEntries.filter { it.effectiveKind == Kind.EXPENSE }.map { it.category }.distinct() }
-        EfSelect(s.pick("Trả bằng", "Paid with"),
-            listOf(EfOption("", s.pick("Mọi thẻ và cách trả", "Every card and method"))) + payers.map { EfOption(it, payerName(it, state.cards, s)) },
-            payer, { payer = it })
-        if (filters.active) EfButton(s.pick("Bỏ lọc", "Clear"), { payer = ""; without = emptyList() },
-            Modifier.fillMaxWidth().padding(top = 10.dp), EfIcons.Close, EfTone.Tertiary)
-        if (categories.isNotEmpty()) {
-            Text(s.pick("Chạm để bỏ danh mục khỏi phân tích", "Tap to leave a category out"),
-                Modifier.padding(top = 18.dp, bottom = 6.dp), style = EfType.uiStrong)
-            categories.forEach { category ->
-                EfCheckbox(category in without, { without = if (it) without + category else without - category },
-                    Modifier.fillMaxWidth(), label = s.categoryLabel(category))
+        EfSelectBar(
+            s.pick("Trả bằng", "Paid with"), listOf(EfOption("", s.pick("Tất cả", "All"))) + payers.map { EfOption(it, payerName(it, state.cards, s)) },
+            payer, { payer = it }, icon = EfIcons.CreditCard,
+        )
+        if (categories.isNotEmpty()) Column {
+            EfSection(s.pick("Danh mục được tính", "Categories counted"), above = 4.dp)
+            Pairs(categories) { category, cell ->
+                val out = category in without
+                Tile(
+                    s.categoryLabel(category), cell.alpha(if (out) .5f else 1f).semantics { toggleableState = ToggleableState(!out) }, efCategoryIcon(category),
+                    tail = if (out) null else EfIcons.Check, role = Role.Checkbox,
+                ) { without = if (out) without - category else without + category }
             }
+            Quietly(s.pick("Chạm để bỏ danh mục khỏi phân tích", "Tap to leave a category out"), Modifier.padding(top = 10.dp))
         }
     }
     if (counting) CountingSheet(view, foreign, if (all) ALL else currency, { wanted = it }, own.takeIf { shared || !own }, setOwn, report?.data, { counting = false }) {

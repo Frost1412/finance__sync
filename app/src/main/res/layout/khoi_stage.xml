@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The number of a widget on its plate of squares, and the slab with a large sign at the far end. The app draws both to size. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_stage"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <ImageView
+        android:id="@+id/widget_slab"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:importantForAccessibility="no"
+        android:scaleType="fitEnd" />
+
+    <FrameLayout
+        android:id="@+id/widget_head"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content">
+
+        <ImageView
+            android:id="@+id/widget_grid"
+            android:layout_width="160dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="-4dp"
+            android:importantForAccessibility="no"
+            android:scaleType="matrix"
+            android:src="@drawable/khoi_grid" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/widget_figure"
+                style="@style/KhoiNumber" />
+
+            <TextView
+                android:id="@+id/widget_tag"
+                style="@style/KhoiTag" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

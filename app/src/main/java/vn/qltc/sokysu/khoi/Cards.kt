@@ -7,9 +7,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,32 +74,29 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import vn.qltc.sokysu.Snapshot
-import vn.qltc.sokysu.khoi.ef.EfAlert
-import vn.qltc.sokysu.khoi.ef.EfMood
-import vn.qltc.sokysu.khoi.ef.EfConfirm
-import vn.qltc.sokysu.khoi.ef.EfSection
+import vn.qltc.sokysu.data.CardBook
 import vn.qltc.sokysu.data.CardDueRule
 import vn.qltc.sokysu.data.DUE_NOTICE_DAYS
+import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
-import vn.qltc.sokysu.data.SpendingPeriod
+import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.cardSpending
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.entryInCardCurrency
 import vn.qltc.sokysu.data.isReset
 import vn.qltc.sokysu.data.isResetDue
+import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.nextDue
 import vn.qltc.sokysu.data.nextResetDate
 import vn.qltc.sokysu.data.nextStatement
 import vn.qltc.sokysu.data.statementPeriods
-import vn.qltc.sokysu.data.CardBook
-import vn.qltc.sokysu.data.Entry
-import vn.qltc.sokysu.data.Kind
-import vn.qltc.sokysu.data.WalletCard
-import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.khoi.ef.Ef
+import vn.qltc.sokysu.khoi.ef.EfAlert
 import vn.qltc.sokysu.khoi.ef.EfBar
 import vn.qltc.sokysu.khoi.ef.EfButton
+import vn.qltc.sokysu.khoi.ef.EfConfirm
 import vn.qltc.sokysu.khoi.ef.EfEmpty
 import vn.qltc.sokysu.khoi.ef.EfEmptyLine
 import vn.qltc.sokysu.khoi.ef.EfFill
@@ -106,7 +105,9 @@ import vn.qltc.sokysu.khoi.ef.EfHeaderButton
 import vn.qltc.sokysu.khoi.ef.EfIconButton
 import vn.qltc.sokysu.khoi.ef.EfIconTone
 import vn.qltc.sokysu.khoi.ef.EfIcons
+import vn.qltc.sokysu.khoi.ef.EfMood
 import vn.qltc.sokysu.khoi.ef.EfNumber
+import vn.qltc.sokysu.khoi.ef.EfSection
 import vn.qltc.sokysu.khoi.ef.EfSize
 import vn.qltc.sokysu.khoi.ef.EfSpace
 import vn.qltc.sokysu.khoi.ef.EfTabs
@@ -120,6 +121,7 @@ import vn.qltc.sokysu.khoi.ef.efBleed
 import vn.qltc.sokysu.khoi.ef.efCategoryIcon
 import vn.qltc.sokysu.khoi.ef.efFocusRing
 import vn.qltc.sokysu.khoi.ef.efHatch
+import vn.qltc.sokysu.khoi.ef.efRim
 import vn.qltc.sokysu.khoi.ef.efShadow
 import vn.qltc.sokysu.khoi.ef.efStyle
 import vn.qltc.sokysu.khoi.ef.tabular
@@ -434,10 +436,12 @@ fun CardScreen(state: Snapshot, card: WalletCard, today: LocalDate, act: CardAct
                 "Some foreign entries are missing a rate. Open Settings → Currencies and rates to update."), EfMood.Warning, Modifier.padding(top = 10.dp))
         }
         if (due != null) item("due") {
-            Text(s.pick("Hạn thanh toán", "Payment due") + " · " + displayDate(due.toString()) + " · " + s.whenDue(due, today),
-                Modifier.padding(vertical = 10.dp), style = EfType.uiStrong)
-            EfButton(paid, { act.paid(card.id) }, Modifier.fillMaxWidth(), EfIcons.Check,
-                if (due <= today.plusDays(DUE_NOTICE_DAYS)) EfTone.Primary else EfTone.Secondary)
+            val soon = due <= today.plusDays(DUE_NOTICE_DAYS)
+            Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
+                EfBar(s.pick("Hạn thanh toán", "Payment due"), icon = if (soon) EfIcons.Warning else EfIcons.Calendar, note = s.whenDue(due, today).takeUnless { largeText() },
+                    amount = dayStamp(due, today), selected = soon)
+                EfButton(paid, { act.paid(card.id) }, Modifier.fillMaxWidth(), EfIcons.Check, if (soon) EfTone.Primary else EfTone.Secondary)
+            }
         }
         if (card.prepaid) item("fund") {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
@@ -446,13 +450,10 @@ fun CardScreen(state: Snapshot, card: WalletCard, today: LocalDate, act: CardAct
             }
             val cycle = state.resetRules[card.id]
             val ready = cycle != null && isResetDue(cycle, today)
-            EfButton(reset, { resetting = true }, Modifier.fillMaxWidth().padding(top = 8.dp), tone = if (ready) EfTone.Primary else EfTone.Tertiary)
-            if (cycle != null) {
-                val mode = if (cycle.auto) s.pick("tự động đúng ngày", "automatic on reset day") else s.pick("thủ công", "manual")
-                val next = displayDate(nextResetDate(today, cycle.day).toString())
-                Quietly(if (ready) s.pick("Đến hạn reset ngày ${cycle.day} · $mode", "Reset due (day ${cycle.day}) · $mode")
-                    else s.pick("Chu kỳ reset tiếp theo: $next · $mode", "Next reset: $next · $mode"), Modifier.padding(top = 8.dp))
-            }
+            EfBar(reset, Modifier.padding(top = 12.dp), EfIcons.Reset, note = cycle?.let {
+                val mode = if (it.auto) s.pick("tự động", "auto") else s.pick("thủ công", "manual")
+                (if (ready) s.pick("Đến hạn", "Due") else dayStamp(nextResetDate(today, it.day), today)) + " · " + mode
+            }, tail = EfIcons.ChevronRight, selected = ready, onClick = { resetting = true })
         }
         item("tabs") { EfTabs(tabs, tab, { chosen = it }) }
         when (tab) {
@@ -485,7 +486,7 @@ private fun Cover(card: WalletCard, value: Long, edit: () -> Unit, back: () -> U
     val color = cardColor(card)
     val share = startingShare(card, value)
     Box(
-        Modifier.efBleed().fillMaxWidth().heightIn(min = 304.dp).drawWithCache {
+        Modifier.efBleed().fillMaxWidth().heightIn(min = if (share == null) 264.dp else 304.dp).drawWithCache {
             val ink = Path().apply {
                 moveTo(0f, size.height * .45f); lineTo(size.width, size.height * .27f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
             }
@@ -522,7 +523,7 @@ private fun Cover(card: WalletCard, value: Long, edit: () -> Unit, back: () -> U
                 Modifier.padding(start = 28.dp, end = 16.dp, top = 82.dp), 92.dp, ink = EfFill.white, chip = EfFill.white, onChip = EfFill.ink,
             )
             // Room for the line and the cells at the foot.
-            Spacer(Modifier.height(37.dp + with(LocalDensity.current) { 20.sp.toDp() }))
+            Spacer(Modifier.height(if (share == null) 26.dp else 37.dp + with(LocalDensity.current) { 20.sp.toDp() }))
         }
         startingBalance(card, value, s)?.let {
             Text(it, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 37.dp), color = Color(0xFFDCDADA), style = EfType.ui.tabular(), maxLines = 1)
@@ -594,18 +595,25 @@ private fun LazyListScope.monthLines(month: Map<Kind, Long>, currency: String, s
 @Composable
 private fun Statement(card: WalletCard, rule: CardDueRule, book: CardBook, exchange: Exchange, today: LocalDate) {
     val s = LocalStrings.current
-    EfSection(s.pick("Kỳ sao kê", "Statement"))
+    EfSection(s.pick("Kỳ sao kê", "Statement"), above = 8.dp)
     rule.statementDay?.let { day ->
         val periods = remember(day, today) { statementPeriods(day, today) }
-        @Composable fun period(title: String, range: SpendingPeriod) {
-            val total = remember(card, book, exchange, range) { cardSpending(card, book.history.filter { it.date in range }, exchange) }
-            Quietly(title, LINE)
-            EfBar("${dayStamp(range.start, today)} – ${dayStamp(range.end, today)}", LINE, amount = moneyText(total, card.currency))
+        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(EfSpace.bars)) {
+            listOf(s.pick("Kỳ vừa chốt", "Last statement") to periods.closed, s.pick("Kỳ đang chạy", "Running now") to periods.running).forEach { (title, range) ->
+                val total = remember(card, book, exchange, range) { cardSpending(card, book.history.filter { it.date in range }, exchange) }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().background(Ef.colors.bar).efRim(Ef.colors.barRim).semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Quietly(title)
+                    Text(moneyText(total, card.currency), Modifier.padding(vertical = 2.dp), style = EfType.name.tabular(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Quietly("${dayStamp(range.start, today)} – ${dayStamp(range.end, today)}")
+                }
+            }
         }
-        period(s.pick("Kỳ vừa chốt", "Last statement"), periods.closed)
-        period(s.pick("Kỳ đang chạy", "Running now"), periods.running)
-        nextStatement(rule, today)?.let { Text(s.pick("Chốt sao kê", "Statement closes") + " · " + displayDate(it.toString()) + " · " + s.whenDue(it, today), style = EfType.uiStrong) }
+        nextStatement(rule, today)?.let {
+            EfBar(s.pick("Chốt sao kê", "Statement closes"), Modifier.padding(top = EfSpace.bars), EfIcons.Calendar, note = s.whenDue(it, today).takeUnless { largeText() }, amount = dayStamp(it, today))
+        }
     }
     Quietly(s.pick("Số tiền tính từ các khoản đã ghi trong sổ, có thể khác sao kê của ngân hàng.",
-        "Figures come from your own entries and may differ from the bank's statement."), Modifier.padding(vertical = 10.dp))
+        "Figures come from your own entries and may differ from the bank's statement."), Modifier.padding(top = 10.dp, bottom = 14.dp))
 }

@@ -125,8 +125,9 @@ private fun BarFrame(
             if (icon != null) Icon(icon, null, Modifier.size(22.dp), ink)
             else {
                 // A time or a date just fits the head, so it stops growing before it touches the edges.
-                val shrink = if (lead.orEmpty().length < 5) 1f else minOf(1f, 1.15f / LocalDensity.current.fontScale)
-                Text(lead.orEmpty(), color = ink, style = EfType.uiStrong.tabular().run { copy(fontSize = fontSize * shrink) }, maxLines = 1, softWrap = false)
+                val size = EfType.uiStrong.fontSize
+                val most = with(LocalDensity.current) { if (lead.orEmpty().length < 5) size else minOf(size.toPx(), size.value * 1.15f * density).toSp() }
+                Text(lead.orEmpty(), color = ink, style = EfType.uiStrong.tabular().copy(fontSize = most), maxLines = 1, softWrap = false)
             }
         }
         content()

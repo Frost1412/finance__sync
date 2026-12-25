@@ -1,66 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Filled row by row; how many fit is decided in MoreViews.kt. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
-    style="@style/KhoiFill"
-    android:background="@drawable/khoi_panel">
+    style="@style/KhoiRoot">
 
     <LinearLayout
-        android:id="@+id/widget_content"
         style="@style/KhoiFill"
         android:orientation="vertical">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+        <include layout="@layout/khoi_stage" />
 
-            <TextView
-                android:id="@+id/widget_title"
-                style="@style/KhoiWidgetTitle"
-                android:layout_width="0dp"
-                android:layout_weight="1" />
+        <include layout="@layout/khoi_section" />
 
-            <TextView
-                android:id="@+id/widget_total"
-                style="@style/WidgetTitle"
-                android:layout_width="0dp"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:gravity="end|center_vertical"
-                android:textColor="@color/khoi_text" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/widget_rows"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="4dp"
             android:layout_weight="1"
-            android:orientation="vertical" />
+            android:paddingHorizontal="12dp">
 
-        <TextView
-            android:id="@+id/widget_empty"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="4dp"
-            android:layout_weight="1"
-            android:autoSizeMaxTextSize="14sp"
-            android:autoSizeMinTextSize="8dp"
-            android:autoSizeStepGranularity="0.5dp"
-            android:autoSizeTextType="uniform"
-            android:gravity="start|center_vertical"
-            android:maxLines="3"
-            android:textColor="@color/khoi_muted"
-            android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/widget_rows"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <LinearLayout
+                android:id="@+id/widget_none"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingBottom="8dp">
+
+                <ImageView
+                    android:id="@+id/widget_none_sign"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:importantForAccessibility="no"
+                    android:tint="@color/khoi_text" />
+
+                <TextView
+                    android:id="@+id/widget_empty"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:maxLines="2"
+                    android:textColor="@color/khoi_muted"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+        </FrameLayout>
 
         <TextView
             android:id="@+id/widget_out"
-            style="@style/KhoiButton"
             android:layout_width="match_parent"
-            android:layout_marginTop="6dp"
-            android:layout_weight="0"
-            android:background="@drawable/khoi_button_out"
-            android:textColor="@color/khoi_panel" />
+            android:layout_height="42dp"
+            android:background="@drawable/khoi_foot"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/khoi_panel"
+            android:textSize="14sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </FrameLayout>

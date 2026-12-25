@@ -78,13 +78,11 @@ import java.util.Currency
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.BACKSPACE
-import vn.qltc.sokysu.data.DUE_NOTICE_DAYS
-import vn.qltc.sokysu.khoi.ef.EfCheckbox
-import vn.qltc.sokysu.khoi.ef.EfConfirm
 import vn.qltc.sokysu.data.CardDueRule
 import vn.qltc.sokysu.data.CardResetRule
 import vn.qltc.sokysu.data.CardType
 import vn.qltc.sokysu.data.Connection
+import vn.qltc.sokysu.data.DUE_NOTICE_DAYS
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.currencyCode
@@ -96,7 +94,10 @@ import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfAlert
+import vn.qltc.sokysu.khoi.ef.EfBar
 import vn.qltc.sokysu.khoi.ef.EfButton
+import vn.qltc.sokysu.khoi.ef.EfCheckbox
+import vn.qltc.sokysu.khoi.ef.EfConfirm
 import vn.qltc.sokysu.khoi.ef.EfFill
 import vn.qltc.sokysu.khoi.ef.EfFooter
 import vn.qltc.sokysu.khoi.ef.EfHeader
@@ -377,19 +378,22 @@ private fun MonthlyDay(label: String, current: Int?, choose: (Int?) -> Unit) {
     }
     if (open) EfSheet(label, { open = false }) {
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
-            (0..31).chunked(4).forEach { row ->
+            val pick = { day: Int? -> choose(day); open = false }
+            EfBar(unset, Modifier.padding(bottom = 4.dp), EfIcons.Empty, selected = current == null, role = Role.RadioButton, onClick = { pick(null) })
+            (1..31).chunked(7).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
                     row.forEach { day ->
-                        val value = day.takeIf { it > 0 }
-                        Tile(value?.toString() ?: "—", Modifier.weight(1f), selected = current == value, role = Role.RadioButton) {
-                            choose(value)
-                            open = false
-                        }
+                        val on = day == current
+                        Box(
+                            Modifier.weight(1f).heightIn(min = 46.dp).selectable(on, role = Role.RadioButton) { pick(day) }
+                                .background(if (on) EfFill.accent else Color.Transparent).then(if (on) Modifier else Modifier.background(Ef.colors.bar)).efRim(Ef.colors.barRim),
+                            Alignment.Center,
+                        ) { Text("$day", color = if (on) EfFill.ink else Ef.colors.text, style = EfType.barStrong.tabular()) }
                     }
+                    repeat(7 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        Text("—  $unset", Modifier.padding(top = 8.dp), style = EfType.ui)
     }
 }
 
