@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.data.BACKSPACE
@@ -59,6 +60,7 @@ import vn.qltc.sokysu.khoi.ef.EfTabs
 import vn.qltc.sokysu.khoi.ef.EfTone
 import vn.qltc.sokysu.khoi.ef.EfType
 import vn.qltc.sokysu.khoi.ef.tabular
+import vn.qltc.sokysu.rememberRolling
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.formWork
@@ -72,13 +74,14 @@ internal fun LazyListScope.savingsSection(savings: List<Saving>, today: LocalDat
     items(savings, key = { "saving-" + it.id }) { saving ->
         val status = SavingStatus(saving, today)
         val percent = "${(status.progress * 100).toInt()}%"
+        val rolling = rememberRolling("saving-${saving.id}", saving.saved)
         Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(saving.name, Modifier.weight(1f), style = EfType.heading)
                 Text(percent, style = EfType.heading)
             }
-            EfGauge(status.progress, percent)
-            Text("${moneyText(saving.saved, saving.currency)} / ${moneyText(saving.target, saving.currency)}", style = EfType.uiStrong)
+            EfGauge(status.progress, percent, rolling = rolling, whole = saving.target)
+            Text("${moneyText(rolling.rounded(), saving.currency)} / ${moneyText(saving.target, saving.currency)}", style = EfType.uiStrong)
             Quietly(savingNote(status, s))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EfButton(s.pick("Thêm hoặc rút", "Add or take out"), { move(saving) }, Modifier.weight(1f), tone = EfTone.Secondary)
@@ -108,6 +111,7 @@ private fun savingNote(status: SavingStatus, s: AppStrings): String {
 @Composable
 fun SavingForm(model: LedgerModel, saving: Saving?, currency: String, close: () -> Unit) {
     val s = LocalStrings.current
+    val today by model.today.collectAsStateWithLifecycle()
     val work = formWork()
     var name by rememberSaveable { mutableStateOf(saving?.name.orEmpty()) }
     var unit by rememberSaveable { mutableStateOf(saving?.currency ?: currency) }
@@ -150,7 +154,7 @@ fun SavingForm(model: LedgerModel, saving: Saving?, currency: String, close: () 
                     amount = due.takeIf(String::isNotEmpty)?.let(::displayDate), tail = EfIcons.CaretDown.takeIf { due.isEmpty() }, role = Role.DropdownList, onClick = { picking = true },
                     control = if (due.isEmpty()) null else ({ EfIconButton(EfIcons.Close, s.pick("Bỏ ngày", "Clear the date"), { due = "" }, tone = EfIconTone.Ghost, size = EfSize.Small) }),
                 )
-                if (priced && due.isNotEmpty()) SavingStatus(Saving(name = name, currency = unit, target = parseMoney(target.trimEnd(','), unit), saved = saving?.saved ?: 0, due = due), model.today.value).monthly?.let {
+                if (priced && due.isNotEmpty()) SavingStatus(Saving(name = name, currency = unit, target = parseMoney(target.trimEnd(','), unit), saved = saving?.saved ?: 0, due = due), today).monthly?.let {
                     val text = moneyText(it, unit)
                     Quietly(s.pick("Mỗi tháng để dành $text là kịp.", "$text a month makes it in time."), Modifier.padding(top = 8.dp))
                 }
@@ -178,9 +182,8 @@ fun SavingForm(model: LedgerModel, saving: Saving?, currency: String, close: () 
         choosing = false
     }
     if (picking) {
-        val now = model.today.value
-        val from = if (due.isBlank()) now.plusMonths(6) else LocalDate.parse(due)
-        PickDate(from, maxOf(now.plusYears(100), from), { picking = false }) { due = it.toString(); picking = false }
+        val from = if (due.isBlank()) today.plusMonths(6) else LocalDate.parse(due)
+        PickDate(from, maxOf(today.plusYears(100), from), { picking = false }) { due = it.toString(); picking = false }
     }
     if (confirm && saving != null) EfConfirm(
         s.pick("Xóa mục tiêu", "Delete goal"),

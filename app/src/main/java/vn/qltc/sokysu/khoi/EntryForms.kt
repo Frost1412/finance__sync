@@ -1,8 +1,6 @@
 package vn.qltc.sokysu.khoi
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -50,7 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +70,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -116,7 +112,6 @@ import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SYNCED
-import vn.qltc.sokysu.data.allocate
 import vn.qltc.sokysu.data.currencyCode
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
@@ -129,7 +124,10 @@ import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.payMethod
 import vn.qltc.sokysu.data.resolveCard
+import vn.qltc.sokysu.data.savedSplit
 import vn.qltc.sokysu.data.searchText
+import vn.qltc.sokysu.data.splitNames
+import vn.qltc.sokysu.data.splitShares
 import vn.qltc.sokysu.data.suggestCategory
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
@@ -152,7 +150,6 @@ import vn.qltc.sokysu.khoi.ef.EfIconButton
 import vn.qltc.sokysu.khoi.ef.EfIconTone
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfMood
-import vn.qltc.sokysu.khoi.ef.EfMotion
 import vn.qltc.sokysu.khoi.ef.EfNumber
 import vn.qltc.sokysu.khoi.ef.EfNumberTone
 import vn.qltc.sokysu.khoi.ef.EfOption
@@ -176,6 +173,7 @@ import vn.qltc.sokysu.khoi.ef.efRim
 import vn.qltc.sokysu.khoi.ef.efShadow
 import vn.qltc.sokysu.khoi.ef.efSlab
 import vn.qltc.sokysu.khoi.ef.tabular
+import vn.qltc.sokysu.nudge
 import vn.qltc.sokysu.ui.FormWork
 import vn.qltc.sokysu.ui.LocalCategories
 import vn.qltc.sokysu.ui.LocalStrings
@@ -305,7 +303,7 @@ internal fun AmountInput(
                 Box(contentAlignment = Alignment.BottomStart) {
                     Box(Modifier.size(1.dp).alpha(0f)) { field() }
                     Box(Modifier.clearAndSetSemantics {}) {
-                        EfNumber(sign + typedText(amount, currency), label.uppercase(), Modifier.drawWithContent {
+                        EfNumber(sign + typedText(amount, currency), label.uppercase(), Modifier.nudge(amount).drawWithContent {
                             drawContent()
                             if (focused) drawRect(caret, Offset(this.size.width + 3.dp.toPx(), 0f), Size(4.dp.toPx(), this.size.height - 24.dp.toPx()))
                         }, size, tone, ink = ink)
@@ -441,7 +439,7 @@ private fun EntryPage(state: Snapshot, entry: Entry, today: LocalDate, work: For
             EfHeaderButton(EfIcons.MoreVertical, s.pick("Lệnh khác", "More"), act.more)
         }
     }
-    TaskPage(entry.merchant, work, act.close, foot, top, still) {
+    TaskPage(entry.merchant, work, act.close, foot, top) {
         if (asking) UnknownCard(entry)
         Column(Modifier.padding(horizontal = EfSpace.gutter)) {
             val moment = "${dayName(LocalDate.parse(entry.date), today, s)}, ${entry.time}"
@@ -653,30 +651,6 @@ private fun ShareTile(name: String, share: String, mine: Boolean, modifier: Modi
     }
 }
 
-/** The people's shares out of a stored summary, the user's own first; empty when it reads like nothing this app wrote. */
-internal fun splitShares(note: String, currency: String): List<Long> = runCatching {
-    note.lines().dropWhile { !it.startsWith("Phần mình — ") }.map { parseMoney(it.substringAfterLast(" — "), currency) }
-}.getOrDefault(emptyList())
-
-/** The names in front of those [count] shares; blank for the user and for whoever was not named. */
-private fun splitNames(note: String, count: Int): List<String> =
-    note.lines().takeLast(count).mapIndexed { i, line -> line.substringBeforeLast(" — ").takeUnless { i == 0 || it == "Người ${i + 1}" }.orEmpty() }
-
-/**
- * Names and shares [entries] were split into, the user first. A summary that covers more bills than these tells in what
- * proportion the others share the rest; without one the rest is a single share. Empty when they were not split together.
- */
-internal fun savedSplit(entries: List<Entry>): List<Pair<String, Long>> {
-    val note = entries.first().splitNote
-    if (entries.any { !it.split || it.splitNote != note }) return emptyList()
-    val mine = entries.sumOf { it.myShare ?: it.amount }
-    val rest = entries.sumOf(Entry::amount) - mine
-    val noted = splitShares(note, entries.first().currency)
-    val others = noted.drop(1).takeIf { noted.firstOrNull() == mine && it.sum() == rest } ?: runCatching { allocate(rest, noted.drop(1)) }.getOrNull()
-        ?: return listOf("" to mine, "" to rest)
-    return splitNames(note, noted.size).zip(listOf(mine) + others)
-}
-
 // ---------- Split and refund ----------
 
 @Composable
@@ -876,8 +850,7 @@ fun RefundForm(model: LedgerModel, state: Snapshot, entry: Entry, close: () -> U
 // ---------- Pages and sheets for one task ----------
 
 /**
- * A task that covers the whole app until it is done or left. The page itself is there at once and swallows every touch; what
- * stands on it moves in like any other page. [top] and [foot] stay while the rest scrolls, and the foot rises with the keyboard.
+ * A task that covers the whole app until it is done or left, and swallows every touch. [top] and [foot] stay while the rest scrolls, and the foot rises with the keyboard.
  */
 @Composable
 internal fun TaskPage(
@@ -886,15 +859,11 @@ internal fun TaskPage(
         val s = LocalStrings.current
         EfHeader(title, leading = { EfHeaderButton(EfIcons.Close, s.close, { if (!work.busy) close() }) })
     },
-    still: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler { if (!work.busy) close() }
-    val shown = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f, tween(240, easing = EfMotion.EaseOut)) }
     Column(
-        Modifier.fillMaxSize().efPage().pointerInput(Unit) {}.semantics { paneTitle = title }
-            .graphicsLayer { alpha = shown.value; translationX = size.width / 14 * (1 - shown.value) },
-        horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.fillMaxSize().efPage().pointerInput(Unit) {}.semantics { paneTitle = title }, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.weight(1f).widthIn(max = 680.dp).fillMaxWidth().statusBarsPadding().displayCutoutPadding()) {
             top()

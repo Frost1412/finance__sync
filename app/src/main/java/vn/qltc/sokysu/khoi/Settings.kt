@@ -92,6 +92,8 @@ import vn.qltc.sokysu.khoi.ef.efSlab
 import vn.qltc.sokysu.khoi.ef.tabular
 import vn.qltc.sokysu.khoi.widget.WidgetPanel
 import vn.qltc.sokysu.khoi.widget.addByHand
+import vn.qltc.sokysu.rememberTurn
+import vn.qltc.sokysu.turning
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
@@ -132,8 +134,9 @@ fun SettingsScreen(state: Snapshot, view: Overview, sync: SyncState, connection:
         EfTabRail(tabs, topic.ordinal, { topic = Topic.entries[it] })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             EfWatermark(tabs[topic.ordinal].icon, Modifier.align(Alignment.BottomEnd).offset(30.dp, (-4).dp))
+            val turn = rememberTurn(topic.ordinal)
             key(topic) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
+                LazyColumn(Modifier.fillMaxSize().turning(turn), contentPadding = PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
                     when (topic) {
                         Topic.GENERAL -> item { General(lang, choices, fit, act) }
                         Topic.MONEY -> item { Money(view, choices.rates, fit, act.report, act.rate) }

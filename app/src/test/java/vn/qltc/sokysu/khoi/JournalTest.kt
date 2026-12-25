@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,13 +27,15 @@ import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.Debt
 import vn.qltc.sokysu.data.Entry
-import vn.qltc.sokysu.data.Owed
-import vn.qltc.sokysu.data.owed
 import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.LedgerIndex
+import vn.qltc.sokysu.data.Owed
 import vn.qltc.sokysu.data.Rate
+import vn.qltc.sokysu.data.owed
+import vn.qltc.sokysu.data.savedSplit
+import vn.qltc.sokysu.data.splitShares
 import vn.qltc.sokysu.data.splitSummary
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfNavBar
@@ -312,7 +315,10 @@ class JournalTest : AppShots() {
         shot("no-nhan")
         tap("Ghi nhận")
         wait { model.snapshot.value.debts.any { it.person == "An" && it.left == 140L } }
-        show { Detail(model, model.snapshot.value, who.rows.first().entryId) }
+        show {
+            val now by model.snapshot.collectAsStateWithLifecycle()
+            Detail(model, now, who.rows.first().entryId)
+        }
         assertTrue(finds("còn nợ 1,40 €"))
     }
 

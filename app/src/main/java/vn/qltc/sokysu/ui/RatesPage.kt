@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.math.BigDecimal
@@ -50,7 +49,7 @@ import vn.qltc.sokysu.data.typedRate
 fun LazyListScope.currencySettings(view: Overview, s: AppStrings, report: (String) -> Unit, rate: (String) -> Unit) = item("currencies") {
     val others = (listOf("EUR", "VND") + view.currencies + (view.otherBudgets + view.categoryBudgets).map { it.goal.currency } +
         view.exchange.rates.flatMap { listOf(it.currency, it.against) }).distinct() - view.currency
-    LedgerPanel(Modifier.metaphorEntrance("set-currencies", delayMs = 50), accent = Jade) {
+    LedgerPanel(accent = Jade) {
         Headline(s.pick("Tiền tệ và tỷ giá", "Currencies and rates"), size = 22)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(s.pick("Báo cáo tính bằng", "Reports are written in"), Modifier.weight(1f), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
@@ -136,12 +135,12 @@ fun RateForm(model: LedgerModel, view: Overview, foreign: String, recent: Entry?
         }
     }
     Overlay({ if (!work.busy) close() }) {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(HEAD_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
             IconAction("close", s.close) { if (!work.busy) close() }
-            Text(s.pick("Tỷ giá $foreign", "$foreign rate"), Modifier.weight(1f).padding(start = 6.dp), color = Paper,
-                fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitTitle(s.pick("Tỷ giá $foreign", "$foreign rate"), Modifier.weight(1f).padding(horizontal = 6.dp), 23)
             if (typed != null) Link(s.pick("Bỏ tỷ giá", "Remove"), { work.submit { model.edit { removeRate(foreign, report) }; close() } }, color = Rose)
         }
+        HeaderRule()
         Headline("1 $one =", Modifier.align(Alignment.CenterHorizontally), size = 26, color = AntiqueBright)
         AmountLine(text, other) {
             IconAction("transfer", s.pick("Đổi chiều: 1 $other bằng bao nhiêu $one", "Turn around: what 1 $other is in $one")) {

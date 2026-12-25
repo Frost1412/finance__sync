@@ -1,15 +1,6 @@
 package vn.qltc.sokysu.khoi
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -27,25 +18,35 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.launch
+import vn.qltc.sokysu.DayPart
 import vn.qltc.sokysu.LedgerModel
+import vn.qltc.sokysu.LocalMoments
+import vn.qltc.sokysu.Moments
+import vn.qltc.sokysu.PageHost
+import vn.qltc.sokysu.Place
+import vn.qltc.sokysu.Rising
+import vn.qltc.sokysu.StepHost
 import vn.qltc.sokysu.data.CustomCategory
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Goal
@@ -66,7 +67,6 @@ import vn.qltc.sokysu.khoi.ef.EfFill
 import vn.qltc.sokysu.khoi.ef.EfFitText
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfMood
-import vn.qltc.sokysu.khoi.ef.EfMotion
 import vn.qltc.sokysu.khoi.ef.EfNavBar
 import vn.qltc.sokysu.khoi.ef.EfScreen
 import vn.qltc.sokysu.khoi.ef.EfStrings
@@ -77,6 +77,8 @@ import vn.qltc.sokysu.khoi.ef.EfToastHost
 import vn.qltc.sokysu.khoi.ef.EfToasts
 import vn.qltc.sokysu.khoi.ef.EfType
 import vn.qltc.sokysu.khoi.ef.efHatch
+import vn.qltc.sokysu.khoi.ef.efPage
+import vn.qltc.sokysu.rememberOpening
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalCategories
@@ -112,6 +114,12 @@ private sealed interface Sheet {
 /** A sheet over the page it was opened from; everything else is a page of its own. */
 private val Sheet?.floats get() = this is Sheet.Fund || this is Sheet.Receive || this is Sheet.MoveSaving
 
+/** An entry stands below everything that is opened from it. */
+private val Sheet.level get() = if (this is Sheet.Detail || this is Sheet.Refund) 0 else 1
+
+/** A refund lies on the page of its entry, so opening it moves nothing. */
+private fun Sheet.page() = when (this) { is Sheet.Detail -> id; is Sheet.Refund -> entryId; else -> toString() }
+
 private data class QuickRequest(val date: String, val template: Entry? = null, val kind: Kind = Kind.EXPENSE, val category: String = "", val serial: String = newId())
 
 private const val DAY = "day:"
@@ -126,8 +134,10 @@ fun LedgerApp(model: LedgerModel) {
     val lang by model.language.collectAsStateWithLifecycle()
     val s = remember(lang) { stringsFor(lang) }
     val state by model.snapshot.collectAsStateWithLifecycle()
+    // The sample ledger is another one: its figures did not come out of the real ones.
+    val moments = remember(state.demo) { Moments() }
     EfTheme(isSystemInDarkTheme(), if (lang == AppLang.EN) EfStrings.English else EfStrings.Vietnamese) {
-        CompositionLocalProvider(LocalStrings provides s, LocalCategories provides state.categories) { LedgerContent(model, lang, s) }
+        CompositionLocalProvider(LocalStrings provides s, LocalCategories provides state.categories, LocalMoments provides moments) { LedgerContent(model, lang, s) }
     }
 }
 
@@ -144,6 +154,8 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     val numbers by model.numbers.collectAsStateWithLifecycle()
     val toasts = remember { EfToasts() }
     val scope = rememberCoroutineScope()
+    val moments = LocalMoments.current
+    val hands = LocalHapticFeedback.current
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     /** Pages opened on top of the tab, newest last. */
     var stack by rememberSaveable { mutableStateOf(if (model.skinJustChanged) listOf(SETTINGS) else emptyList()) }
@@ -193,6 +205,8 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         }
     }
     fun saved(entry: Entry) {
+        hands.performHapticFeedback(HapticFeedbackType.LongPress)
+        moments?.written = entry.id
         quick = null
         if (closing != null || guide != null) return
         scope.launch {
@@ -231,6 +245,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
     val covered = quick != null || closing != null || limit != null || rate != null || guide != null || modal != null && !modal.floats
+    SideEffect { moments?.covered = covered || modal != null || model.opening }
     val journal = JournalActions(
         { filter = it }, ::openDay, { modal = Sheet.Detail(it) }, { modal = Sheet.Split(it) }, { if (it == null) add() else add(it) },
     )
@@ -255,46 +270,38 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     ) {
         val view = overview
         val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString(), lang.code, numbers.name).joinToString("/")
-        val pageState = rememberSaveableStateHolder()
         Box(Modifier.fillMaxSize().statusBarsPadding().displayCutoutPadding(), contentAlignment = Alignment.TopCenter) {
-            if (state.loaded && view != null && guide == null) AnimatedContent(
-                targetState = route, modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
-                // The old page is cut at once, the new one comes in quickly.
-                transitionSpec = { fadeIn(tween(180)) + slideInHorizontally(tween(240, easing = EfMotion.EaseOut)) { it / 14 } togetherWith fadeOut(tween(1)) },
-                label = "Page",
-            ) { page ->
-                pageState.SaveableStateProvider(page) {
-                    val (tabName, top) = page.split("/")
-                    val card = state.cards.find { CARD + it.id == top }
-                    when {
-                        top.startsWith(DAY) -> DayScreen(state, view, today, top.removePrefix(DAY), own, journal, ::back)
-                        card != null -> CardScreen(state, card, today, cards, ::back)
-                        top == GOALS -> GoalsScreen(view, state.savings, today, { rate = it }, { limit = it }, { modal = Sheet.Save(it) }, { modal = Sheet.MoveSaving(it) }, ::back)
-                        top == DEBTS -> DebtsScreen(state, { modal = Sheet.Receive(it) }, { modal = Sheet.Detail(it) }, ::back)
-                        top == CATEGORIES -> CategoriesScreen(
-                            state.categories, { name, hide -> scope.launch { model.edit { hideCategory(name, hide) } } },
-                            { category, income -> modal = Sheet.Category(category, income) }, ::back,
-                        )
-                        top == SETTINGS -> SettingsScreen(state, view, sync, connection, lang, SettingsActions(
-                            model::setLanguage, model::setSkin, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, { go(Tab.CARDS) },
-                            { scope.launch { model.edit { reportIn(it) } } }, { rate = it },
-                            numbers, model::setNumbers, { push(CATEGORIES) }, { model.edit { restore(it) } },
-                        ), ::back)
-                        tabName == Tab.JOURNAL.name -> JournalScreen(state, view, today, own, filter, journal)
-                        tabName == Tab.ANALYSIS.name -> AnalysisScreen(
-                            state, view, today, own, { own = it }, model.guide,
-                            AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal) { rate = it },
-                        )
-                        tabName == Tab.CARDS.name -> CardsScreen(state, today, cards)
-                        else -> TodayScreen(state, view, today, TodayActions(
-                            goals = { if (state.goals.isEmpty()) limit = Goal(view.currency, amount = 0) else push(GOALS) },
-                            closeDay = { closing = it }, add = { add() }, repeat = { add(template = it) }, insight = ::follow,
-                            analysis = { go(Tab.ANALYSIS) }, journal = { openJournal(JournalFilter()) },
-                            entry = { modal = Sheet.Detail(it) }, demo = ::showDemo, guide = ::showGuide, sync = sync,
-                            settings = { push(SETTINGS) }, syncNow = { if (sync.connected) model.syncNow() else modal = Sheet.Connection },
-                            savings = { push(GOALS) }, debts = { push(DEBTS) },
-                        ))
-                    }
+            if (state.loaded && view != null && guide == null) PageHost(Place(route, tab.ordinal, stack.size), Modifier.widthIn(max = 680.dp).fillMaxSize()) { page ->
+                val (tabName, top) = page.key.split("/")
+                val card = state.cards.find { CARD + it.id == top }
+                when {
+                    top.startsWith(DAY) -> DayScreen(state, view, today, top.removePrefix(DAY), own, journal, ::back)
+                    card != null -> CardScreen(state, card, today, cards, ::back)
+                    top == GOALS -> GoalsScreen(view, state.savings, today, { rate = it }, { limit = it }, { modal = Sheet.Save(it) }, { modal = Sheet.MoveSaving(it) }, ::back)
+                    top == DEBTS -> DebtsScreen(state, { modal = Sheet.Receive(it) }, { modal = Sheet.Detail(it) }, ::back)
+                    top == CATEGORIES -> CategoriesScreen(
+                        state.categories, { name, hide -> scope.launch { model.edit { hideCategory(name, hide) } } },
+                        { category, income -> modal = Sheet.Category(category, income) }, ::back,
+                    )
+                    top == SETTINGS -> SettingsScreen(state, view, sync, connection, lang, SettingsActions(
+                        model::setLanguage, model::setSkin, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, { go(Tab.CARDS) },
+                        { scope.launch { model.edit { reportIn(it) } } }, { rate = it },
+                        numbers, model::setNumbers, { push(CATEGORIES) }, { model.edit { restore(it) } },
+                    ), ::back)
+                    tabName == Tab.JOURNAL.name -> JournalScreen(state, view, today, own, filter, journal)
+                    tabName == Tab.ANALYSIS.name -> AnalysisScreen(
+                        state, view, today, own, { own = it }, model.guide,
+                        AnalysisActions({ add() }, ::openDay, { push(CARD + it) }, ::follow, ::openJournal) { rate = it },
+                    )
+                    tabName == Tab.CARDS.name -> CardsScreen(state, today, cards)
+                    else -> TodayScreen(state, view, today, TodayActions(
+                        goals = { if (state.goals.isEmpty()) limit = Goal(view.currency, amount = 0) else push(GOALS) },
+                        closeDay = { closing = it }, add = { add() }, repeat = { add(template = it) }, insight = ::follow,
+                        analysis = { go(Tab.ANALYSIS) }, journal = { openJournal(JournalFilter()) },
+                        entry = { modal = Sheet.Detail(it) }, demo = ::showDemo, guide = ::showGuide, sync = sync,
+                        settings = { push(SETTINGS) }, syncNow = { if (sync.connected) model.syncNow() else modal = Sheet.Connection },
+                        savings = { push(GOALS) }, debts = { push(DEBTS) },
+                    ))
                 }
             }
         }
@@ -322,8 +329,8 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
 
     fun close() { modal = null }
     // All but the card's money are pages. A refund lies on its entry, so going back and forth between them changes nothing behind.
-    Rising(modal.takeIf { !it.floats }) { sheet ->
-        key(sheet) { when (sheet) {
+    Rising(modal.takeIf { !it.floats }) { opened ->
+        StepHost(opened, opened.level, Modifier.fillMaxSize().efPage(), Sheet::page) { sheet -> when (sheet) {
             is Sheet.Edit -> EntryForm(model, state, sheet.entry, ::close)
             is Sheet.Detail -> state.entries.find { it.id == sheet.id }?.let { entry ->
                 EntryDetail(model, state, entry, ::close, { modal = Sheet.Edit(entry) },
@@ -351,18 +358,9 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
     // Last, so a page that covers the screen does not cover the message it caused.
     Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = if (state.demo) 140.dp else 92.dp), Alignment.BottomCenter) { EfToastHost(toasts) }
-}
-
-/** Keeps drawing the last value while it slides away, after the caller has already cleared it. */
-@Composable
-private fun <T : Any> Rising(value: T?, content: @Composable (T) -> Unit) {
-    val last = remember { mutableStateOf(value) }
-    if (value != null) last.value = value
-    AnimatedVisibility(
-        value != null,
-        enter = slideInVertically(tween(220)) { it / 6 } + fadeIn(tween(160)),
-        exit = slideOutVertically(tween(180)) { it / 6 } + fadeOut(tween(140)),
-    ) { last.value?.let { content(it) } }
+    if (model.opening) OpeningScreen(
+        rememberOpening(model.inSight, state.loaded && overview != null) { model.opening = false }, remember { DayPart.at(LocalTime.now()) }, s, overview?.streak?.current ?: 0,
+    )
 }
 
 /** Shows for as long as the sample ledger is open, so nobody takes its numbers for their own. */

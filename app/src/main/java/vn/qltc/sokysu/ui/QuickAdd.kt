@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,12 +32,14 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -45,10 +48,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
@@ -67,10 +72,12 @@ import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.currenciesByUse
 import vn.qltc.sokysu.data.currencyChoices
+import vn.qltc.sokysu.data.decimal
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.fractionDigits
+import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.payMethod
@@ -80,6 +87,7 @@ import vn.qltc.sokysu.data.suggestIncomeCategory
 import vn.qltc.sokysu.data.typeAmount
 import vn.qltc.sokysu.data.typedAmount
 import vn.qltc.sokysu.data.typedText
+import vn.qltc.sokysu.nudge
 
 /** Amount, tap a category, save. Everything else is guessed from earlier entries and stays editable. */
 @Composable
@@ -132,7 +140,7 @@ fun QuickAdd(
     }
 
     Overlay({ if (!work.busy) close() }) {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction("close", s.close) { if (!work.busy) close() }
             Segments(
                 listOf(Kind.EXPENSE to s.pick("Tiền ra", "Money out"), Kind.INCOME to s.kindTitle(Kind.INCOME)), kind, Modifier.weight(1f),
@@ -233,7 +241,7 @@ private fun MomentPicker(moment: LocalDateTime?, change: (LocalDateTime?) -> Uni
                 change(yesterday.atTime(LocalTime.now().withSecond(0).withNano(0)))
             }
         }
-        item { Pill(exact ?: s.pick("Chọn giờ khác", "Other time"), moment != null && moment.toLocalDate() != yesterday, outlined = true, select = ::choose) }
+        item { Pill(exact ?: s.pick("Lúc khác", "Other time"), moment != null && moment.toLocalDate() != yesterday, outlined = true, select = ::choose) }
     }
 }
 
@@ -282,7 +290,7 @@ fun AmountLine(amount: String, currency: String, button: @Composable () -> Unit 
         BoxWithConstraints(Modifier.weight(1f, fill = false)) {
             // A bold digit is a little under 0.6 of the text size wide; separators are narrower.
             val width = text.sumOf { if (it.isDigit()) 0.6 else 0.45 } * LocalDensity.current.fontScale
-            Figure(text, color = if (amount.isEmpty()) Muted else Paper, size = (maxWidth.value / width).toInt().coerceIn(16, 46))
+            Figure(text, Modifier.nudge(amount), color = if (amount.isEmpty()) Muted else Paper, size = (maxWidth.value / width).toInt().coerceIn(16, 46))
         }
         button()
     }

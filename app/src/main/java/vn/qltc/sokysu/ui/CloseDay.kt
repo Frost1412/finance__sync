@@ -1,17 +1,12 @@
 package vn.qltc.sokysu.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,13 +26,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,17 +41,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
@@ -63,6 +66,9 @@ import kotlin.math.abs
 import kotlinx.coroutines.launch
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.StepHost
+import vn.qltc.sokysu.StreakFlame
+import vn.qltc.sokysu.TurningCount
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
@@ -71,12 +77,16 @@ import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Question
 import vn.qltc.sokysu.data.Review
+import vn.qltc.sokysu.data.Streak
 import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.reviews
 import vn.qltc.sokysu.data.spendingValues
 import vn.qltc.sokysu.data.suggestCategory
+import vn.qltc.sokysu.rememberIgnition
+import vn.qltc.sokysu.sparks
 
 /** Full-screen task on top of the ledger; swallows touches so nothing underneath reacts. */
 @Composable
@@ -112,6 +122,7 @@ fun CloseDay(
     // Answers can settle later questions too (one alias covers many charges), so the queue is always derived.
     // Checks are frozen: closing the day must not reshuffle the steps behind the final screen.
     val checks = remember { state.checks }
+    val before = remember { view.streak }
     val queue = remember(state.entries, state.cards, handled) {
         reviews(state.entries, state.cards, checks, day).filter { it.key !in handled }
     }
@@ -138,7 +149,7 @@ fun CloseDay(
 
     Overlay(close) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconAction("close", s.close, close)
+            IconAction("close", s.close, onClick = close)
             Canvas(Modifier.weight(1f).height(12.dp)) {
                 val radius = CornerRadius(size.height / 2)
                 drawRoundRect(PanelRaised, cornerRadius = radius)
@@ -148,13 +159,10 @@ fun CloseDay(
             }
         }
         if (!state.demo) OneTimeHint(model.guide, Hint.CLOSE_DAY, s.pick("Chốt sổ là xác nhận đã ghi đủ. Ngày không chi cũng tính.", "Closing confirms the day is complete. Days without spending count too."))
-        AnimatedContent(
-            step, Modifier.weight(1f),
-            transitionSpec = {
-                (slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200))) togetherWith
-                    (slideOutHorizontally(tween(200)) { -it / 3 } + fadeOut(tween(140)))
-            },
-            contentKey = { if (it is Step.Ask) it.review.key else it.toString() }, label = "CloseDayStep",
+        // Each question is a step further, however many the answers before it settled along the way.
+        StepHost(
+            step, when (step) { is Step.Ask -> handled.size; Step.Confirm -> 1000; Step.Done -> 1001 }, Modifier.weight(1f).fillMaxWidth(),
+            { if (it is Step.Ask) it.review.key else it.toString() },
         ) { page ->
             when (page) {
                 is Step.Ask -> if (page.review.question == Question.CATEGORY) {
@@ -177,7 +185,7 @@ fun CloseDay(
                         }
                     }
                 }
-                Step.Done -> Finished(view, close)
+                Step.Done -> Finished(before, view, close)
             }
         }
         if (error.isNotBlank()) Text(error, Modifier.padding(vertical = 10.dp), color = Rose, fontWeight = FontWeight.SemiBold)
@@ -316,24 +324,42 @@ private fun ConfirmDay(state: Snapshot, exchange: Exchange, day: LocalDate, toda
 }
 
 @Composable
-private fun Finished(view: Overview, close: () -> Unit) {
+private fun Finished(before: Streak, view: Overview, close: () -> Unit) {
     val s = LocalStrings.current
-    val pop = remember { Animatable(.4f) }
-    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = .45f, stiffness = Spring.StiffnessLow)) }
+    val haptics = LocalHapticFeedback.current
     val streak = view.streak
+    val grows = streak.current > before.current
+    // The ledger answers a moment after the tap. A day that was closed already adds nothing and needs no waiting for.
+    val ignition = rememberIgnition(grows || before.closedToday) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    val lit = ignition.caught
+    val shown = if (lit) streak else before
+    val reached = lit && grows && streak.current >= before.milestone
+    val breath = rememberInfiniteTransition("Flame").animateFloat(0f, 1f, infiniteRepeatable(tween(12_000, easing = LinearEasing)), "Breath")
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         ) {
-            Flame(true, Modifier.padding(top = 24.dp).size(132.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value })
-            Headline(s.pick("${streak.current} ngày liên tiếp", "${s.days(streak.current)} in a row"), size = 34, color = AntiqueBright)
+            Box(Modifier.padding(top = 30.dp), Alignment.Center) {
+                Canvas(Modifier.size(170.dp)) {
+                    drawCircle(Brush.radialGradient(listOf(CarmineBright.copy(alpha = .42f * ignition.heat.coerceIn(0f, 1f)), Color.Transparent), radius = size.minDimension * .7f), size.minDimension * .7f)
+                    sparks(ignition.burst, listOf(AntiqueBright, Antique, CarmineBright), if (reached) 44 else 26, reach = size.minDimension * if (reached) 1.05f else .8f)
+                }
+                StreakFlame(FlameColors, AntiqueBright, OutlineInk, Modifier.size(148.dp), heat = { ignition.heat }, breath = { breath.value * 7 })
+            }
+            Column(Modifier.clearAndSetSemantics { contentDescription = s.pick("${streak.current} ngày liên tiếp", "${s.days(streak.current)} in a row"); heading() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                TurningCount(shown.current) { Text("$it", color = if (lit) AntiqueBright else Muted, fontSize = 72.sp, lineHeight = 78.sp, fontWeight = FontWeight.ExtraBold) }
+                Headline(if (reached) s.pick("Cột mốc ${streak.current} ngày!", "${streak.current} days reached!") else s.pick("ngày liên tiếp", if (streak.current == 1) "day in a row" else "days in a row"), size = 25, color = AntiqueBright)
+            }
             Text(
-                if (streak.current == 1) s.pick("Khởi đầu tốt. Mai quay lại một phút nữa nhé.", "A good start. Come back for a minute tomorrow.")
+                if (streak.current <= 1) s.pick("Khởi đầu tốt. Mai quay lại một phút nữa nhé.", "A good start. Come back for a minute tomorrow.")
                 else s.days(streak.milestone - streak.current).let { s.pick("Còn $it nữa tới mốc ${streak.milestone}.", "$it to go until ${streak.milestone}.") },
                 color = Paper, fontSize = 16.sp, textAlign = TextAlign.Center,
             )
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { WeekDots(streak.week) }
+            // On the day a milestone is reached the bar fills up before the next one begins.
+            val goal = if (reached) before.milestone else streak.milestone
+            SegmentedEnergyBar(shown.current.toFloat() / goal, Antique, Modifier.widthIn(max = 260.dp), goal.coerceAtMost(14), 9.dp)
+            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { WeekDots(shown.week) }
             view.budget?.let { Tomorrow(it) }
         }
         BigAction(s.pick("Xong", "Done"), Modifier.padding(vertical = 12.dp), onClick = close)

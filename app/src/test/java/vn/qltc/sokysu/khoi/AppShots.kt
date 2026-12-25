@@ -87,14 +87,20 @@ abstract class AppShots {
 
     private fun freshDatabase() = LedgerDatabase::class.java.getDeclaredField("shared").run { isAccessible = true; set(null, null) }
 
+    /** The skin under test; the block one unless a subclass says otherwise. */
+    @Composable
+    protected open fun Look(dark: Boolean, lang: AppLang, content: @Composable () -> Unit) =
+        EfTheme(dark, if (lang == AppLang.EN) EfStrings.English else EfStrings.Vietnamese, content = content)
+
+    @Composable
+    protected open fun Whole(model: LedgerModel) = LedgerApp(model)
+
     /** Puts [content] on screen inside the app's theme and strings. */
     protected fun show(dark: Boolean = true, lang: AppLang = AppLang.VI, content: @Composable () -> Unit): ComponentActivity {
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
         screen?.pause()?.stop()?.destroy()
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).also { screen = it }.setup().get()
-        activity.setContent {
-            EfTheme(dark, if (lang == AppLang.EN) EfStrings.English else EfStrings.Vietnamese) { CompositionLocalProvider(LocalStrings provides stringsFor(lang), content = content) }
-        }
+        activity.setContent { Look(dark, lang) { CompositionLocalProvider(LocalStrings provides stringsFor(lang), content = content) } }
         settle()
         activity.currentFocus?.clearFocus()
         settle(32)
@@ -106,7 +112,7 @@ abstract class AppShots {
         val model = LedgerModel(app)
         model.setLanguage(lang)
         runBlocking { model.showDemo() }
-        show { LedgerApp(model) }
+        show { Whole(model) }
         await { model.overview.value != null && model.snapshot.value.demo && model.snapshot.value.loaded }
         settle()
         return model

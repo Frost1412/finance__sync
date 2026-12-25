@@ -1,10 +1,12 @@
 package vn.qltc.sokysu
 
+import android.animation.ValueAnimator
 import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -15,6 +17,8 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -87,21 +91,32 @@ class MainActivity : ComponentActivity() {
         RateSync.schedule(this)
         LedgerWidget.watch(this)
         // A restored activity still carries the intent it was first opened with.
-        if (savedInstanceState == null) model.request(intent)
+        if (savedInstanceState == null) {
+            model.request(intent)
+            // Whoever comes for one thing, from the widget or a reminder, is taken straight to it.
+            if (model.request.value == null && ValueAnimator.areAnimatorsEnabled()) model.opening = true
+        }
         setContent {
             val skin by model.skin.collectAsStateWithLifecycle()
-            LaunchedEffect(skin) { systemBars(skin) }
+            LaunchedEffect(skin) { if (skin != dressed) systemBars(skin) }
+            LaunchedEffect(gate.locked) { model.inSight = !gate.locked }
             val app = @Composable { SkinnedApp(model) }
             if (skin == Skin.BLOCK) LockedApp(gate, ::secure, { LockCover(it) }, app) else LockedApp(gate, ::secure, content = app)
         }
     }
 
+    /** The skin the bars were last set for. Setting them again would undo what a page has chosen for itself. */
+    private var dressed: Skin? = null
+
     /** The classic skin is always dark. The block one follows the phone, except for the bar at its foot, which is black either way. */
     private fun systemBars(skin: Skin) {
+        dressed = skin
         val clear = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(if (skin == Skin.BLOCK) SystemBarStyle.auto(clear, clear) else SystemBarStyle.dark(clear), SystemBarStyle.dark(clear))
         // Seen for a moment while the ledger opens; the theme's own is dark.
         val light = skin == Skin.BLOCK && resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
+        // Android keeps this choice for the next start, when the app itself cannot answer yet.
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.setSplashScreenTheme(if (skin == Skin.BLOCK) R.style.Theme_Ledger_Block else R.style.Theme_Ledger)
         window.setBackgroundDrawable(ColorDrawable(if (light) 0xFFDCDADA.toInt() else 0xFF0C1012.toInt()))
     }
 
@@ -171,6 +186,10 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         Repository(Room.inMemoryDatabaseBuilder(application, LedgerDatabase::class.java).build())
     }
     val guide = GuideStore(application)
+    /** The app has just been started and shows its opening; the activity asks for it. */
+    var opening by mutableStateOf(false)
+    /** False while the lock screen lies over everything. */
+    var inSight by mutableStateOf(true)
     private val demoMode = MutableStateFlow(false)
     private val current get() = if (demoMode.value) sample else live
     private val _today = MutableStateFlow(LocalDate.now())

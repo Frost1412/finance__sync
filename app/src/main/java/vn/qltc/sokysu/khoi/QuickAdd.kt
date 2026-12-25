@@ -157,6 +157,7 @@ import vn.qltc.sokysu.khoi.ef.efMethodIcon
 import vn.qltc.sokysu.khoi.ef.efStyle
 import vn.qltc.sokysu.khoi.ef.gridPoints
 import vn.qltc.sokysu.khoi.ef.tabular
+import vn.qltc.sokysu.nudge
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalCategories
 import vn.qltc.sokysu.ui.LocalStrings
@@ -385,7 +386,7 @@ private fun AmountHero(amount: () -> String, currency: String, kind: Kind, turn:
         Layout(
             content = {
                 val ink = if (incoming) EfFill.ink else colors.text
-                TypedNumber(amount(), currency, ink = ink, caret = if (incoming) EfFill.ink else EfFill.slab)
+                TypedNumber(amount(), currency, ink = ink, caret = if (incoming) EfFill.ink else EfFill.slab, modifier = Modifier.nudge(amount()))
                 Directions(kind, turn)
                 CurrencyCorner(currency, if (incoming) colors.text else EfFill.ink, change)
             },

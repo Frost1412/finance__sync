@@ -2,6 +2,7 @@ package vn.qltc.sokysu.data
 
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.abs
 
 /**
  * The streak rewards closing the books, never spending: a day without expenses counts exactly like a
@@ -118,16 +119,15 @@ fun usualMonth(values: List<SpendingValue>, currency: String, category: String, 
     return median(totals).takeIf { totals.isNotEmpty() && it > 0 }
 }
 
-/** Three levels below the usual month, rounded down to figures a person would pick. */
-fun challenges(usual: Long, currency: String): List<Long> =
-    listOf(95, 90, 80).map { percent ->
-        val target = usual / 100 * percent + usual % 100 * percent / 100
-        var step = 1L
-        repeat(fractionDigits(currency)) { step *= 10 }
-        while (target / step >= 100) step *= 10
-        while (step > 1 && target / step < 10) step /= 10
-        target / step * step
-    }
+/**
+ * [percent] less than [usual], as round as it can be while it still is that much less. Rounding further
+ * down could make two levels the same figure and none of them the percentage written beside it.
+ */
+fun lessThanUsual(usual: Long, percent: Int): Long {
+    val target = usual * (100 - percent) / 100
+    return generateSequence(1L) { it * 10 }.takeWhile { it <= target }.flatMap { sequenceOf(it, it * 2, it * 5) }
+        .map { step -> (target + step / 2) / step * step }.lastOrNull { abs(it - target) * 200 < usual } ?: target
+}
 
 enum class Question { CATEGORY, CARD }
 data class Review(val entry: Entry, val question: Question) {

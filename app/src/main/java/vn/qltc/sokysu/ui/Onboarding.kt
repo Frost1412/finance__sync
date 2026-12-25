@@ -6,17 +6,11 @@ import android.os.LocaleList
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -73,6 +67,7 @@ import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.R
 import vn.qltc.sokysu.Reminder
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.StepHost
 import vn.qltc.sokysu.data.BACKSPACE
 import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.ConnectionStore
@@ -86,8 +81,8 @@ import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.guideFor
 import vn.qltc.sokysu.data.guideOf
-import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.ledgerStart
+import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.perDay
 import vn.qltc.sokysu.data.roughly
 import vn.qltc.sokysu.data.spendingValues
@@ -177,15 +172,7 @@ fun Onboarding(
                 Steps(guide.progress, Modifier.weight(1f))
                 if (guide.step != GuideStep.DONE) Link(s.pick("Bỏ qua", "Skip"), { end() }, color = Antique)
             }
-            AnimatedContent(
-                guide, Modifier.weight(1f),
-                transitionSpec = {
-                    val way = if (targetState.step >= initialState.step) 1 else -1
-                    (slideInHorizontally(tween(240)) { way * it / 3 } + fadeIn(tween(200))) togetherWith
-                        (slideOutHorizontally(tween(200)) { -way * it / 3 } + fadeOut(tween(140)))
-                },
-                contentKey = { it.step }, label = "GuideStep",
-            ) { page ->
+            StepHost(guide, guide.step.ordinal, Modifier.weight(1f).fillMaxWidth(), { it.step.name }) { page ->
                 when (page.step) {
                     GuideStep.LANGUAGE -> AskLanguage(lang, model::setLanguage) { next(page) }
                     GuideStep.WELCOME -> Welcome({ next(page) }, demo, connect.takeIf { !connected })
@@ -522,7 +509,7 @@ private fun HintLine(text: String, modifier: Modifier = Modifier, close: (() -> 
     ) {
         Sigil("star", JadeBright, Modifier.size(15.dp))
         Text(text, Modifier.weight(1f), color = Paper, fontSize = 13.5.sp, lineHeight = 18.sp)
-        if (close != null) IconAction("close", s.pick("Tắt gợi ý", "Dismiss tip"), close)
+        if (close != null) IconAction("close", s.pick("Tắt gợi ý", "Dismiss tip"), onClick = close)
     }
 }
 
@@ -542,16 +529,5 @@ fun QuickHint(store: GuideStore, guided: Boolean, typed: Boolean) {
         !guided -> OneTimeHint(store, Hint.QUICK, s.pick("Chạm giờ hoặc cách trả để đổi.", "Tap the time or payment to change it."))
         typed -> HintLine(s.pick("Chạm một danh mục, rồi Lưu.", "Tap a category, then Save."))
         else -> HintLine(s.pick("Gõ số tiền bạn vừa chi.", "Type what you just spent."))
-    }
-}
-
-@Composable
-fun GuidePanel(open: () -> Unit) {
-    val s = LocalStrings.current
-    LedgerPanel(Modifier.metaphorEntrance("set-guide", delayMs = 160)) {
-        Headline(s.pick("Hướng dẫn", "Guide"), size = 22)
-        Quiet(s.pick("Đi lại các bước lúc mới cài. Sổ và thiết lập giữ nguyên, trừ thứ bạn đổi.",
-            "Walk through the first steps again. Your ledger and settings stay as they are unless you change them."))
-        Action(s.pick("Xem lại hướng dẫn", "Show the guide again"), primary = false, onClick = open)
     }
 }

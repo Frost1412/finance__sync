@@ -1,18 +1,21 @@
 package vn.qltc.sokysu.ui
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,14 +40,21 @@ import vn.qltc.sokysu.data.addCategory
 import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.categoryIcons
 import vn.qltc.sokysu.data.editCategory
+import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.incomeCategories
 import vn.qltc.sokysu.data.removeCategory
 
 /** The user's own categories, for every place that offers or draws one. */
 val LocalCategories = staticCompositionLocalOf { CategoryBook() }
 
-fun LazyListScope.categoriesPage(book: CategoryBook, s: AppStrings, hide: (String, Boolean) -> Unit, edit: (CustomCategory?, Boolean) -> Unit) {
-    pageTitle(s.pick("Danh mục", "Categories"), s.pick("CỦA RIÊNG BẠN", "MADE YOURS"))
+@Composable
+fun CategoriesScreen(book: CategoryBook, hide: (String, Boolean) -> Unit, edit: (CustomCategory?, Boolean) -> Unit, back: () -> Unit) = Column(Modifier.fillMaxSize()) {
+    val s = LocalStrings.current
+    PageHead(s.pick("Danh mục", "Categories"), back)
+    PageList { groups(book, s, hide, edit) }
+}
+
+private fun LazyListScope.groups(book: CategoryBook, s: AppStrings, hide: (String, Boolean) -> Unit, edit: (CustomCategory?, Boolean) -> Unit) {
     listOf(false, true).forEach { income ->
         item("group-$income") {
             LedgerPanel(accent = if (income) Jade else Antique) {
@@ -80,7 +91,16 @@ fun CategoryForm(model: LedgerModel, category: CustomCategory?, income: Boolean,
     var name by rememberSaveable { mutableStateOf(category?.name.orEmpty()) }
     var icon by rememberSaveable { mutableStateOf(category?.icon ?: categoryIcons.first()) }
     var confirm by rememberSaveable { mutableStateOf(false) }
-    Form(if (category == null) s.pick("Danh mục mới", "New category") else s.pick("Sửa danh mục", "Edit category"), work, close) {
+    TaskPage(if (category == null) s.pick("Danh mục mới", "New category") else s.pick("Sửa danh mục", "Edit category"), work, close, actions = {
+        if (category != null) Link(s.pick("Xóa", "Delete"), { confirm = true }, color = Rose)
+    }, foot = {
+        BigAction(s.pick("Lưu danh mục", "Save category"), enabled = !work.busy) {
+            work.submit {
+                model.edit { if (category == null) addCategory(CustomCategory(name, icon, income)) else editCategory(category.name, icon, name) }
+                close()
+            }
+        }
+    }) {
         Field(s.pick("Tên danh mục", "Category name"), name, { name = it.take(40) })
         Caption(s.pick("BIỂU TƯỢNG", "ICON"), Antique)
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -96,13 +116,9 @@ fun CategoryForm(model: LedgerModel, category: CustomCategory?, income: Boolean,
             }
         }
         if (category != null) Quiet(s.pick("Đổi tên sẽ đổi luôn các khoản và hạn mức đang dùng tên cũ.", "A new name also moves the entries and limits that use the old one."))
-        Action(s.pick("Lưu danh mục", "Save category"), Modifier.fillMaxWidth()) {
-            work.submit {
-                model.edit { if (category == null) addCategory(CustomCategory(name, icon, income)) else editCategory(category.name, icon, name) }
-                close()
-            }
-        }
-        if (category != null) Link(if (confirm) s.pick("Xác nhận xóa", "Confirm delete") else s.pick("Xóa danh mục", "Delete category"),
-            { if (!confirm) confirm = true else work.submit { model.edit { removeCategory(category.name) }; close() } }, color = Rose)
     }
+    if (confirm && category != null) Confirm(
+        s.pick("Xóa danh mục", "Delete category"), s.pick("“${category.name}” sẽ không còn trong danh sách chọn. Các khoản cũ giữ nguyên tên.", "“${category.name}” leaves the list to choose from. Older entries keep it."),
+        s.pick("Xóa", "Delete"), { confirm = false }, danger = true,
+    ) { confirm = false; work.submit { model.edit { removeCategory(category.name) }; close() } }
 }

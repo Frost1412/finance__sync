@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -28,12 +29,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -42,10 +46,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -56,12 +64,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
 import vn.qltc.sokysu.R
+import vn.qltc.sokysu.Rolling
+import vn.qltc.sokysu.StreakFlame
 import vn.qltc.sokysu.data.PayMethod
+import vn.qltc.sokysu.splinters
 
 // Metaphor: ReFantazio — Obsidian Ink, Illuminated Parchment, Royal Carmine & Gilded Brass
 val InkDeep = Color(0xFF080A0C)
@@ -251,27 +263,37 @@ fun SegmentedEnergyBar(
         animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessVeryLow),
         label = "GaugeFill",
     )
+    Canvas(modifier.fillMaxWidth().height(height)) { drawEnergy(animated, animated, color, segments) }
+}
+
+/** The bar of an amount that moves: what was spent stays behind in red for a moment, then breaks off. */
+@Composable
+fun SegmentedEnergyBar(rolling: Rolling, whole: Long, color: Color, modifier: Modifier = Modifier, segments: Int = 10, height: Dp = 8.dp) =
     Canvas(modifier.fillMaxWidth().height(height)) {
-        val gap = 2.5.dp.toPx()
-        val segWidth = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(1f)
-        val filledFloat = animated * segments
-        repeat(segments) { index ->
-            val x = index * (segWidth + gap)
-            val fill = (filledFloat - index).coerceIn(0f, 1f)
-            drawRoundRect(InkDeep.copy(alpha = 0.92f), Offset(x, 0f), Size(segWidth, size.height), CornerRadius(1.5.dp.toPx()))
-            drawRoundRect(OutlineInk.copy(alpha = 0.45f), Offset(x, 0f), Size(segWidth, size.height), CornerRadius(1.5.dp.toPx()), style = Stroke(0.6.dp.toPx()))
-            if (fill > 0f) {
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(color.copy(alpha = 0.8f), color, if (fill < 1f) AntiqueBright else color),
-                        startX = x, endX = x + segWidth * fill,
-                    ),
-                    topLeft = Offset(x, 0f),
-                    size = Size(segWidth * fill, size.height),
-                    cornerRadius = CornerRadius(1.5.dp.toPx()),
-                )
-            }
-        }
+        fun part(value: Double) = (value / whole).coerceIn(0.0, 1.0).toFloat()
+        val now = part(rolling.value)
+        val ghost = part(rolling.ghost)
+        drawEnergy(now, ghost, color, segments)
+        val before = part(rolling.end)
+        val lost = part(rolling.start)
+        if (rolling.moving && lost > before) splinters(Rect(size.width * before, 0f, size.width * lost, size.height), rolling.time, Rose)
+    }
+
+private fun DrawScope.drawEnergy(now: Float, ghost: Float, color: Color, segments: Int) {
+    val gap = 2.5.dp.toPx()
+    val segWidth = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(1f)
+    val corner = CornerRadius(1.5.dp.toPx())
+    repeat(segments) { index ->
+        val x = index * (segWidth + gap)
+        val fill = (now * segments - index).coerceIn(0f, 1f)
+        val left = (ghost * segments - index).coerceIn(0f, 1f)
+        drawRoundRect(InkDeep.copy(alpha = 0.92f), Offset(x, 0f), Size(segWidth, size.height), corner)
+        drawRoundRect(OutlineInk.copy(alpha = 0.45f), Offset(x, 0f), Size(segWidth, size.height), corner, style = Stroke(0.6.dp.toPx()))
+        if (left > fill) drawRoundRect(CarmineBright, Offset(x, 0f), Size(segWidth * left, size.height), corner)
+        if (fill > 0f) drawRoundRect(
+            Brush.horizontalGradient(listOf(color.copy(alpha = 0.8f).compositeOver(InkDeep), color, if (fill < 1f) AntiqueBright else color), startX = x, endX = x + segWidth * fill),
+            Offset(x, 0f), Size(segWidth * fill, size.height), corner,
+        )
     }
 }
 
@@ -432,26 +454,11 @@ fun BigAction(text: String, modifier: Modifier = Modifier, enabled: Boolean = tr
 
 @Composable
 fun Flame(lit: Boolean, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val u = size.minDimension / 24
-        val left = (size.width - 24 * u) / 2
-        val top = (size.height - 24 * u) / 2
-        fun flame(scale: Float) = Path().apply {
-            fun x(v: Float) = left + (12 + (v - 12) * scale) * u
-            fun y(v: Float) = top + (21 + (v - 21) * scale) * u
-            moveTo(x(12f), y(2f))
-            cubicTo(x(13f), y(6f), x(18.5f), y(8f), x(18.5f), y(14f))
-            cubicTo(x(18.5f), y(18.4f), x(15.6f), y(21f), x(12f), y(21f))
-            cubicTo(x(8.4f), y(21f), x(5.5f), y(18.4f), x(5.5f), y(14f))
-            cubicTo(x(5.5f), y(11f), x(7.8f), y(10f), x(8.4f), y(7f))
-            cubicTo(x(9.9f), y(8f), x(10.4f), y(9.5f), x(10.4f), y(11f))
-            cubicTo(x(12f), y(9f), x(12.6f), y(5f), x(12f), y(2f))
-            close()
-        }
-        drawPath(flame(1f), if (lit) Brush.verticalGradient(listOf(Antique, Carmine), top, top + 21 * u) else Brush.verticalGradient(listOf(OutlineInk, PanelRaised)))
-        drawPath(flame(.5f), if (lit) AntiqueBright else OutlineInk)
-    }
+    val ambient = LocalAmbientMotion.current
+    StreakFlame(FlameColors, AntiqueBright, OutlineInk, modifier, heat = { if (lit) 1f else 0f }, breath = { if (lit) ambient.turns(1_900).toFloat() else 0f })
 }
+
+val FlameColors = listOf(Antique, CarmineBright, Carmine)
 
 fun methodIcon(method: PayMethod): String = when (method) {
     PayMethod.MONEY -> "cash"
@@ -595,6 +602,19 @@ fun Sigil(name: String, color: Color, modifier: Modifier = Modifier.size(23.dp))
                 wire(3 to 20, 3 to 5); wire(3 to 20, 21 to 20)
                 wire(6 to 16, 11 to 10, 15 to 13, 21 to 5); wire(16 to 5, 21 to 5, 21 to 10)
             }
+            "filter" -> { wire(3 to 5, 21 to 5, 14 to 13, 14 to 21, 10 to 18, 10 to 13, 3 to 5) }
+            "sliders" -> { wire(3 to 6, 21 to 6); wire(3 to 12, 21 to 12); wire(3 to 18, 21 to 18); wire(8 to 4, 8 to 8); wire(16 to 10, 16 to 14); wire(10 to 16, 10 to 20) }
+            "help" -> { ring(10); wire(9 to 9, 10 to 7, 14 to 7, 15 to 9, 14 to 11, 12 to 13); wire(12 to 17, 12 to 17) }
+            "target" -> { ring(10); ring(5); wire(12 to 12, 12 to 12) }
+            "more" -> { ring(1, 12, 4); ring(1, 12, 12); ring(1, 12, 20) }
+            "edit" -> { wire(4 to 20, 5 to 15, 16 to 4, 20 to 8, 9 to 19, 4 to 20); wire(13 to 7, 17 to 11) }
+            "calendar" -> { wire(3 to 5, 21 to 5, 21 to 21, 3 to 21, 3 to 5); wire(3 to 10, 21 to 10); wire(8 to 2, 8 to 6); wire(16 to 2, 16 to 6) }
+            "undo" -> { wire(9 to 4, 4 to 9, 9 to 14); wire(4 to 9, 15 to 9, 20 to 13, 20 to 17, 15 to 21, 9 to 21) }
+            "split" -> { wire(12 to 21, 12 to 13, 5 to 6); wire(12 to 13, 19 to 6); wire(5 to 11, 5 to 6, 10 to 6); wire(14 to 6, 19 to 6, 19 to 11) }
+            "person" -> { ring(4, 12, 7); wire(4 to 21, 5 to 16, 9 to 14, 15 to 14, 19 to 16, 20 to 21) }
+            "minus" -> wire(5 to 12, 19 to 12)
+            "down" -> { wire(12 to 4, 12 to 19); wire(6 to 13, 12 to 19, 18 to 13) }
+            "up" -> { wire(12 to 20, 12 to 5); wire(6 to 11, 12 to 5, 18 to 11) }
             "refresh" -> {
                 drawArc(color, 35f, 285f, false, point(4f, 4f), Size(unit * 16 / 24, unit * 16 / 24), style = Stroke(stroke, cap = StrokeCap.Round))
                 wire(20 to 4, 20 to 9, 15 to 9)

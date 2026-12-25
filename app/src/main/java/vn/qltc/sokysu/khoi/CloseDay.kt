@@ -2,16 +2,12 @@ package vn.qltc.sokysu.khoi
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,8 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,9 +48,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -67,18 +65,20 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -89,14 +89,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.core.view.WindowCompat
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import vn.qltc.sokysu.Ignition
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
+import vn.qltc.sokysu.StepHost
+import vn.qltc.sokysu.StreakFlame
+import vn.qltc.sokysu.TurningCount
 import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Entry
@@ -106,8 +111,9 @@ import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Question
 import vn.qltc.sokysu.data.Review
+import vn.qltc.sokysu.data.Streak
 import vn.qltc.sokysu.data.amountsText
-import vn.qltc.sokysu.ui.LocalCategories
+import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.received
@@ -130,7 +136,6 @@ import vn.qltc.sokysu.khoi.ef.EfHeader
 import vn.qltc.sokysu.khoi.ef.EfHeaderButton
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfMood
-import vn.qltc.sokysu.khoi.ef.EfMotion
 import vn.qltc.sokysu.khoi.ef.EfNumber
 import vn.qltc.sokysu.khoi.ef.EfNumberTone
 import vn.qltc.sokysu.khoi.ef.EfSize
@@ -147,7 +152,10 @@ import vn.qltc.sokysu.khoi.ef.efHatch
 import vn.qltc.sokysu.khoi.ef.efPage
 import vn.qltc.sokysu.khoi.ef.efStyle
 import vn.qltc.sokysu.khoi.ef.tabular
+import vn.qltc.sokysu.rememberIgnition
+import vn.qltc.sokysu.sparks
 import vn.qltc.sokysu.ui.Hint
+import vn.qltc.sokysu.ui.LocalCategories
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.topupNote
 
@@ -186,6 +194,7 @@ fun CloseDay(
     // Answers can settle later questions too (one alias covers many charges), so the queue is always derived.
     // Checks are frozen: closing the day must not reshuffle the steps behind the final screen.
     val checks = remember { state.checks }
+    val before = remember { view.streak }
     val queue = remember(state.entries, state.cards, handled) {
         reviews(state.entries, state.cards, checks, day).filter { it.key !in handled }
     }
@@ -214,7 +223,7 @@ fun CloseDay(
         }
     }
 
-    if (done) return Overlay(close, fullHeight = true) { Finished(view, close) }
+    if (done) return Overlay(close, fullHeight = true) { Finished(before, view, close) }
     val step = queue.firstOrNull()?.let(Step::Ask) ?: Step.Confirm
     val rows = remember(state.activeEntries, day) { state.activeEntries.filter { it.date == day.toString() } }
     // Topping up a card spends nothing, so on its own it still makes a quiet day.
@@ -228,14 +237,7 @@ fun CloseDay(
             s.pick("Chốt sổ là xác nhận đã ghi đủ. Ngày không chi cũng tính.", "Closing confirms the day is complete. Days without spending count too."),
             Modifier.padding(horizontal = EfSpace.gutter).padding(top = 10.dp),
         )
-        AnimatedContent(
-            step, Modifier.weight(1f),
-            transitionSpec = {
-                (slideInHorizontally(tween(240, easing = EfMotion.EaseOut)) { it / 3 } + fadeIn(tween(200))) togetherWith
-                    (slideOutHorizontally(tween(200)) { -it / 3 } + fadeOut(tween(140)))
-            },
-            contentKey = { if (it is Step.Ask) it.review.key else it.toString() }, label = "CloseDayStep",
-        ) { page ->
+        StepHost(step, if (step is Step.Ask) handled.size else 1000, Modifier.weight(1f), { if (it is Step.Ask) it.review.key else it.toString() }) { page ->
             when (page) {
                 is Step.Ask -> {
                     val (entry, question) = page.review
@@ -589,17 +591,24 @@ private object Receipt : Shape {
 
 /** The brightest moment of the app, shown only once a day is closed. */
 @Composable
-private fun ColumnScope.Finished(view: Overview, close: () -> Unit) {
+private fun ColumnScope.Finished(before: Streak, view: Overview, close: () -> Unit) {
     val s = LocalStrings.current
+    val haptics = LocalHapticFeedback.current
     val streak = view.streak
+    val grows = streak.current > before.current
+    // The ledger answers a moment after the tap. A day that was closed already adds nothing and needs no waiting for.
+    val ignition = rememberIgnition(grows || before.closedToday) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    val shown = if (ignition.caught) streak else before
+    val reached = ignition.caught && grows && streak.current >= before.milestone
     DarkStatusIcons()
     val status = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
-    UnderHero(300.dp + status, Modifier.weight(1f), 488.dp + status, hero = { StreakArt(streak.current, close) }) {
+    UnderHero(300.dp + status, Modifier.weight(1f), 488.dp + status, hero = { StreakArt(shown.current, streak.current, ignition, reached, close) }) {
         Column(Modifier.padding(horizontal = EfSpace.gutter).padding(top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(EfSpace.bars)) {
-            EfDays(streak.week.mapIndexed { i, (day, closed) ->
+            EfDays(shown.week.mapIndexed { i, (day, closed) ->
                 EfDay(s.shortWeekday(day.dayOfWeek), "${day.dayOfMonth}", closed, s.pick("Chưa", "Open"), current = i == streak.week.lastIndex)
             }, Modifier.padding(bottom = 9.dp))
-            if (streak.current == 1) Tile(s.pick("Khởi đầu tốt. Mai quay lại một phút nữa nhé.", "A good start. Come back for a minute tomorrow."), icon = EfIcons.Flame, wide = true)
+            if (reached) Tile(s.pick("Cột mốc ${streak.current} ngày!", "${streak.current} days reached!"), icon = EfIcons.Flame, wide = true)
+            if (streak.current <= 1) Tile(s.pick("Khởi đầu tốt. Mai quay lại một phút nữa nhé.", "A good start. Come back for a minute tomorrow."), icon = EfIcons.Flame, wide = true)
             else Tile(
                 s.days(streak.milestone - streak.current).let { s.pick("Còn $it nữa tới mốc ${streak.milestone}", "$it to go until ${streak.milestone}") },
                 lead = "${streak.milestone}", wide = true,
@@ -612,7 +621,7 @@ private fun ColumnScope.Finished(view: Overview, close: () -> Unit) {
 
 /** The clock and battery stand on yellow here, whatever the surface of the app. */
 @Composable
-private fun DarkStatusIcons() {
+internal fun DarkStatusIcons() {
     val activity = LocalActivity.current ?: return
     DisposableEffect(activity) {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -624,16 +633,15 @@ private fun DarkStatusIcons() {
 
 /** Number of days in a flame on a yellow field with a slanted foot. Every measure follows the height it is given. */
 @Composable
-private fun StreakArt(days: Int, close: () -> Unit) {
+private fun StreakArt(shown: Int, days: Int, ignition: Ignition, reached: Boolean, close: () -> Unit) {
     val s = LocalStrings.current
-    val pop = remember { Animatable(.4f) }
-    val still = Ef.motion.still
-    LaunchedEffect(Unit) { if (still) pop.snapTo(1f) else pop.animateTo(1f, spring(dampingRatio = .45f, stiffness = Spring.StiffnessLow)) }
+    val breath = rememberInfiniteTransition("Flame").animateFloat(0f, 1f, infiniteRepeatable(tween(12_000, easing = LinearEasing)), "Breath")
     // Everything on yellow is black, also on the dark surface.
     EfSurface(dark = false) {
         Column(
             Modifier.fillMaxSize().drawWithCache {
-                val field = Path().apply { lineTo(size.width, 0f); lineTo(size.width, size.height * .86f); lineTo(0f, size.height); close() }
+                // "this", because a bare close() would be the one that shuts this page.
+                val field = Path().apply { lineTo(size.width, 0f); lineTo(size.width, size.height * .86f); lineTo(0f, size.height); this.close() }
                 val hatch = (this as Density).efHatch(Color.Black.copy(alpha = .12f))
                 val center = Offset(size.width / 2, size.height * .54f)
                 val light = Brush.radialGradient(listOf(GLOW, GLOW.copy(alpha = 0f)), center, center.getDistance() * .62f)
@@ -654,8 +662,12 @@ private fun StreakArt(days: Int, close: () -> Unit) {
             val unit = s.pick("ngày liên tiếp", if (days == 1) "day in a row" else "days in a row")
             Layout(
                 content = {
-                    Icon(FLAME, null, Modifier.fillMaxSize().graphicsLayer { scaleX = pop.value; scaleY = pop.value }, EfFill.ink)
-                    EfFixedText("$days", EfFill.accent, 200.dp, 160.dp)
+                    Box(Modifier.fillMaxSize()) {
+                        Canvas(Modifier.fillMaxSize()) { sparks(ignition.burst, listOf(EfFill.ink, EfFill.danger, EfFill.white), if (reached) 46 else 28, square = true, reach = size.minDimension * if (reached) .72f else .6f) }
+                        // Yesterday's flame is only a shadow on the yellow until it catches.
+                        StreakFlame(INK, EfFill.ink, SHADOW, Modifier.fillMaxSize(), core = Color.Transparent, heat = { ignition.heat }, breath = { breath.value * 6 })
+                    }
+                    TurningCount(shown) { EfFixedText("$it", if (ignition.caught) EfFill.accent else EfFill.ink, 200.dp, 160.dp) }
                     Text(unit.uppercase(), Modifier.background(EfFill.ink).padding(horizontal = 20.dp), color = EfFill.white, style = RIBBON, maxLines = 1)
                     Spacer(Modifier.fillMaxSize().background(EfFill.ink))
                 },
@@ -674,7 +686,7 @@ private fun StreakArt(days: Int, close: () -> Unit) {
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     art.place((constraints.maxWidth - picture) / 2, top)
                     figure.placeWithLayer((constraints.maxWidth - figure.width) / 2, (222 * part).toInt() - figure.height / 2) {
-                        scaleX = shrink * pop.value; scaleY = scaleX
+                        scaleX = shrink * (.86f + .14f * ignition.heat); scaleY = scaleX
                     }
                     line.place(0, tie + (words.height - line.height) / 2)
                     words.place((constraints.maxWidth - words.width) / 2, tie)
@@ -684,6 +696,8 @@ private fun StreakArt(days: Int, close: () -> Unit) {
     }
 }
 
+private val INK = listOf(EfFill.ink, EfFill.ink)
+private val SHADOW = Color(0x33222222)
 private val GLOW = Color(0xFFFFFBC4)
 private val RIBBON = efStyle(20, 40, FontWeight.Bold, .04.em)
 

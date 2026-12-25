@@ -7,7 +7,7 @@
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:icon="@drawable/ic_ledger"
+        android:icon="@mipmap/ic_launcher"
         android:label="Sổ Ký Sự"
         android:theme="@style/Theme.Ledger"
         android:usesCleartextTraffic="false"
