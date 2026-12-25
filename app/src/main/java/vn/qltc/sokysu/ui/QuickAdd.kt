@@ -526,6 +526,15 @@ internal fun TypedNumber(
     }
 }
 
+/** What [typedText] wrote, cut into large digits, small digits and the currency behind its no-break space. */
+internal fun typedParts(text: String, currency: String): Triple<String, String, String> {
+    val typed = text.substringBeforeLast('\u00a0')
+    val whole = typed.substringBefore(',')
+    // "1.250.000" would leave no room for large digits, so the last group joins the small ones.
+    val large = if (fractionDigits(currency) == 0 && whole.length > 5) whole.length - 4 else whole.length
+    return Triple(typed.take(large), typed.drop(large), text.substringAfterLast('\u00a0'))
+}
+
 private class TypedFace(val main: TextLayoutResult, val rest: TextLayoutResult?, val unit: TextLayoutResult, val digit: Float, val line: Float) {
     val small = digit * .42f
     private val caretLeft = main.size.width + small * .16f + (rest?.size?.width ?: 0)
@@ -546,18 +555,14 @@ private class TypedFace(val main: TextLayoutResult, val rest: TextLayoutResult?,
 
     companion object {
         fun measure(text: String, currency: String, size: Float, measurer: TextMeasurer, density: Density): TypedFace {
-            val typed = text.substringBeforeLast(' ')
-            val whole = typed.substringBefore(',')
-            // "1.250.000" would leave no room for large digits, so the last group joins the small ones.
-            val large = if (fractionDigits(currency) == 0 && whole.length > 5) whole.length - 4 else whole.length
+            val (large, small, unit) = typedParts(text, currency)
             fun set(part: String, px: Float, spacing: Float) = measurer.measure(
                 part, with(density) { TextStyle(fontFamily = EfFont, fontWeight = FontWeight.Black, fontSize = px.toSp(), letterSpacing = spacing.em).tabular() },
                 softWrap = false, maxLines = 1,
             )
-            val rest = typed.drop(large)
             return TypedFace(
-                set(typed.take(large), size, -.05f), if (rest.isEmpty()) null else set(rest, size * .42f, -.02f),
-                set(text.substringAfterLast(' '), size * .42f, -.02f), size, with(density) { 3.dp.toPx() },
+                set(large, size, -.05f), if (small.isEmpty()) null else set(small, size * .42f, -.02f), set(unit, size * .42f, -.02f),
+                size, with(density) { 3.dp.toPx() },
             )
         }
     }
