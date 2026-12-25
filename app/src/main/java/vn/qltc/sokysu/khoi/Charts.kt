@@ -78,6 +78,7 @@ import vn.qltc.sokysu.data.compactMoney
 import vn.qltc.sokysu.data.decimal
 import vn.qltc.sokysu.data.fractionDigits
 import vn.qltc.sokysu.data.moneyText
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.niceStep
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfBar
@@ -95,7 +96,7 @@ import vn.qltc.sokysu.ui.LocalStrings
 
 /** `moneyText` keeps a number and its sign together with this space. */
 private const val GAP = '\u00a0'
-private val DECIMALS = Regex(",0+(?=$GAP)")
+private val DECIMALS = NumberStyle.entries.associateWith { Regex("[${it.decimal}]0+(?=$GAP)") }
 
 /** "€", "₫" or a code where the currency has no sign of its own. */
 internal fun unitOf(currency: String) = moneyText(0, currency).substringAfterLast(GAP)
@@ -107,7 +108,7 @@ internal class Figures(val currency: String, approx: Boolean = false) {
     /** "≈9.375,33 €": the sign stays glued to the number, so a big figure can still be split into digits and cents. */
     fun full(amount: Long, sign: String = "") = mark + sign + moneyText(amount, currency).replace('-', '−')
     /** "800 €" instead of "800,00 €". */
-    fun exact(amount: Long) = full(amount).replace(DECIMALS, "")
+    fun exact(amount: Long) = full(amount).replace(DECIMALS.getValue(NumberStyle.current), "")
     /** Without the cents, for places where they would only be noise. */
     fun whole(amount: Long): String {
         var unit = 1L
