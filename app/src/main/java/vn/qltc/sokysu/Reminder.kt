@@ -13,10 +13,15 @@ import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import vn.qltc.sokysu.data.CARD_DUE_PREFIX
+import vn.qltc.sokysu.data.DUE_NOTICE_DAYS
 import vn.qltc.sokysu.data.LedgerDatabase
-import vn.qltc.sokysu.data.recurring
-import vn.qltc.sokysu.data.spendingValues
+import vn.qltc.sokysu.data.Upcoming
+import vn.qltc.sokysu.data.UpcomingKind
+import vn.qltc.sokysu.data.decodeDueRule
 import vn.qltc.sokysu.data.streak
+import vn.qltc.sokysu.data.upcoming
+import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.stringsFor
 import java.time.LocalDate
@@ -57,19 +62,24 @@ object Reminder {
         val dao = LedgerDatabase.open(context).ledger()
         val checks = dao.allDayChecks()
         val isClosed = today.toString() in checks
-        val dueSoon = recurring(spendingValues(dao.allEntries(), own = true), today)
-            .filter { it.next in today..today.plusDays(2) }
-            .sortedBy { it.next }
+        val rules = dao.preferencesList(CARD_DUE_PREFIX).mapNotNull { pref ->
+            decodeDueRule(pref.value)?.let { pref.name.removePrefix(CARD_DUE_PREFIX) to it }
+        }.toMap()
+        val dueSoon = upcoming(dao.allEntries(), dao.allCards(), rules, today, DUE_NOTICE_DAYS)
+            .filter { it.kind != UpcomingKind.BILL || it.date <= today.plusDays(2) }
         if (isClosed && dueSoon.isEmpty()) return
         val manager = context.getSystemService(NotificationManager::class.java)
         val run = streak(checks, today).current
         // No amounts: this can show on a locked screen.
         val s = stringsFor(AppLang.saved(context))
-        val billHint = dueSoon.firstOrNull()?.let { bill ->
-            val more = if (dueSoon.size > 1) s.pick(" (+${dueSoon.size - 1})", " (+${dueSoon.size - 1})") else ""
-            s.pick("Sắp đến hạn: ${bill.name}$more.", "Due soon: ${bill.name}$more.")
+        val billHint = dueSoon.firstOrNull()?.let { first ->
+            hint(first, today, s) + (if (dueSoon.size > 1) " (+${dueSoon.size - 1})" else "") + "."
         }
-        val title = if (isClosed) s.pick("Hóa đơn sắp đến hạn", "Upcoming bill") else s.pick("Chốt sổ hôm nay", "Close today")
+        val title = if (isClosed) when (dueSoon.first().kind) {
+            UpcomingKind.BILL -> s.pick("Hóa đơn sắp đến hạn", "Upcoming bill")
+            UpcomingKind.DUE -> s.pick("Sắp đến hạn trả thẻ", "Card payment due soon")
+            UpcomingKind.STATEMENT -> s.pick("Thẻ sắp chốt sao kê", "Card statement coming up")
+        } else s.pick("Chốt sổ hôm nay", "Close today")
         val text = when {
             isClosed && billHint != null -> billHint
             run > 0 -> s.pick("Một phút để giữ chuỗi $run ngày.", "One minute to keep your $run-day streak.") + (billHint?.let { " $it" }.orEmpty())
@@ -80,6 +90,15 @@ object Reminder {
         manager.notify(1, android.app.Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_flame).setContentTitle(title).setContentText(text)
             .setContentIntent(open).setAutoCancel(true).build())
+    }
+
+    private fun hint(item: Upcoming, today: LocalDate, s: AppStrings): String {
+        val day = s.whenDue(item.date, today)
+        return when (item.kind) {
+            UpcomingKind.BILL -> s.pick("Sắp đến hạn: ${item.name}", "Due soon: ${item.name}")
+            UpcomingKind.DUE -> s.pick("Trả thẻ ${item.name} $day", "Pay ${item.name} $day")
+            UpcomingKind.STATEMENT -> s.pick("${item.name} chốt sao kê $day", "${item.name} statement closes $day")
+        }
     }
 
     fun clear(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(1)

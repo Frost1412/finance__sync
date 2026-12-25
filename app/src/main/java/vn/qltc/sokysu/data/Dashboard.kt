@@ -25,6 +25,12 @@ data class DashboardCharts(
     val expenses get() = categories.sumOf(CategorySpending::amount)
 }
 
+/** Who paid, under the keys of [PaymentSpending]. */
+fun payerKey(entry: Entry, cards: List<WalletCard>): String =
+    resolveCard(entry, cards)?.let { "card:${it.id}" } ?: payMethod(entry)?.id ?: UNKNOWN_PAYER
+
+const val UNKNOWN_PAYER = "unknown"
+
 /** One bar or calendar cell each: days for a week or a month, months for a year. */
 fun dashboardPeriods(today: LocalDate, range: DashboardRange): List<SpendingPeriod> = when (range) {
     DashboardRange.WEEK -> (6L downTo 0L).map { today.minusDays(it) }.map { SpendingPeriod(it, it) }
@@ -60,7 +66,7 @@ fun dashboardCharts(
         when {
             card != null -> PaymentSpending("card:${card.id}", card.name, value.amount, card)
             method != null -> PaymentSpending(method.id, method.storedName, value.amount, null)
-            else -> PaymentSpending("unknown", "Thẻ chưa gán", value.amount, null)
+            else -> PaymentSpending(UNKNOWN_PAYER, "Thẻ chưa gán", value.amount, null)
         }
     }.groupBy(PaymentSpending::key).values.map { group ->
         group.first().copy(amount = group.sumOf(PaymentSpending::amount))

@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -466,7 +467,11 @@ fun methodColor(method: PayMethod): Color = when (method) {
     PayMethod.BANK_CARD -> Color(0xFFC9D3D8)
 }
 
-fun categoryIcon(category: String): String = when (category) {
+@Composable
+@ReadOnlyComposable
+fun categoryIcon(category: String): String = LocalCategories.current.icon(category) ?: builtInIcon(category)
+
+private fun builtInIcon(category: String): String = when (category) {
     "Ăn uống" -> "food"
     "Siêu thị" -> "store"
     "Di chuyển" -> "travel"
@@ -620,6 +625,7 @@ fun Sigil(name: String, color: Color, modifier: Modifier = Modifier.size(23.dp))
             "play" -> { ring(10); wire(10 to 8, 16 to 12, 10 to 16, 10 to 8) }
             "home" -> { wire(2 to 12, 12 to 3, 22 to 12); wire(5 to 10, 5 to 21, 19 to 21, 19 to 10); wire(10 to 21, 10 to 15, 14 to 15, 14 to 21) }
             "heart" -> wire(12 to 21, 3 to 12, 3 to 7, 6 to 4, 9 to 4, 12 to 7, 15 to 4, 18 to 4, 21 to 7, 21 to 12, 12 to 21)
+            "lock" -> { wire(4 to 11, 20 to 11, 20 to 21, 4 to 21, 4 to 11); wire(8 to 11, 8 to 6, 10 to 3, 14 to 3, 16 to 6, 16 to 11); wire(12 to 15, 12 to 17) }
             "book" -> { wire(12 to 6, 3 to 4, 3 to 19, 12 to 21, 21 to 19, 21 to 4, 12 to 6); wire(12 to 6, 12 to 21) }
             else -> wire(12 to 2, 22 to 12, 12 to 22, 2 to 12, 12 to 2)
         }

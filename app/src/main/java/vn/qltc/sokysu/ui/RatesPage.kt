@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,8 +27,8 @@ import androidx.compose.ui.unit.sp
 import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.launch
-import vn.qltc.sokysu.RateSync
 import vn.qltc.sokysu.LedgerModel
+import vn.qltc.sokysu.RateSync
 import vn.qltc.sokysu.data.APPROX
 import vn.qltc.sokysu.data.BACKSPACE
 import vn.qltc.sokysu.data.Entry
@@ -56,11 +57,27 @@ fun LazyListScope.currencySettings(view: Overview, s: AppStrings, report: (Strin
             CurrencyMenu(view.currency, currencyChoices(view.currencies), report)
         }
         others.forEach { RateRow(it, view.exchange, rate) }
-        Quiet(s.pick(
-            "Cặp EUR ↔ VND tự động cập nhật ngầm mỗi ngày lúc ~03:30 sáng (và khi mở app nếu tỷ giá cũ). Tỷ giá bạn tự nhập được giữ nguyên; muốn tự động lại thì bấm Lấy tỷ giá tham khảo rồi lưu.",
-            "EUR ↔ VND auto-refreshes daily around 03:30 AM (and on app open if stale). A rate you type stays as it is; to go back to automatic, fetch the live rate and save it.",
-        ))
+        AutoRates()
     }
+}
+
+@Composable
+private fun AutoRates() {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var auto by remember { mutableStateOf(RateSync.enabled(context)) }
+    Caption(s.pick("TỰ CẬP NHẬT TỶ GIÁ", "UPDATE RATES AUTOMATICALLY"), Antique)
+    Segments(listOf(false to s.pick("Tắt", "Off"), true to s.pick("Bật", "On")), auto) {
+        RateSync.enable(context, it)
+        auto = it
+        // Outlives a missing connection: the nightly run tries again.
+        if (it) scope.launch { RateSync.refreshIfStale(context.applicationContext) }
+    }
+    Quiet(if (auto) s.pick(
+        "Mọi loại tiền đang dùng được lấy tỷ giá tham khảo mỗi ngày khoảng 03:30 và khi mở app nếu đã cũ. Tỷ giá bạn nhập tay luôn được giữ nguyên; muốn tự động lại thì bấm Lấy tỷ giá tham khảo rồi lưu.",
+        "Every currency in use gets a reference rate daily around 03:30 and when the app opens with an old one. A rate entered by hand always stays; to go back to automatic, fetch the live rate and save it.",
+    ) else s.pick("App không tự lấy tỷ giá nữa. Các tỷ giá đang có vẫn được dùng.", "The app no longer fetches rates by itself. The ones you have stay in use."))
 }
 
 @Composable
@@ -71,7 +88,9 @@ fun RateRow(currency: String, exchange: Exchange, edit: (String) -> Unit) {
         if (quote == null) s.pick("Nhập", "Enter") else s.pick("Sửa", "Edit")) { edit(currency) }
 }
 
-fun rateAge(quote: Quote, s: AppStrings): String = displayDate(quote.date).let { s.pick("nhập ngày $it", "entered $it") } +
+fun rateAge(quote: Quote, s: AppStrings): String = displayDate(quote.date).let {
+    if (quote.manual) s.pick("nhập tay ngày $it", "entered by hand on $it") else s.pick("tham khảo, lấy ngày $it", "reference rate of $it")
+} +
     if (quote.via.isEmpty()) "" else quote.via.joinToString().let { s.pick(", tính qua $it", ", worked out through $it") }
 
 /** One sentence to complete, "1 EUR = 27.500 ₫", checked against a purchase the user remembers. */

@@ -10,11 +10,25 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Currency
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 
-private val vietnamese = Locale.forLanguageTag("vi-VN")
+/** How amounts are written. The keypad and stored text always use a comma inside; only what is shown changes. */
+enum class NumberStyle(val group: Char, val decimal: Char, internal val locale: Locale) {
+    DOTS('.', ',', Locale.forLanguageTag("vi-VN")), COMMAS(',', '.', Locale.US);
+
+    companion object {
+        const val KEY = "number_style"
+
+        /** Set once per process from the saved choice; every amount on every screen and widget follows it. */
+        @Volatile var current = DOTS
+
+        fun of(name: String?): NumberStyle = entries.firstOrNull { it.name == name } ?: DOTS
+    }
+}
+
 private val entryTime = DateTimeFormatter.ofPattern("HH:mm")
 val defaultCurrency: String
     get() = runCatching { currencyCode(Currency.getInstance(Locale.getDefault()).currencyCode) }.getOrDefault("EUR")
@@ -46,7 +60,7 @@ fun exactMinor(amount: BigDecimal, currency: String): Long {
 }
 
 fun moneyText(amount: Long, currency: String): String {
-    val number = NumberFormat.getNumberInstance(vietnamese).apply {
+    val number = NumberFormat.getNumberInstance(NumberStyle.current.locale).apply {
         minimumFractionDigits = digits(currency)
         maximumFractionDigits = digits(currency)
     }.format(decimal(amount, currency))
@@ -80,23 +94,26 @@ fun typeAmount(text: String, key: String, currency: String): String {
 }
 
 fun typedAmount(amount: Long, currency: String): String = decimal(amount, currency).toPlainString().replace('.', ',')
+/** The same for a text field, where [parseMoney] accepts either mark. */
+fun fieldAmount(amount: Long, currency: String): String = decimal(amount, currency).toPlainString().replace('.', NumberStyle.current.decimal)
 
 /** The typed amount as shown while typing: grouped, but with exactly the decimals entered so far. */
 fun typedText(text: String, currency: String): String {
-    val whole = text.substringBefore(',').ifEmpty { "0" }.reversed().chunked(3).joinToString(".").reversed()
-    return whole + (if (',' in text) "," + text.substringAfter(',') else "") + " " + unitSymbol(currency)
+    val style = NumberStyle.current
+    val whole = text.substringBefore(',').ifEmpty { "0" }.reversed().chunked(3).joinToString(style.group.toString()).reversed()
+    return whole + (if (',' in text) style.decimal + text.substringAfter(',') else "") + "\u00a0" + unitSymbol(currency)
 }
 
-/** Axis labels only: "250", "12,5K", "3 tr". */
+/** Axis labels and narrow widgets: "250", "12,5K", "3 tr". */
 fun compactMoney(amount: Long, currency: String): String {
     val major = decimal(amount, currency).toDouble()
     val (value, suffix) = when {
-        major >= 1e9 -> major / 1e9 to " tỷ"
-        major >= 1e6 -> major / 1e6 to " tr"
-        major >= 1e4 -> major / 1e3 to "K"
+        abs(major) >= 1e9 -> major / 1e9 to " tỷ"
+        abs(major) >= 1e6 -> major / 1e6 to " tr"
+        abs(major) >= 1e4 -> major / 1e3 to "K"
         else -> major to ""
     }
-    return NumberFormat.getNumberInstance(vietnamese).apply { maximumFractionDigits = 1 }.format(value) + suffix
+    return NumberFormat.getNumberInstance(NumberStyle.current.locale).apply { maximumFractionDigits = 1 }.format(value) + suffix
 }
 
 /** Round axis step that covers [peak] in three or four intervals, never below one whole unit. */

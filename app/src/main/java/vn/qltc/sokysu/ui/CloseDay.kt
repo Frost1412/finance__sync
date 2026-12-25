@@ -71,7 +71,6 @@ import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Question
 import vn.qltc.sokysu.data.Review
-import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.dateHeading
 import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.moneyText
@@ -211,7 +210,7 @@ private fun AskCategory(entry: Entry, today: LocalDate, entries: List<Entry>, ex
     val guess = remember(entry.id) { suggestCategory(entry.merchant, entries).takeIf { it != OTHER } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Prompt(s.pick("Khoản này thuộc về đâu?", "Where does this belong?"), entry, today, exchange)
-        (listOfNotNull(guess) + categories.filter { it != guess }).chunked(2).forEach { pair ->
+        (listOfNotNull(guess) + LocalCategories.current.options(income = false).filter { it != guess }).chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { category ->
                     AnswerTile(

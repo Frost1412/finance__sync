@@ -17,6 +17,8 @@ android {
         versionName = "1.5.0"
     }
     buildTypes {
+        // Installs next to the real app, so trying something out never touches the real ledger.
+        debug { applicationIdSuffix = ".debug" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

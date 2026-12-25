@@ -7,4 +7,20 @@
     <string name="widget_sample_close">Chốt sổ</string>
     <string name="widget_sample_out">−\u00a0Tiền ra</string>
     <string name="widget_sample_in">+\u00a0Tiền vào</string>
+    <string name="widget_quick_name">Ghi nhanh</string>
+    <string name="widget_quick_description">Nút ghi tiền ra, tiền vào, chốt sổ và các danh mục hay dùng.</string>
+    <string name="widget_month_name">Tháng này</string>
+    <string name="widget_month_description">Tổng đã chi trong tháng và biểu đồ từng ngày.</string>
+    <string name="widget_categories_name">Tiền đi đâu</string>
+    <string name="widget_categories_description">Các danh mục tốn nhất trong tháng.</string>
+    <string name="widget_cards_name">Số dư thẻ</string>
+    <string name="widget_cards_description">Số dư thẻ trả trước và số đã chi của thẻ trả sau.</string>
+    <string name="widget_streak_name">Chuỗi chốt sổ</string>
+    <string name="widget_streak_description">Chuỗi ngày chốt sổ, bảy ngày qua và nút chốt.</string>
+    <string name="widget_recent_name">Khoản gần đây</string>
+    <string name="widget_recent_description">Các khoản mới nhất và nút ghi thêm.</string>
+    <string name="widget_upcoming_name">Sắp đến hạn</string>
+    <string name="widget_upcoming_description">Hóa đơn định kỳ, ngày sao kê và hạn trả thẻ.</string>
+    <string name="widget_savings_name">Để dành</string>
+    <string name="widget_savings_description">Tiến độ các mục tiêu tiết kiệm.</string>
 </resources>

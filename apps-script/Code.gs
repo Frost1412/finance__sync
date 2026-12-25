@@ -67,6 +67,7 @@ function apply(store, props, kind, record) {
         merged.charged_amount = '';
         merged.charged_currency = '';
       }
+      if (!valueString(merged.category, 120)) merged.category = learnedCategory(store, merged);
       const entry = transaction(merged, props);
       const history = store.find('CardTopups', id);
       store.put('Transactions', entry, previous);
@@ -131,6 +132,7 @@ function openStore(book, stamp) {
       table.rows.set(record[SCHEMA[name][0]], {index, record});
       table.changed.set(index, record);
     },
+    all: (name) => [...load(name).rows.values()].map((row) => row.record),
     remove(name, id) {
       const row = load(name).rows.get(id);
       if (!row) return false;
@@ -643,8 +645,31 @@ function transaction(raw, props) {
   };
 }
 
+function searchText(text) {
+  return String(text).toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/\p{M}+/gu, '');
+}
+
+/** Branch numbers and punctuation are not identity; the same rule as merchantKey in the app. */
+function merchantKey(merchant) {
+  return searchText(merchant).replace(/[^\p{L}]+/gu, ' ').trim();
+}
+
+/**
+ * What this merchant was filed under last time, so a purchase from the iPhone lands in the user's own categories too.
+ * Empty when it is new, and then categoryFor() guesses by keyword.
+ */
+function learnedCategory(store, raw) {
+  const key = merchantKey(valueString(raw.merchant, 240));
+  if (!key || valueString(raw.tx_type || 'EXPENSE', 12).toUpperCase() !== 'EXPENSE') return '';
+  const moment = (row) => `${row.date} ${row.time}`;
+  return store.all('Transactions')
+    .filter((row) => row.id !== raw.id && row.tx_type === 'EXPENSE' && !bool(row.deleted) &&
+      row.category && row.category !== 'Khác' && merchantKey(row.merchant) === key)
+    .reduce((latest, row) => (!latest || moment(row) >= moment(latest) ? row : latest), null)?.category || '';
+}
+
 function categoryFor(merchant) {
-  const name = merchant.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/\p{M}+/gu, '');
+  const name = searchText(merchant);
   const groups = [
     ['Ăn uống', /cafe|coffee|restaurant|pizza|tra sua|quan an|trattoria|ristorante|highlands|phuc long|nha hang/],
     ['Siêu thị', /lidl|aldi|coop|rewe|conad|market|sieu thi|edeka|winmart|bach hoa/],

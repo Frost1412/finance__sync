@@ -62,16 +62,15 @@ import vn.qltc.sokysu.data.BACKSPACE
 import vn.qltc.sokysu.data.CASH
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
-import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.currenciesByUse
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.fractionDigits
-import vn.qltc.sokysu.data.incomeCategories
 import vn.qltc.sokysu.data.nowTime
 import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.payMethod
@@ -87,7 +86,7 @@ import vn.qltc.sokysu.data.typedText
 fun QuickAdd(
     model: LedgerModel, state: Snapshot, date: String, today: LocalDate, template: Entry?,
     addCard: () -> Unit, close: () -> Unit, details: (Entry) -> Unit, saved: (Entry) -> Unit,
-    startKind: Kind = Kind.EXPENSE, guided: Boolean = false,
+    startKind: Kind = Kind.EXPENSE, guided: Boolean = false, startCategory: String = "",
 ) {
     val s = LocalStrings.current
     val currencies = remember(state.cards, state.activeEntries) {
@@ -104,7 +103,7 @@ fun QuickAdd(
     var moment by rememberSaveable { mutableStateOf(if (date == today.toString()) "" else "${date}T${nowTime()}") }
     var amount by rememberSaveable { mutableStateOf(template?.let { typedAmount(it.amount, it.currency) }.orEmpty()) }
     var merchant by rememberSaveable { mutableStateOf(template?.merchant.orEmpty()) }
-    var chosen by rememberSaveable { mutableStateOf(template?.category.orEmpty()) }
+    var chosen by rememberSaveable { mutableStateOf(template?.category ?: startCategory) }
     val card = state.cards.firstOrNull { it.id == method }
     val category = chosen.ifEmpty {
         remember(merchant, state.activeEntries, kind) {
@@ -171,7 +170,7 @@ fun QuickAdd(
             verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
         ) {
             if (guided || !state.demo) QuickHint(model.guide, guided, typed = amount.isNotEmpty())
-            CategoryGrid(category, if (incoming) incomeCategories else categories) { chosen = it; focus.clearFocus() }
+            CategoryGrid(category, LocalCategories.current.options(incoming)) { chosen = it; focus.clearFocus() }
             Field(if (incoming) s.pick("Từ đâu? (không bắt buộc)", "From where? (optional)") else s.pick("Ở đâu? (không bắt buộc)", "Where? (optional)"), merchant, { merchant = it })
         }
         if (work.error.isNotBlank()) Text(work.error, color = Rose, fontWeight = FontWeight.SemiBold)
@@ -291,11 +290,12 @@ fun AmountLine(amount: String, currency: String, button: @Composable () -> Unit 
 
 /** Fewer, wider tiles on small phones or with large text, so no name is ever cut off. */
 @Composable
-fun CategoryGrid(selected: String, options: List<String> = categories, pick: (String) -> Unit) {
+fun CategoryGrid(selected: String, options: List<String> = LocalCategories.current.options(income = false), pick: (String) -> Unit) {
     val screen = LocalConfiguration.current
     val columns = (screen.screenWidthDp / screen.fontScale / 68).toInt().coerceIn(3, 5)
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.chunked(columns).forEach { row ->
+        // A guess from an older entry may name a category that is no longer offered.
+        (options + selected).distinct().filter(String::isNotEmpty).chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { label -> CategoryTile(label, label == selected, Modifier.weight(1f)) { pick(label) } }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -342,7 +342,7 @@ fun Keypad(currency: String, corner: String = if (fractionDigits(currency) == 0)
                         contentAlignment = Alignment.Center,
                     ) {
                         if (key == BACKSPACE) Sigil("erase", Antique, Modifier.size(22.dp))
-                        else Text(key, color = Paper, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        else Text(if (key == ",") NumberStyle.current.decimal.toString() else key, color = Paper, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

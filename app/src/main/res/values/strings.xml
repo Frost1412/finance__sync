@@ -11,4 +11,20 @@
     <string name="widget_sample_close">Close day</string>
     <string name="widget_sample_out">−\u00a0Money out</string>
     <string name="widget_sample_in">+\u00a0Money in</string>
+    <string name="widget_quick_name">Quick entry</string>
+    <string name="widget_quick_description">Buttons for money out, money in, closing the day and your usual categories.</string>
+    <string name="widget_month_name">This month</string>
+    <string name="widget_month_description">What the month has cost so far, with a bar for each day.</string>
+    <string name="widget_categories_name">Where it goes</string>
+    <string name="widget_categories_description">The categories that cost the most this month.</string>
+    <string name="widget_cards_name">Card balances</string>
+    <string name="widget_cards_description">Prepaid balances and what postpaid cards have spent.</string>
+    <string name="widget_streak_name">Closing streak</string>
+    <string name="widget_streak_description">Your streak, the last seven days and a button to close the day.</string>
+    <string name="widget_recent_name">Latest entries</string>
+    <string name="widget_recent_description">Your newest entries and a button to add one.</string>
+    <string name="widget_upcoming_name">Coming up</string>
+    <string name="widget_upcoming_description">Recurring bills, statement days and card payments.</string>
+    <string name="widget_savings_name">Savings</string>
+    <string name="widget_savings_description">How far along your savings goals are.</string>
 </resources>

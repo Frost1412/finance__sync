@@ -202,6 +202,13 @@ data class AppStrings(
 
     fun days(count: Int): String = pick("$count ngày", if (count == 1) "1 day" else "$count days")
 
+    /** "hôm nay", "ngày mai", "trong 3 ngày", for the middle of a sentence. */
+    fun whenDue(date: LocalDate, today: LocalDate): String = when (val left = (date.toEpochDay() - today.toEpochDay()).toInt()) {
+        0 -> pick("hôm nay", "today")
+        1 -> pick("ngày mai", "tomorrow")
+        else -> pick("trong $left ngày", "in $left days")
+    }
+
     fun shortWeekday(day: DayOfWeek): String =
         pick(if (day == DayOfWeek.SUNDAY) "CN" else "T${day.value + 1}", day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH))
 
@@ -642,4 +649,13 @@ private val englishValidation = mapOf(
     "Chọn hóa đơn chi tiêu cùng ngày và tiền tệ" to "Choose expense entries from the same day and currency.",
     "Tổng các phần phải bằng tổng hóa đơn" to "Shares must add up to the bill total.",
     "Tỷ giá phải lớn hơn 0" to "Exchange rate must be greater than 0.",
+    "Ngày phải từ 1 đến 31" to "The day must be between 1 and 31.",
+    "Tên người dài quá 60 ký tự" to "A name can have at most 60 characters.",
+    "Số tiền trả phải lớn hơn 0 và không quá số còn nợ" to "Enter more than 0 and at most what is still owed.",
+    "Nhập tên danh mục từ 1 đến 40 ký tự" to "Enter a category name of 1 to 40 characters.",
+    "Danh mục này đã có" to "This category already exists.",
+    "Không thể ẩn danh mục này" to "This category cannot be hidden.",
+    "Đặt tên cho mục tiêu tiết kiệm" to "Give the savings goal a name.",
+    "Không thể rút quá số đã để dành" to "You cannot take out more than you have saved.",
+    "Không đọc được ảnh này" to "This picture could not be read.",
 )

@@ -4,7 +4,6 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
@@ -29,31 +28,42 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import vn.qltc.sokysu.data.LedgerDatabase
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.exchange
-import vn.qltc.sokysu.data.overviewOf
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.stringsFor
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
-/**
- * Redraws when the ledger or a setting changes, when the clock is moved, and once after midnight.
- * Always reads the real ledger; the sample one lives in memory and is unknown here.
- */
-class LedgerWidget : AppWidgetProvider() {
-    /** Added, resized, removed, rebooted, new day, new time zone: the answer is always to draw again. */
+/** Added or resized: draws again. What it shows is decided by its [WidgetKind]. */
+abstract class DeskWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
-        scope.launch {
-            try { refresh(context.applicationContext) } finally { pending?.finish() }
+        LedgerWidget.scope.launch {
+            try { LedgerWidget.refresh(context.applicationContext, WidgetKind.of(this@DeskWidget)) } finally { pending?.finish() }
         }
     }
+}
 
+class QuickWidget : DeskWidget()
+class MonthWidget : DeskWidget()
+class CategoriesWidget : DeskWidget()
+class CardsWidget : DeskWidget()
+class StreakWidget : DeskWidget()
+class RecentWidget : DeskWidget()
+class UpcomingWidget : DeskWidget()
+class SavingsWidget : DeskWidget()
+
+/**
+ * The first widget, and the one that keeps all of them current. Redraws when the ledger or a setting changes, when the clock is moved, and once after midnight.
+ * Always reads the real ledger; the sample one lives in memory and is unknown here.
+ */
+class LedgerWidget : DeskWidget() {
     companion object {
         private const val NEW_DAY = "vn.qltc.sokysu.widget.NEW_DAY"
         private const val HIDDEN = "widget_hide_amounts"
         private const val WINDOW = 10 * 60_000L
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         /** Reading and drawing are one step, so an older reading can never land on top of a newer one. */
         private val turn = Mutex()
         private var watched: LedgerDatabase? = null
@@ -62,8 +72,6 @@ class LedgerWidget : AppWidgetProvider() {
         private fun prefs(context: Context) = context.getSharedPreferences(AppLang.PREFS, Context.MODE_PRIVATE)
         fun hidden(context: Context): Boolean = prefs(context).getBoolean(HIDDEN, false)
         fun hide(context: Context, value: Boolean) = prefs(context).edit().putBoolean(HIDDEN, value).apply()
-
-        internal fun component(context: Context) = ComponentName(context, LedgerWidget::class.java)
 
         /** Follows the ledger and the app settings for as long as the process lives; calling it again is harmless. */
         @Synchronized
@@ -78,7 +86,7 @@ class LedgerWidget : AppWidgetProvider() {
                 prefs(app).registerOnSharedPreferenceChangeListener(listener)
                 awaitClose { prefs(app).unregisterOnSharedPreferenceChangeListener(listener) }
             }
-            val ledger = database.invalidationTrackerFlow("Transactions", "Cards", "Goals", "DayChecks", "Rates", "Preferences").map {}
+            val ledger = database.invalidationTrackerFlow("Transactions", "Cards", "Goals", "DayChecks", "Rates", "Preferences", "CardTopups", "Savings").map {}
             watching = scope.launch {
                 merge(ledger, settings).conflate().collect {
                     refresh(app)
@@ -88,17 +96,30 @@ class LedgerWidget : AppWidgetProvider() {
             }
         }
 
-        suspend fun refresh(context: Context) = turn.withLock {
+        /** Draws every placed widget, or only those of one kind. */
+        internal suspend fun refresh(context: Context, only: WidgetKind? = null) = turn.withLock {
             val manager = context.getSystemService(AppWidgetManager::class.java) ?: return@withLock
-            val ids = manager.getAppWidgetIds(component(context))
-            scheduleNewDay(context, ids.isNotEmpty())
-            if (ids.isEmpty()) return@withLock
-            val s = stringsFor(AppLang.saved(context))
+            val placed = WidgetKind.entries.associateWith { manager.getAppWidgetIds(it.component(context)) }.filterValues { it.isNotEmpty() }
+            scheduleNewDay(context, placed.isNotEmpty())
+            val wanted = placed.filterKeys { only == null || it == only }
+            if (wanted.isEmpty()) return@withLock
+            // The app may not have been opened since the phone started.
+            NumberStyle.current = NumberStyle.of(prefs(context).getString(NumberStyle.KEY, null))
+            val data = widgetData(context)
+            wanted.forEach { (kind, ids) ->
+                ids.forEach { id ->
+                    manager.updateAppWidget(id, everySize(manager.getAppWidgetOptions(id), kind.sizes) { kind.draw(context, data, it) })
+                }
+            }
+        }
+
+        private suspend fun widgetData(context: Context): WidgetData {
             val dao = LedgerDatabase.open(context).ledger()
             // The same queries, in the same order, as the snapshot behind Today.
-            val view = overviewOf(dao.entries().first(), dao.cards().first(), dao.goals().first(), dao.dayChecks().first(), LocalDate.now(), s, dao.exchange().first())
-            val face = widgetFace(view, hidden(context), s)
-            ids.forEach { id -> manager.updateAppWidget(id, everySize(manager.getAppWidgetOptions(id)) { widgetViews(context, face, it, s) }) }
+            return WidgetData(
+                dao.entries().first(), dao.cards().first(), dao.topups().first(), dao.goals().first(), dao.dayChecks().first(), dao.exchange().first(),
+                dao.savings().first(), dao.preferences("").first(), LocalDate.now(), stringsFor(AppLang.saved(context)), hidden(context),
+            )
         }
 
         internal fun nextDay(now: ZonedDateTime): ZonedDateTime = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
@@ -114,16 +135,19 @@ class LedgerWidget : AppWidgetProvider() {
     }
 }
 
+/** For launchers that do not say how large they show it. */
+internal val usualSizes = listOf(SizeF(110f, 110f), SizeF(250f, 110f), SizeF(250f, 180f))
+
 /** Draws each size the launcher may show: portrait, landscape, and both halves of a foldable. */
-internal fun everySize(options: Bundle, draw: (SizeF) -> RemoteViews): RemoteViews {
+internal fun everySize(options: Bundle, usual: List<SizeF> = usualSizes, draw: (SizeF) -> RemoteViews): RemoteViews {
     if (Build.VERSION.SDK_INT >= 31) {
         val sizes = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java).orEmpty()
-            .ifEmpty { listOf(SizeF(110f, 110f), SizeF(250f, 110f), SizeF(250f, 180f)) }
+            .ifEmpty { usual }
         // Android refuses more than 16 variants.
         return RemoteViews(sizes.distinct().take(16).associateWith(draw))
     }
     fun size(width: String, height: String) =
-        SizeF(options.getInt(width).toFloat().takeIf { it > 0 } ?: 250f, options.getInt(height).toFloat().takeIf { it > 0 } ?: 110f)
+        SizeF(options.getInt(width).toFloat().takeIf { it > 0 } ?: usual[1].width, options.getInt(height).toFloat().takeIf { it > 0 } ?: usual[1].height)
     return RemoteViews(
         draw(size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)),
         draw(size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)),
