@@ -4,7 +4,7 @@
 
 Sổ chi tiêu cá nhân chạy trên Android, viết bằng Kotlin, Jetpack Compose, Material 3 và Room. App hoạt động tốt ngay cả khi ngoại tuyến: bạn có thể ghi tay mọi khoản chi, theo dõi nhiều thẻ trả trước và trả sau, chia hóa đơn cùng bạn bè và xem nhịp chi tiêu theo ngày hoặc tháng. Nếu dùng iPhone để quẹt Apple Pay, bạn có thể nối thẳng giao dịch từ **Phím tắt** (*Shortcuts*) về Google Sheets để app Android tự kéo về.
 
-**[Tải APK chính thức (v1.4.0)](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Hướng dẫn Apple Pay](#kết-nối-apple-pay-trên-iphone-với-sổ-android) · [Google Sheets & Apps Script](#1-tạo-google-sheet-và-mã-nhận-giao-dịch) · [Build từ mã nguồn](#build-và-ký-apk)
+**[Tải APK chính thức (v1.4.0)](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Hướng dẫn Apple Pay](#kết-nối-apple-pay-trên-iphone-với-sổ-android) · [Google Sheets & Apps Script](#1-tạo-google-sheet-và-mã-nhận-giao-dịch) · [Build từ mã nguồn](#build-và-kiểm-thử-từ-mã-nguồn)
 
 <p align="center">
   <img src="docs/tong-quan.webp" alt="Màn Hôm nay: số tiền còn chi được, chuỗi chốt sổ và khoản quen" width="250" />
