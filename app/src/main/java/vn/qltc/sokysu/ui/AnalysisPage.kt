@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -354,6 +355,7 @@ private fun CountingStrip(data: Analysis, exchange: Exchange?, foreign: List<Str
         Text(
             when {
                 foreign.isEmpty() -> s.pick("Tính theo tổng hóa đơn", "Counting full bills")
+                missing.isNotEmpty() -> s.pick("Gộp mọi loại tiền", "All currencies")
                 exchange != null -> unitOf(data.currency).let { s.pick("Gộp mọi loại tiền, quy về $it", "All currencies, in $it") }
                 else -> s.pick("Chỉ tính ${data.currency}", "${data.currency} only")
             }, Modifier.weight(1f), style = EfType.ui, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -370,8 +372,6 @@ private fun CountingStrip(data: Analysis, exchange: Exchange?, foreign: List<Str
         Icon(EfIcons.ChevronRight, null, Modifier.size(14.dp), colors.text)
     }
 }
-
-private fun unitOf(currency: String) = moneyText(0, currency).substringAfterLast(' ')
 
 // ——— Overview ———
 
@@ -426,19 +426,19 @@ private fun TotalHero(r: Report) {
     }
     val before = data.previousNet
     val other = r.window.previousLabel(s)
+    val than = when (r.window.range) {
+        DashboardRange.WEEK -> s.pick("7 ngày trước", "the week before")
+        DashboardRange.MONTH -> if (now) s.pick("cùng kỳ", "last month") else s.pick("tháng trước đó", "the month before")
+        DashboardRange.YEAR -> if (now) s.pick("cùng kỳ", "last year") else s.pick("năm trước đó", "the year before")
+    }
     val lines: List<String>
     val spoken: String
     if (before == null) {
-        lines = listOf(s.pick("Sổ chưa đủ dài", "The ledger is too short"), s.pick("để so với $other", "to compare with $other"))
+        lines = listOf(s.pick("Sổ chưa đủ dài", "The ledger is too short"), s.pick("để so với $other", "to compare with $than"))
         spoken = lines.joinToString(" ", postfix = ".")
     } else {
         val change = data.net - before
         val percent = changePercent(data.net, before)?.let { "${abs(it)}%" }
-        val than = when (r.window.range) {
-            DashboardRange.WEEK -> s.pick("7 ngày trước", "the week before")
-            DashboardRange.MONTH -> if (now) s.pick("cùng kỳ", "last month") else s.pick("tháng trước đó", "the month before")
-            DashboardRange.YEAR -> if (now) s.pick("cùng kỳ", "last year") else s.pick("năm trước đó", "the year before")
-        }
         val then = when (r.window.range) {
             DashboardRange.WEEK -> s.pick("khi đó", "then")
             DashboardRange.MONTH -> s.pick("tháng ${past.monthValue}", monthName(past, s))
@@ -469,7 +469,7 @@ private fun FirstDaysHero(r: Report) {
     val budget = r.budget
     val since = r.since?.takeIf { it > r.window.start }
     val lines = when {
-        budget == null -> listOf(s.pick("Sổ chưa đủ dài", "The ledger is too short"), r.window.previousLabel(s).let { s.pick("để so với $it", "to compare with $it") })
+        budget == null -> listOf(s.pick("Sổ chưa đủ dài", "The ledger is too short"), s.pick("để so với ${r.window.previousLabel(s)}", "to compare with last month"))
         budget.since != null -> listOf(
             s.pick("Hạn mức tháng đầu", "Limit, first month"), r.money.full(budget.limit),
             monthName(r.window.start.plusMonths(1), s).let { s.pick("từ ${it.lowercase()}: ", "from $it: ") } + r.money.exact(budget.goal.amount),
@@ -500,7 +500,7 @@ private fun FirstDaysTrack(r: Report, why: () -> Unit) {
     val ready = s.pick("Đã có", "Ready")
     val unit = s.pick("NGÀY", "DAYS")
     Column {
-        EfSection(s.pick("Sổ mới được ${r.days} ngày", "${s.days(r.days)} on record"), action = s.pick("Vì sao?", "Why?"), onAction = why)
+        EfSection(s.pick("Sổ mới được ${r.days} ngày", "${s.days(r.days)} on record"), action = s.pick("Vì sao?", "Why?") + " ›", onAction = why)
         EfTrack(listOf(
             EfMilestone("1", s.pick("NGÀY", "DAY"), s.pick("Tổng, danh mục, lịch chi", "Total, categories, calendar"), ready, reached = true),
             EfMilestone("14", unit, s.pick("Dự báo cuối tháng", "Month-end forecast"), when {
@@ -531,10 +531,10 @@ private fun Pace(r: Report) {
         before?.let { s.pick(", tháng trước $it", ", last month $it") }.orEmpty() +
         limit?.let { r.money.exact(it) }?.let { s.pick(", hạn mức $it", ", limit $it") }.orEmpty() +
         data.forecast?.let { moneyText(it.total, data.currency) }?.let { s.pick(", cuối tháng khoảng $it", ", month end around $it") }.orEmpty()
+    val narrow = LocalConfiguration.current.screenWidthDp < 380
+    fun month(date: LocalDate) = if (narrow) s.pick("Thg ${date.monthValue}", monthName(date, s, short = true)) else monthName(date, s, short = true)
     Column(Modifier.padding(top = 14.dp)) {
-        PaceKey(
-            monthName(r.window.start, s, short = true) to here, before?.let { monthName(r.window.previous.start, s, short = true) to it }, s.pick("Ngày $day", "Day $day"),
-        )
+        PaceKey(month(r.window.start) to here, before?.let { month(r.window.previous.start) to it }, s.pick("Ngày $day", "Day $day"))
         PaceChart(data.pace, data.previousPace, limit, data.forecast, r.window.end.dayOfMonth, day, r.money, summary, Modifier.padding(top = 2.dp)) { picked = it }
     }
 }
@@ -563,9 +563,8 @@ private fun Periods(r: Report, notes: List<Note>, openMonth: (Int) -> Unit) {
             )
         }, index, 150.dp, Modifier.padding(top = 4.dp)) { picked = it }
         Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(EfSpace.bars)) {
-            EfBar(
-                "${name(point)} · ${s.txCount(point.count)}", lead = "${if (yearly) start.monthValue else start.dayOfMonth}", amount = r.money.full(point.amount),
-                tail = EfIcons.ChevronRight.takeIf { open != null }, selected = true, onClick = open,
+            SentenceBar(
+                "${name(point)} · ${s.txCount(point.count)}", r.money.full(point.amount), lead = "${if (yearly) start.monthValue else start.dayOfMonth}", selected = true, onClick = open,
             )
             LeftOutBars(r)
             notes.forEach { NoteBar(it) }
@@ -595,7 +594,7 @@ internal fun notes(data: Analysis, budget: BudgetStatus?, s: AppStrings, money: 
     if (budget?.over == true) add(Note(EfIcons.Warning, s.pick("Đã vượt hạn mức", "Over the limit"), budget.text(-budget.remaining), alarm = true))
     val bills = if (data.window.current) data.recurring else emptyList()
     bills.filter { it.increase > it.before / 20 }.forEach {
-        add(Note(EfIcons.Repeat, s.pick("${it.name} vừa tăng giá", "${it.name} went up"), money.full(it.increase, "+"), open = place(it.name)))
+        add(Note(EfIcons.Repeat, s.pick("${it.name} vừa tăng giá", "${it.name} went up"), money.beside(it.increase, "+"), open = place(it.name)))
     }
     val change = data.change ?: 0
     val percent = data.previousNet?.let { changePercent(data.net, it) } ?: 0
@@ -603,12 +602,12 @@ internal fun notes(data: Analysis, budget: BudgetStatus?, s: AppStrings, money: 
         val more = change > 0
         val driver = driver(data)
         if (driver == null) add(Note(
-            EfIcons.Chart, s.pick("Chi ${if (more) "nhiều" else "ít"} hơn ${abs(percent)}%", "Spending is ${abs(percent)}% ${if (more) "higher" else "lower"}"), money.full(abs(change)),
+            EfIcons.Chart, s.pick("Chi ${if (more) "nhiều" else "ít"} hơn ${abs(percent)}%", "Spending is ${abs(percent)}% ${if (more) "higher" else "lower"}"), money.beside(abs(change)),
         )) else {
             val label = s.categoryLabel(driver.label)
             add(Note(
                 efCategoryIcon(driver.label), s.pick("$label ${if (more) "tăng" else "giảm"} nhiều nhất", "$label ${if (more) "rose" else "fell"} the most"),
-                money.full(abs(driver.amount - (driver.previous ?: 0)), if (more) "+" else ""), open = category(driver.label),
+                money.beside(abs(driver.amount - (driver.previous ?: 0)), if (more) "+" else ""), open = category(driver.label),
             ))
         }
     }
@@ -622,22 +621,19 @@ internal fun notes(data: Analysis, budget: BudgetStatus?, s: AppStrings, money: 
     }
     val everyday = data.weekdays.values.sum() / 7
     data.weekdays.maxByOrNull { it.value }?.takeIf { everyday > 0 && it.value * 2 >= everyday * 3 }?.let { (day, average) ->
-        add(Note(EfIcons.Calendar, weekdayName(day, s).let { s.pick("$it là ngày tốn nhất", "$it costs the most") }, money.full(average), open = weekdays))
+        add(Note(EfIcons.Calendar, weekdayName(day, s).let { s.pick("$it là ngày tốn nhất", "$it costs the most") }, money.beside(average), open = weekdays))
     }
     data.merchants.filter { it.count >= 5 && it.amount / it.count <= data.stats.medianTicket }.maxByOrNull(MerchantSpending::amount)?.let {
         add(Note(EfIcons.Coins, s.pick("${it.name}: nhỏ, nhiều lần", "${it.name}: small but frequent"), s.pick("${it.count} lần", "${it.count} times"), open = place(it.name)))
     }
     data.categories.firstOrNull { it.label == OTHER }?.takeIf { it.amount * 5 >= data.charts.expenses }?.let {
-        add(Note(EfIcons.Empty, s.pick("Nhiều khoản chưa phân loại", "Many entries are uncategorized"), money.full(it.amount), open = category(OTHER)))
+        add(Note(EfIcons.Empty, s.pick("Nhiều khoản chưa phân loại", "Many entries are uncategorized"), money.beside(it.amount), open = category(OTHER)))
     }
 }
 
 @Composable
-private fun NoteBar(note: Note) {
-    val tail = EfIcons.ChevronRight.takeIf { note.open != null }
-    if (note.alarm) EfBar(note.title, icon = note.icon, tail = tail, onClick = note.open) { AlarmFigure(note.figure) }
-    else EfBar(note.title, icon = note.icon, amount = note.figure, tail = tail, onClick = note.open)
-}
+private fun NoteBar(note: Note) =
+    if (note.alarm) EfBar(note.title, icon = note.icon) { AlarmFigure(note.figure) } else SentenceBar(note.title, note.figure, note.icon, onClick = note.open)
 
 /** An amount at the end of a bar, red while it is beyond a limit. */
 @Composable
@@ -661,18 +657,19 @@ private fun ForecastBar(r: Report, forecast: Forecast) {
     var open by rememberSaveable { mutableStateOf(false) }
     val gap = budget?.let { forecast.total - it.limit }
     val total = "≈" + moneyText(forecast.total, r.data.currency)
+    val figure = if (gap == null) Figures(r.data.currency, approx = true).beside(forecast.total) else money.beside(abs(gap))
+    val room = rememberBarRoom()
+    val title = when {
+        gap == null -> s.pick("Cuối tháng khoảng", "Month end, about")
+        gap > 0 -> s.pick("Cuối tháng vượt hạn mức", "Month ends over limit")
+        else -> s.pick("Cuối tháng còn dư", "Left at month end")
+    }
+    val state = Modifier.semantics { stateDescription = if (open) s.pick("Đang mở", "Expanded") else s.pick("Đang đóng", "Collapsed") }
+    val caret = if (open) EfIcons.CaretUp else EfIcons.CaretDown
     Column {
-        EfBar(
-            when {
-                gap == null -> s.pick("Cuối tháng khoảng", "Month end, about")
-                gap > 0 -> s.pick("Cuối tháng vượt hạn mức", "Month ends over limit")
-                else -> s.pick("Cuối tháng còn dư", "Left at month end")
-            },
-            Modifier.semantics { stateDescription = if (open) s.pick("Đang mở", "Expanded") else s.pick("Đang đóng", "Collapsed") },
-            icon = EfIcons.Target, selected = true, onClick = { open = !open },
-        ) {
-            AlarmFigure(if (gap == null) total else money.full(abs(gap)), selected = true, alarm = gap != null && gap > 0, icon = if (open) EfIcons.CaretUp else EfIcons.CaretDown)
-        }
+        if (room.forTitle(title, figure)) EfBar(title, state, EfIcons.Target, selected = true, onClick = { open = !open }) {
+            AlarmFigure(figure, selected = true, alarm = gap != null && gap > 0, icon = caret)
+        } else Tile(title, state, EfIcons.Target, amount = figure, tail = caret, selected = true, wide = true, height = 56.dp) { open = !open }
         if (open) Column(Modifier.padding(top = 4.dp, bottom = 2.dp), Arrangement.spacedBy(2.dp)) {
             Part(s.pick("Đã chi", "Spent so far"), money.full(forecast.spent))
             if (forecast.bills > 0) Part(s.pick("Khoản định kỳ còn đến hạn", "Recurring bills still due"), money.full(forecast.bills))
@@ -710,10 +707,10 @@ private fun LeftOutBars(r: Report) {
     val s = LocalStrings.current
     r.data.leftOut.forEach { row ->
         val now = if (row.income == 0L && row.spent != 0L) moneyText(row.spent, row.currency) else parts(row.spent, row.income, row.currency, s)
-        EfBar(
+        SentenceBar(
             if (now.isEmpty()) s.pick("Kỳ trước thiếu ${row.currency}: chưa có tỷ giá", "${row.currency} missing before: no rate yet")
             else s.pick("Chưa tính $now: thiếu tỷ giá", "Not counting $now: no rate"),
-            icon = EfIcons.Warning, amount = s.pick("Nhập", "Enter"), tail = EfIcons.ChevronRight, onClick = { r.act.rate(row.currency) },
+            s.pick("Nhập", "Enter"), EfIcons.Warning, onClick = { r.act.rate(row.currency) },
         )
     }
 }
@@ -731,8 +728,8 @@ private fun TopCategory(r: Report) {
     val s = LocalStrings.current
     val top = r.data.categories.first()
     val total = r.data.charts.expenses
-    Box(Modifier.efBleed().fillMaxWidth().height(172.dp).efSlab(.58f, .37f, mirrored = true)) {
-        Icon(efCategoryIcon(top.label), null, Modifier.offset(14.dp, 8.dp).size(134.dp), EfFill.ink)
+    Box(Modifier.efBleed().fillMaxWidth().height(172.dp + 100.dp * (LocalDensity.current.fontScale - 1).coerceIn(0f, 1f)).efSlab(.58f, .37f, mirrored = true)) {
+        Icon(efCategoryIcon(top.label), null, Modifier.offset(14.dp, 26.dp).size(134.dp), EfFill.ink)
         Box(Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 20.dp).fillMaxWidth(.37f), Alignment.TopEnd) {
             EfNumber("${(top.amount.toDouble() / total * 100).roundToInt()}%", s.categoryLabel(top.label).uppercase(), size = 84.dp)
         }
@@ -763,16 +760,18 @@ private fun Shares(r: Report) {
     var by by rememberSaveable { mutableIntStateOf(0) }
     val names = listOf(s.pick("Danh mục", "Category"), s.pick("Nơi chi", "Place"), s.pick("Cách trả", "Paid with"))
     Column {
-        EfSegmented(names, by, { by = it }, s.pick("Chia theo", "Split by"), Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        BoxWithConstraints(Modifier.padding(vertical = 12.dp)) {
+            Fitted(names, maxWidth / names.size - 32.dp) { EfSegmented(names, by, { by = it }, s.pick("Chia theo", "Split by"), Modifier.fillMaxWidth()) }
+        }
         if (data.net != total) Quietly(money.full(data.refunds).let { s.pick("Trước khi trừ $it hoàn tiền.", "Before $it in refunds.") }, Modifier.padding(bottom = 8.dp))
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(12.dp)) {
             Quietly(if (by == 1) s.pick("Nơi chi nhiều nhất", "Costliest places") else names[by])
-            Quietly(when {
-                by == 1 -> s.pick("Số lần × mỗi lần · đã chi", "Visits × each · spent")
-                by == 2 -> s.pick("Tỉ lệ · đã chi", "Share · spent")
-                data.previousNet == null -> s.pick("đã chi", "spent")
-                else -> versus(r.window, s) + s.pick(" · đã chi", " · spent")
-            })
+            Text(when {
+                by == 1 -> s.pick("Số lần × mỗi lần\u00a0· đã\u00a0chi", "Visits × each\u00a0· spent")
+                by == 2 -> s.pick("Tỉ lệ\u00a0· đã\u00a0chi", "Share\u00a0· spent")
+                data.previousNet == null -> s.pick("đã\u00a0chi", "spent")
+                else -> versus(r.window, s) + s.pick("\u00a0· đã\u00a0chi", "\u00a0· spent")
+            }, Modifier.weight(1f), color = Ef.colors.textMuted, style = EfType.ui, textAlign = TextAlign.End)
         }
         Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
             if (by == 0) {
@@ -812,12 +811,12 @@ private fun ShareBar(
     r: Report, title: String, note: String, amount: Long, most: Long, marked: Boolean, icon: ImageVector? = null, lead: String? = null, onClick: (() -> Unit)?,
 ) {
     val s = LocalStrings.current
-    val fits = rememberNoteFit()
+    val room = rememberBarRoom()
     val sum = r.money.full(amount)
     val part = amount.toFloat() / most
     EfBar(
         title, Modifier.semantics { stateDescription = shareText(amount, r.data.charts.expenses, s) }.then(if (marked) Modifier else Modifier.barLength(part, Ef.colors.borderControl)),
-        icon, lead, note.takeIf { it.isNotEmpty() && fits(title, it, sum) }, sum, selected = marked, progress = part.takeIf { marked }, onClick = onClick,
+        icon, lead, note.takeIf { it.isNotEmpty() && room.forNote(title, it, sum) }, sum, selected = marked, progress = part.takeIf { marked }, onClick = onClick,
     )
 }
 
@@ -839,9 +838,8 @@ private fun MonthDays(r: Report) {
     val day = point.period.start
     Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
         SpendingCalendar(days, r.window.today, day, r.money) { picked = it.toString() }
-        EfBar(
-            "${weekdayName(day.dayOfWeek, s)} · ${s.txCount(point.count)}", lead = "${day.dayOfMonth}", amount = r.money.full(point.amount), tail = EfIcons.ChevronRight,
-            selected = true, onClick = { r.act.openDay(day.toString()) },
+        SentenceBar(
+            "${weekdayName(day.dayOfWeek, s)} · ${s.txCount(point.count)}", r.money.full(point.amount), lead = "${day.dayOfMonth}", selected = true, onClick = { r.act.openDay(day.toString()) },
         )
     }
 }
@@ -853,8 +851,9 @@ private fun Weekdays(r: Report, explain: () -> Unit) {
     var picked by rememberSaveable(r.from, r.window.range) { mutableIntStateOf(-1) }
     val index = picked.takeIf { it in rows.indices } ?: rows.indices.maxBy { rows[it].value }
     val weeks = (r.days / 7).coerceIn(4, 8)
+    val narrow = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 330
     Column {
-        EfSection(s.pick("Thứ nào tốn nhất?", "Costliest weekday?"), action = s.pick("Trung bình $weeks tuần", "Average of $weeks weeks"), onAction = explain)
+        EfSection(s.pick("Thứ nào tốn nhất?", "Costliest weekday?"), action = if (narrow) s.pick("$weeks tuần", "$weeks weeks") else s.pick("Trung bình $weeks tuần", "Average of $weeks weeks"), onAction = explain)
         AmountColumns(rows.map { (day, average) ->
             AmountColumn(s.shortWeekday(day), average, r.money.whole(average), "${weekdayName(day, s)}: ${r.money.full(average)}")
         }, index, 108.dp, Modifier.padding(top = 4.dp)) { picked = it }
@@ -866,17 +865,16 @@ private fun Numbers(r: Report, explain: () -> Unit) {
     val s = LocalStrings.current
     val money = r.money
     val stats = r.data.stats
-    val fits = rememberNoteFit()
     Column {
         EfSection(s.pick("Con số", "In numbers"), action = s.pick("Giải thích", "Explain"), onAction = explain)
         Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
             Stats(s.pick("Trung bình mỗi ngày", "Average per day") to money.full(stats.perDay), s.pick("Một khoản điển hình", "A typical entry") to money.full(stats.medianTicket))
             Stats(s.pick("Số khoản chi", "Expenses") to "${stats.count}", s.pick("Ngày không chi", "Days without spending") to "${stats.noSpendDays}")
             stats.largest?.let {
-                val title = s.pick("Lớn nhất: ${it.entry.merchant}", "Largest: ${it.entry.merchant}")
-                val sum = money.full(it.amount)
-                val date = LocalDate.parse(it.entry.date).format(dayMonth)
-                EfBar(title, icon = efCategoryIcon(it.entry.category), note = date.takeIf { note -> fits(title, note, sum) }, amount = sum)
+                SentenceBar(
+                    s.pick("Lớn nhất: ${it.entry.merchant}", "Largest: ${it.entry.merchant}"), money.full(it.amount), efCategoryIcon(it.entry.category),
+                    note = LocalDate.parse(it.entry.date).format(dayMonth),
+                )
             }
         }
     }
@@ -957,12 +955,20 @@ private fun FlowPlate(r: Report) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val onSlab = edge(12.dp + tall) - 20.dp
     val beside = width - 28.dp - edge(12.dp)
     val yellow = onSlab >= wide || onSlab >= beside
-    // The number that is left stays clear of the edge as well, on the side with more room.
+    // What is left stands on the part that is left. Where that is too narrow it cuts a corner out of the yellow; the upper edge still shows the share.
+    val numberTop = height - 98.dp
     val free = width - 30.dp - edge(height - 88.dp)
-    val covered = edge(height - 41.dp) - 34.dp
-    val outside = share < 1f && (free >= 120.dp || free >= covered)
+    val corner = share < 1f && free < 120.dp
+    var number by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxWidth().height(height).drawWithCache {
-        val slab = Path().apply { moveTo(0f, 0f); lineTo(edge(0.dp).toPx(), 0f); lineTo(edge(height).toPx(), size.height); lineTo(0f, size.height); close() }
+        val from = edge(numberTop).toPx()
+        val cut = size.width - 32.dp.toPx() - number
+        val slab = Path().apply {
+            moveTo(0f, 0f); lineTo(edge(0.dp).toPx(), 0f)
+            if (corner && cut < from) { lineTo(from, numberTop.toPx()); lineTo(cut, numberTop.toPx()); lineTo(cut - .18f * size.width / size.height * 98.dp.toPx(), size.height) }
+            else lineTo(edge(height).toPx(), size.height)
+            lineTo(0f, size.height); close()
+        }
         val hatch = (this as Density).efHatch(Color.Black.copy(alpha = .12f))
         onDrawBehind {
             drawRect(colors.bar)
@@ -978,9 +984,9 @@ private fun FlowPlate(r: Report) = BoxWithConstraints(Modifier.fillMaxWidth()) {
         }
         EfNumber(
             r.money.full(abs(data.left)), if (short) s.pick("CHI NHIỀU HƠN THU", "SPENT BEYOND INCOME") else s.pick("CÒN LẠI", "LEFT OVER"),
-            Modifier.align(if (outside || share == 1f) Alignment.BottomEnd else Alignment.BottomStart).padding(start = 22.dp, end = 18.dp, bottom = 18.dp)
-                .widthIn(max = if (share == 1f) width - 40.dp else if (outside) free else covered),
-            size = 58.dp, tone = if (outside) EfNumberTone.Plain else EfNumberTone.OnSlab,
+            Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp).widthIn(max = if (share == 1f) width - 40.dp else if (corner) width * .6f else free)
+                .onSizeChanged { number = it.width },
+            size = 58.dp, tone = if (share < 1f) EfNumberTone.Plain else EfNumberTone.OnSlab,
             chip = if (short) EfFill.dangerDeep else Color.Unspecified, onChip = if (short) EfFill.white else Color.Unspecified,
         )
     }
@@ -1013,8 +1019,8 @@ private fun FlowRows(r: Report, earning: Boolean) = Column {
             Compared(EfIcons.ArrowUp, s.pick("Tiền ra", "Money out"), data.previousNet?.let(money::brief), money.full(data.net))
             Compared(EfIcons.Wallet, s.pick("Còn lại", "Left over"), data.previousLeft?.let(money::brief), money.full(data.left))
         }
-        if (data.refunds > 0) EfBar(s.pick("Hoàn tiền, đã trừ ở tiền ra", "Refunds, already off money out"), icon = EfIcons.Undo, amount = money.full(data.refunds))
-        if (data.topups.isNotEmpty()) EfBar(s.pick("Nạp thẻ, không tính thu chi", "Top-ups, neither in nor out"), icon = EfIcons.CreditCard, amount = amountsText(data.topups))
+        if (data.refunds > 0) SentenceBar(s.pick("Hoàn tiền, đã trừ ở tiền ra", "Refunds, deducted"), money.full(data.refunds), EfIcons.Undo)
+        if (data.topups.isNotEmpty()) SentenceBar(s.pick("Nạp thẻ, không tính thu chi", "Top-ups, not counted"), amountsText(data.topups), EfIcons.CreditCard)
     }
 }
 
@@ -1022,10 +1028,10 @@ private fun FlowRows(r: Report, earning: Boolean) = Column {
 @Composable
 private fun Compared(icon: ImageVector, title: String, before: String?, now: String, ink: Color = Ef.colors.text, onClick: (() -> Unit)? = null) {
     val quiet = Ef.colors.textMuted
-    val fits = rememberNoteFit()
+    val room = rememberBarRoom()
     EfBar(title, icon = icon, onClick = onClick) {
         Row(Modifier.padding(end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (before != null && fits(title, "$before »", now)) {
+            if (before != null && room.forNote(title, "$before »", now)) {
                 Text(before, color = quiet, style = EfType.ui.tabular(), maxLines = 1)
                 Icon(EfIcons.ChevronDouble, null, Modifier.size(12.dp), quiet)
             }
@@ -1040,7 +1046,7 @@ private fun Bills(r: Report) = Column {
     val money = r.money
     val today = r.window.today
     val bills = r.data.recurring.sortedBy(Recurring::next)
-    val fits = rememberNoteFit()
+    val room = rememberBarRoom()
     val monthly = money.full(bills.sumOf(Recurring::monthly))
     val yearly = money.full(bills.sumOf(Recurring::yearly))
     EfSection(s.pick("Khoản định kỳ", "Recurring bills"), count = s.pick("$monthly mỗi tháng", "$monthly a month"))
@@ -1053,7 +1059,7 @@ private fun Bills(r: Report) = Column {
             }
             val sum = money.full(bill.amount)
             EfBar(
-                bill.name, lead = bill.next.format(dayMonth), note = note.takeIf { fits(bill.name, it, sum) }, amount = sum, selected = i == 0,
+                bill.name, lead = bill.next.format(dayMonth), note = note.takeIf { room.forNote(bill.name, it, sum) }, amount = sum, selected = i == 0,
                 onClick = { r.act.journal(JournalFilter(query = bill.name)) },
             )
         }
@@ -1075,7 +1081,7 @@ private fun CountingSheet(
     if (foreign.isNotEmpty()) {
         val title = s.pick("Loại tiền", "Currency")
         val options = view.currencies + ALL
-        val names = view.currencies + (s.pick("Tất cả", "All") + " ≈ ${unitOf(view.currency)}")
+        val names = view.currencies + (s.pick("Tất cả", "All") + " ≈\u00a0${unitOf(view.currency)}")
         EfSection(title, above = 0.dp)
         if (options.size <= 4) EfSegmented(names, options.indexOf(chosen), { choose(options[it]) }, title, Modifier.fillMaxWidth(), EfSize.Large)
         else EfSelect(s.pick("Tính bằng", "Count in"), options.zip(names) { code, name -> EfOption(code, name) }, chosen, choose)

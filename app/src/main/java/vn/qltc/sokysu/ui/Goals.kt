@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.util.Currency
@@ -233,13 +234,13 @@ private fun Sum(name: String, amount: String, note: String = "") = Row(Modifier.
 private fun LimitBar(budget: BudgetStatus, title: String, icon: ImageVector?, selected: Boolean = false, edit: () -> Unit) {
     val s = LocalStrings.current
     val money = budget.figures()
-    val left = money.full(abs(budget.remaining))
+    val left = money.beside(abs(budget.remaining))
     val figure = if (budget.over) s.pick("Vượt $left", "$left over") else s.pick("Còn $left", "$left left")
     val ratio = "${money.brief(budget.spent)} / ${Figures(budget.goal.currency).brief(budget.limit).removeSuffix(",00")}"
-    val fits = rememberNoteFit()(title, ratio, figure)
+    val fits = rememberBarRoom().forNote(title, ratio, figure, keep = 120.dp)
     Column(Modifier.padding(bottom = 12.dp)) {
         EfBar(
-            title, icon = icon, lead = moneyText(0, budget.goal.currency).substringAfterLast(' ').takeIf { icon == null }, note = ratio.takeIf { fits }, selected = selected, onClick = edit,
+            title, icon = icon, lead = if (icon == null) unitOf(budget.goal.currency) else null, note = ratio.takeIf { fits }, selected = selected, onClick = edit,
         ) { AlarmFigure(figure, selected, alarm = budget.over) }
         LimitGauge(budget)
         listOfNotNull(
@@ -277,10 +278,12 @@ fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, to
         )
         UnderHero(if (low) 116.dp else 150.dp, Modifier.weight(1f), hero = {
             BoxWithConstraints(Modifier.padding(horizontal = EfSpace.gutter), propagateMinConstraints = true) {
-                val flat = maxHeight < 150.dp
+                val above = if (maxHeight < 150.dp) 12.dp else 20.dp
+                // As large as fits between the header and the line at the foot.
+                val digits = ((maxHeight - above - 63.dp) / .8f).coerceIn(48.dp, 92.dp)
                 val picture = minOf(128.dp, maxHeight - 12.dp)
                 SlabHero(
-                    0.dp, .76f, .54f, at = DpOffset(24.dp, if (flat) 12.dp else 20.dp), startWidth = .62f,
+                    0.dp, .76f, .54f, at = DpOffset(24.dp, above), startWidth = .62f,
                     end = { Icon(if (goal.overall) EfIcons.Target else efCategoryIcon(category), null, Modifier.padding(end = 4.dp).size(picture), EfFill.ink) },
                     foot = {
                         // A limit is stored per currency, so an existing one keeps its own.
@@ -290,14 +293,14 @@ fun GoalForm(model: LedgerModel, state: Snapshot, view: Overview, goal: Goal, to
                 ) {
                     EfNumber(
                         typedText(amount, currency), s.pick("MỖI THÁNG", "A MONTH").let { if (goal.overall || !existing) it else "${s.categoryLabel(category).uppercase()} · $it" },
-                        size = if (flat) 60.dp else 92.dp, ink = if (amount.isEmpty()) Ef.colors.textMuted else Color.Unspecified,
+                        size = digits, ink = if (amount.isEmpty()) Ef.colors.textMuted else Color.Unspecified,
                     )
                 }
             }
         }) {
             Column(Modifier.padding(horizontal = EfSpace.gutter)) {
                 if (!goal.overall && !existing) Box(Modifier.padding(top = 10.dp)) { CategoryGrid(category) { category = it } }
-                EfSection(s.pick("Mức gợi ý", "Suggested levels"), action = usual?.let(money::full)?.let { s.pick("Thường chi $it", "Usually $it") }, above = if (low) 10.dp else 14.dp)
+                EfSection(s.pick("Mức gợi ý", "Suggestions"), action = usual?.let(money::full)?.let { s.pick("Thường chi $it", "Usually $it") }, above = if (low) 10.dp else 14.dp)
                 if (usual == null) Box(
                     Modifier.fillMaxWidth().heightIn(min = 82.dp).efHatch(Ef.colors.hatch).efRim(Ef.colors.barRim).padding(horizontal = 16.dp, vertical = 8.dp), Alignment.CenterStart,
                 ) {

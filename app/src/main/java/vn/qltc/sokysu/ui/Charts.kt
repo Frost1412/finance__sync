@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -56,6 +58,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -77,11 +80,14 @@ import kotlin.math.roundToLong
 import vn.qltc.sokysu.data.Forecast
 import vn.qltc.sokysu.data.SpendingPoint
 import vn.qltc.sokysu.data.compactMoney
+import vn.qltc.sokysu.data.decimal
 import vn.qltc.sokysu.data.fractionDigits
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.niceStep
 import vn.qltc.sokysu.ui.ef.Ef
+import vn.qltc.sokysu.ui.ef.EfBar
 import vn.qltc.sokysu.ui.ef.EfFill
+import vn.qltc.sokysu.ui.ef.EfIcons
 import vn.qltc.sokysu.ui.ef.EfSpace
 import vn.qltc.sokysu.ui.ef.EfSurface
 import vn.qltc.sokysu.ui.ef.EfType
@@ -91,7 +97,12 @@ import vn.qltc.sokysu.ui.ef.efHatch
 import vn.qltc.sokysu.ui.ef.efStyle
 import vn.qltc.sokysu.ui.ef.tabular
 
-private val DECIMALS = Regex(",0+(?= )")
+/** `moneyText` keeps a number and its sign together with this space. */
+private const val GAP = '\u00a0'
+private val DECIMALS = Regex(",0+(?=$GAP)")
+
+/** "€", "₫" or a code where the currency has no sign of its own. */
+internal fun unitOf(currency: String) = moneyText(0, currency).substringAfterLast(GAP)
 
 /** Amounts of one currency in every length this page needs, each marked once it rests on an exchange rate. */
 internal class Figures(val currency: String, approx: Boolean = false) {
@@ -108,7 +119,10 @@ internal class Figures(val currency: String, approx: Boolean = false) {
         return exact((amount.toDouble() / unit).roundToLong() * unit)
     }
     /** Second in a line that already carries the currency; from a million on "1,3 tr". */
-    fun brief(amount: Long) = moneyText(amount, currency).substringBeforeLast(' ').replace('-', '−').let { mark + if (it.length > 8) compactMoney(amount, currency) else it }
+    fun brief(amount: Long) = if (vast(amount)) mark + (if (amount < 0) "−" else "") + compactMoney(abs(amount), currency) else full(amount).substringBeforeLast(GAP)
+    /** Beside a sentence that must stay readable: whole up to a million, then "3,1 tr". */
+    fun beside(amount: Long, sign: String = "") = if (vast(amount)) mark + sign + compactMoney(amount, currency) else full(amount, sign)
+    private fun vast(amount: Long) = abs(decimal(amount, currency).toDouble()) >= 1_000_000
     /** Next to a line in a chart. */
     fun short(amount: Long) = exact(amount).takeIf { it.length <= 8 } ?: (mark + compactMoney(amount, currency))
 }
@@ -116,24 +130,46 @@ internal class Figures(val currency: String, approx: Boolean = false) {
 fun shareText(amount: Long, total: Long, s: AppStrings): String =
     (amount.toDouble() / total * 100).let { if (it < 1) s.pick("dưới 1%", "under 1%") else "${it.roundToInt()}%" }
 
-/**
- * Whether a bar has room for a note between its title and its amount. On a small phone or with large text the note has to go
- * first: the title is what tells bars apart.
- */
+/** Tells how much of a one-line bar is left for its words, so that what helps least can go first on a small phone or with large text. */
+internal class BarRoom(private val measurer: TextMeasurer, private val density: Density, private val width: Int) {
+    private fun wide(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
+
+    /** A note may stand beside [title] while at least [keep] of the title, or all of it, can still be read. */
+    fun forNote(title: String, note: String, amount: String, keep: Dp = 72.dp): Boolean = with(density) {
+        (width - 100).dp.toPx() - wide(note, EfType.uiStrong) - wide(amount, EfType.barStrong) >= minOf(wide(title, EfType.bar).toFloat(), keep.toPx())
+    }
+
+    /** Whether all of [title] fits on one line with [amount] and an arrow behind it. */
+    fun forTitle(title: String, amount: String): Boolean = with(density) { (width - 112).dp.toPx() - wide(amount, EfType.barStrong) >= wide(title, EfType.bar) }
+}
+
 @Composable
-internal fun rememberNoteFit(): (title: String, note: String, amount: String) -> Boolean {
+internal fun rememberBarRoom(): BarRoom {
     val measurer = rememberTextMeasurer(48)
     val density = LocalDensity.current
-    val width = LocalConfiguration.current.screenWidthDp.coerceAtMost(680)
-    return remember(measurer, density, width) {
-        { title, note, amount ->
-            fun wide(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
-            with(density) {
-                val room = (width - 32 - 100).dp.toPx() - wide(note, EfType.uiStrong) - wide(amount, EfType.barStrong)
-                room >= minOf(wide(title, EfType.bar).toFloat(), 72.dp.toPx())
-            }
-        }
-    }
+    val width = LocalConfiguration.current.screenWidthDp.coerceAtMost(680) - 32
+    return remember(measurer, density, width) { BarRoom(measurer, density, width) }
+}
+
+/** A bar whose title is a sentence: it takes a second line rather than lose its end. */
+@Composable
+internal fun SentenceBar(
+    title: String, amount: String, icon: ImageVector? = null, lead: String? = null, note: String? = null, selected: Boolean = false, onClick: (() -> Unit)? = null,
+) {
+    val room = rememberBarRoom()
+    val tail = EfIcons.ChevronRight.takeIf { onClick != null }
+    if (room.forTitle(title, amount)) EfBar(title, icon = icon, lead = lead, note = note?.takeIf { room.forNote(title, it, amount, keep = Dp.Infinity) }, amount = amount, tail = tail, selected = selected, onClick = onClick)
+    else Tile(title, icon = icon, lead = lead, amount = amount, tail = tail, selected = selected, wide = true, height = if (selected) 56.dp else 48.dp, onClick = onClick)
+}
+
+/** Shrinks text just enough for the widest of [words] to fit into [room]; larger text would break a word in two. */
+@Composable
+internal fun Fitted(words: List<String>, room: Dp, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val widest = words.maxOf { measurer.measure(it, EfType.uiStrong, softWrap = false).size.width }
+    val fit = (with(density) { room.toPx() } / widest * .96f).coerceAtMost(1f)
+    CompositionLocalProvider(LocalDensity provides if (fit == 1f) density else Density(density.density, density.fontScale * fit), content = content)
 }
 
 /**
@@ -150,13 +186,15 @@ internal fun SlabHero(
 ) {
     var edge by remember { mutableStateOf(Offset.Zero) }
     val ink = if (slabAtStart) Ef.colors.text else EfFill.ink
-    Layout(
+    val density = LocalDensity.current
+    // The number is large as it is; words grown to the full text setting would only push the edge over it.
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) { Layout(
         contents = listOf(start, end, foot, @Composable {
             // Read aloud as one sentence.
             lines.forEachIndexed { index, line ->
                 Text(
                     line, Modifier.clearAndSetSemantics { if (index == 0) contentDescription = spoken }, color = ink,
-                    style = if (index == strong) EfType.figure.tabular() else EfType.ui.tabular(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = if (index == strong) EfType.figure.tabular() else EfType.ui.tabular(), textAlign = TextAlign.End, maxLines = if (index == strong) 1 else 2, overflow = TextOverflow.Ellipsis,
                 )
             }
         }),
@@ -179,17 +217,19 @@ internal fun SlabHero(
         val block = texts.sumOf { it.height }
         fun rows(tall: Int): List<Int> { var y = tall - side - block; return texts.map { text -> y.also { y += text.height } } }
         fun edge(tall: Int): Offset? {
-            // The label at the foot of a number carries its own ground; only the digits must not be crossed.
+            // The label at the foot of a number is paper on the page and may touch the slab; black on the slab it may not leave it.
             val before = listOfNotNull(
-                Offset(left + main.width + gap, top + main.height - 23.dp.toPx()), low?.let { Offset(side + it.width + gap, tall.toFloat()) },
+                Offset(left + main.width + gap, top + main.height - if (slabAtStart) 0f else 23.dp.toPx()), low?.let { Offset(side + it.width + gap, tall.toFloat()) },
             )
             val after = rows(tall).mapIndexed { i, y -> Offset(width - side - texts[i].width - gap, y.toFloat()) }
             return slant(width * from, width * to, tall.toFloat(), before, after)
         }
         var tall = maxOf(height.roundToPx(), constraints.minHeight)
-        val drawn = edge(tall) ?: run {
+        var drawn = edge(tall)
+        if (drawn == null && !constraints.hasFixedHeight) {
             tall = maxOf(tall, top + main.height + 8.dp.roundToPx() + block + side)
-            edge(tall)
+            drawn = edge(tall)
+            repeat(8) { if (drawn == null) { tall += 10.dp.roundToPx(); drawn = edge(tall) } }
         }
         edge = drawn ?: (left + main.width + gap).coerceAtLeast(width * from).let { Offset(it, it - width * (from - to)) }
         val places = rows(tall)
@@ -199,13 +239,13 @@ internal fun SlabHero(
             low?.place(side, tall - low.height)
             texts.forEachIndexed { i, text -> text.place(width - side - text.width, places[i]) }
         }
-    }
+    } }
 }
 
 /** The line nearest to the drawn one with every point of [before] on its left and every point of [after] on its right, or null. */
 private fun slant(from: Float, to: Float, height: Float, before: List<Offset>, after: List<Offset>): Offset? {
     val drawn = (from - to) / height
-    for (step in 0..20) for (lean in listOf(drawn * (1 + step * .08f), drawn * (1 - step * .045f))) {
+    for (step in 0..60) for (lean in listOf(drawn + step * .05f, drawn * (1 - step * .015f))) {
         val least = before.maxOfOrNull { it.x + lean * it.y } ?: Float.NEGATIVE_INFINITY
         val most = after.minOfOrNull { it.x + lean * it.y } ?: Float.POSITIVE_INFINITY
         if (least <= most) return (from + (lean - drawn) * height / 2).coerceIn(least, most).let { Offset(it, it - lean * height) }
@@ -280,15 +320,15 @@ private val FIGURE = efStyle(14, 22, FontWeight.Bold).tabular()
 @Composable
 internal fun PaceKey(now: Pair<String, String>, before: Pair<String, String>?, day: String, modifier: Modifier = Modifier) = FlowRow(
     // The chart says the same in one sentence.
-    modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.SpaceBetween, Arrangement.spacedBy(2.dp),
+    modifier.fillMaxWidth().clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(2.dp),
 ) {
     LineKey(EfFill.slab, now, rim = true)
     before?.let { LineKey(Ef.colors.borderControl, it, rim = false) }
-    Text(day, Modifier.padding(start = 8.dp), color = Ef.colors.textMuted, style = EfType.ui.tabular(), maxLines = 1)
+    Text(day.replace(' ', GAP), Modifier.weight(1f), color = Ef.colors.textMuted, style = EfType.ui.tabular(), textAlign = TextAlign.End, maxLines = 1)
 }
 
 @Composable
-private fun LineKey(color: Color, text: Pair<String, String>, rim: Boolean) = Row(Modifier.padding(end = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+private fun LineKey(color: Color, text: Pair<String, String>, rim: Boolean) = Row(Modifier.padding(end = 9.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     val colors = Ef.colors
     Spacer(Modifier.size(14.dp, 4.dp).drawBehind {
         val dp = 1.dp.toPx()

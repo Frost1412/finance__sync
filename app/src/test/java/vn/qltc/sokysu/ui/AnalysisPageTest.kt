@@ -2,6 +2,8 @@ package vn.qltc.sokysu.ui
 
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,9 +13,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -22,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.DashboardRange
@@ -106,13 +112,37 @@ class AnalysisPageTest : AppShots() {
         Exchange(listOf(Rate("EUR", "1", "VND", "27500", "2026-12-20")), "VND"),
     )
 
+    private lateinit var screen: ComponentActivity
+
+    /** Measures what changed since the last frame. Without a picture being taken nothing asks for that here, and new list items would stay unseen. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun fresh() {
+        fun composed(view: View): List<RootForTest> =
+            (if (view is RootForTest) listOf(view) else emptyList()) + if (view is ViewGroup) (0 until view.childCount).flatMap { composed(view.getChildAt(it)) } else emptyList()
+        (listOf(screen.window.decorView) + ShadowDialog.getShownDialogs().filter { it.isShowing }.map { it.window!!.decorView }).flatMap(::composed).forEach { it.measureAndLayoutForTest() }
+    }
+
+    /** Amounts hold their sign with a space that does not break. */
+    private fun kept(text: String) = text.replace(Regex("(?<=\\d) (?=[€$₫])"), "\u00a0")
+    private fun look(text: String): Boolean { fresh(); return sees(kept(text)) }
+    private fun tap(text: String) { fresh(); press(kept(text)); fresh() }
+    /** Presses keys by their whole face, since "7" is also part of many amounts. */
+    private fun type(vararg keys: String) = keys.forEach { key ->
+        fresh()
+        nodes().first { SemanticsActions.OnClick in it.config && it.words() == key }.config[SemanticsActions.OnClick].action!!()
+        settle(100)
+    }
+    private fun wait(ready: () -> Boolean) = await { fresh(); ready() }
+
     private val heard = mutableListOf<String>()
     private val act = AnalysisActions(
         { heard += "add" }, { heard += "day $it" }, { heard += "card $it" }, { heard += "entry ${it.entryId}" },
         { heard += "journal ${it.query}|${it.category}|${it.flow}|${it.from}|${it.to}" }, { heard += "rate $it" },
     )
 
-    private fun page(dark: Boolean, lang: AppLang, content: @Composable () -> Unit): ComponentActivity = show(dark, lang) {
+    private fun put(dark: Boolean, lang: AppLang, content: @Composable () -> Unit) = show(dark, lang, content).also { screen = it }
+
+    private fun page(dark: Boolean, lang: AppLang, content: @Composable () -> Unit): ComponentActivity = put(dark, lang) {
         val s = LocalStrings.current
         val tabs = listOf(EfTab(s.tabDashboard, EfIcons.Home), EfTab(s.tabJournal, EfIcons.Bill), EfTab(s.pick("Phân tích", "Analysis"), EfIcons.Chart), EfTab(s.tabCards, EfIcons.CreditCard))
         EfScreen(bottomBar = { EfNavBar(tabs, 2, {}, EfTab(s.pick("Ghi", "Log"), EfIcons.Plus), {}) }) { Box(Modifier.fillMaxSize()) { content() } }
@@ -123,24 +153,24 @@ class AnalysisPageTest : AppShots() {
             var own by remember { mutableStateOf(true) }
             AnalysisScreen(state, remember { overview(state, lang) }, today, own, { own = it }, remember { GuideStore(app) }, act)
         }
-        if (state.activeEntries.isNotEmpty()) await { nodes().any { node -> listOf("ĐÃ CHI", "SPENT").any { it in node.words() } } }
+        if (state.activeEntries.isNotEmpty()) wait { nodes().any { node -> listOf("ĐÃ CHI", "SPENT").any { it in node.words() } } }
         return activity
     }
 
     /** Lets the figures of another period arrive, which are worked out on another thread. */
-    private fun turn(text: String, until: String) { press(text); await { sees(until) } }
+    private fun turn(text: String, until: String) { tap(text); wait { look(until) } }
 
     private fun form(state: Snapshot, goal: Goal, dark: Boolean = true, lang: AppLang = AppLang.VI) =
-        show(dark, lang) { GoalForm(remember { LedgerModel(app) }, state, remember { overview(state, lang) }, goal, today) {} }
+        put(dark, lang) { GoalForm(remember { LedgerModel(app) }, state, remember { overview(state, lang) }, goal, today) {} }
 
     private fun tabs(tag: String) {
         shot("$tag-1-tong-quan")
-        press("Tiền đi đâu"); shot("$tag-2-danh-muc")
-        press("Nơi chi"); shot("$tag-3-noi-chi")
-        press("Cách trả"); shot("$tag-4-cach-tra")
-        press("Nhịp chi"); shot("$tag-5-nhip-chi")
-        press("Vào và ra"); shot("$tag-6-vao-ra")
-        press("Tổng quan")
+        tap("Tiền đi đâu"); shot("$tag-2-danh-muc")
+        tap("Nơi chi"); shot("$tag-3-noi-chi")
+        tap("Cách trả"); shot("$tag-4-cach-tra")
+        tap("Nhịp chi"); shot("$tag-5-nhip-chi")
+        tap("Vào và ra"); shot("$tag-6-vao-ra")
+        tap("Tổng quan")
     }
 
     private fun everyScreen(tag: String, dark: Boolean) {
@@ -149,38 +179,38 @@ class AnalysisPageTest : AppShots() {
         turn("Năm", "ĐÃ CHI NĂM NAY"); shot("$tag-7-nam")
         turn("7 ngày", "7 NGÀY QUA"); shot("$tag-7-tuan")
         analysis(young, dark); shot("$tag-8-so-moi")
-        analysis(crowded, dark); press("Cách tính"); shot("$tag-9-cach-tinh")
+        analysis(crowded, dark); tap("Cách tính"); shot("$tag-9-cach-tinh")
         page(dark, AppLang.VI) { GoalsScreen(remember { overview(approved) }, {}, {}, {}) }; shot("$tag-a-muc-tieu")
-        form(approved, Goal("EUR", "Siêu thị", 0), dark); press("Vừa sức"); shot("$tag-b-han-muc")
+        form(approved, Goal("EUR", "Siêu thị", 0), dark); tap("Vừa sức"); shot("$tag-b-han-muc")
     }
 
     private fun stress(tag: String, lang: AppLang = AppLang.VI) {
         fun s(vi: String, en: String) = if (lang == AppLang.VI) vi else en
         analysis(crowded, lang = lang)
         shot("$tag-dong-1")
-        press(s("Tiền đi đâu", "Where to")); shot("$tag-dong-2")
-        press(s("Nơi chi", "Place")); shot("$tag-dong-3")
-        press(s("Nhịp chi", "Rhythm")); shot("$tag-dong-5")
-        press(s("Vào và ra", "In and out")); shot("$tag-dong-6")
-        press(s("Tổng quan", "Overview"))
-        press(s("Cách tính", "What is counted")); press(s("Tất cả", "All")); shot("$tag-dong-9")
-        press(s("Đóng", "Close")); await { sees("≈") }
+        tap(s("Tiền đi đâu", "Where to")); shot("$tag-dong-2")
+        tap(s("Nơi chi", "Place")); shot("$tag-dong-3")
+        tap(s("Nhịp chi", "Rhythm")); shot("$tag-dong-5")
+        tap(s("Vào và ra", "In and out")); shot("$tag-dong-6")
+        tap(s("Tổng quan", "Overview"))
+        tap(s("Cách tính", "What is counted")); tap(s("Tất cả", "All")); shot("$tag-dong-9")
+        tap(s("Đóng", "Close")); wait { look("≈") }
         turn(s("Năm", "Year"), s("ĐÃ CHI NĂM NAY", "SPENT THIS YEAR")); shot("$tag-dong-7")
         page(true, lang) { GoalsScreen(remember { overview(crowded, lang) }, {}, {}, {}) }; shot("$tag-dong-a")
-        form(crowded, Goal("VND", "Ăn uống", 0), lang = lang); press(s("Vừa sức", "Steady")); shot("$tag-dong-b")
+        form(crowded, Goal("VND", "Ăn uống", 0), lang = lang); tap(s("Vừa sức", "Steady")); shot("$tag-dong-b")
         form(crowded, Goal("VND", amount = 15_000_000), lang = lang); shot("$tag-dong-c")
     }
 
     @Test fun asApprovedOnDark() = everyScreen("toi", true)
     @Test fun asApprovedOnLight() = everyScreen("sang", false)
     @Test @Config(qualifiers = "w390dp-h1700dp-xhdpi") fun downToTheEnd() {
-        analysis(approved); press("Cuối tháng"); tabs("dai")
+        analysis(approved); tap("Cuối tháng"); tabs("dai")
         analysis(ledger(whole.filter { it.date >= "2026-12-04" }, limits), dark = false); shot("dai-so-moi-22")
         stress("dai")
     }
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun onASmallPhone() {
         analysis(approved, dark = false); tabs("nho")
-        form(approved, Goal("EUR", "Siêu thị", 0), dark = false); press("Vừa sức"); shot("nho-b-han-muc")
+        form(approved, Goal("EUR", "Siêu thị", 0), dark = false); tap("Vừa sức"); shot("nho-b-han-muc")
         stress("nho")
     }
     @Test @Config(qualifiers = "w360dp-h1700dp-xhdpi") fun withLargeText() {
@@ -192,44 +222,45 @@ class AnalysisPageTest : AppShots() {
 
     @Test fun emptyAndUnusualLedgersStillSaySomething() {
         analysis(ledger(emptyList())); shot("la-trong")
-        press("Ghi khoản đầu tiên")
+        tap("Ghi khoản đầu tiên")
         assertEquals("add", heard.single())
         page(true, AppLang.VI) { GoalsScreen(remember { overview(ledger(emptyList())) }, {}, {}, {}) }; shot("la-trong-muc-tieu")
-        assertTrue(sees("Đặt hạn mức tháng"))
+        assertTrue(look("Đặt hạn mức tháng"))
         // One entry only, no limit, nothing to compare with.
         analysis(ledger(listOf(entry("2026-12-25", "Kiosk 24", 500)))); tabs("la-mot")
         // Spent beyond income, and hardly anything spent of it.
-        analysis(ledger(december + entry("2026-12-01", "Studio Nord", 50_000, "Lương", kind = Kind.INCOME))); press("Vào và ra"); shot("la-vuot-thu")
-        assertTrue(sees("CHI NHIỀU HƠN THU: 205,89 €"))
-        analysis(ledger(december.take(3) + entry("2026-12-01", "Studio Nord", 145_000, "Lương", kind = Kind.INCOME))); press("Vào và ra"); shot("la-chi-it")
-        analysis(ledger(december + entry("2026-12-01", "Studio Nord", 85_000, "Lương", kind = Kind.INCOME))); press("Vào và ra"); shot("la-gan-het")
+        analysis(ledger(december + entry("2026-12-01", "Studio Nord", 50_000, "Lương", kind = Kind.INCOME))); tap("Vào và ra"); shot("la-vuot-thu")
+        assertTrue(look("CHI NHIỀU HƠN THU: 205,89 €"))
+        analysis(ledger(december.take(3) + entry("2026-12-01", "Studio Nord", 145_000, "Lương", kind = Kind.INCOME))); tap("Vào và ra"); shot("la-chi-it")
+        analysis(ledger(december + entry("2026-12-01", "Studio Nord", 85_000, "Lương", kind = Kind.INCOME))); tap("Vào và ra"); shot("la-gan-het")
         // A month with nothing in it still lets one walk back to the others.
-        analysis(ledger(november)); assertTrue(sees("Chưa có giao dịch bằng EUR")); shot("la-thang-trong")
+        analysis(ledger(november)); assertTrue(look("Chưa có giao dịch bằng EUR")); shot("la-thang-trong")
         turn("Kỳ trước", "ĐÃ CHI THÁNG 11"); shot("la-thang-truoc")
         turn("Kỳ sau", "ĐÃ CHI THÁNG NÀY")
         assertFalse(nodes().any { "Kỳ sau" in it.words() })
     }
 
     @Test fun barsOpenWhatIsBehindThem() {
+        analysis(sample)
+        tap("IKEA: lớn khác thường"); assertTrue(heard.last().startsWith("entry demo-"))
         analysis(approved)
-        press("Mua sắm tăng nhiều nhất"); assertEquals("journal |Mua sắm|EXPENSE|2026-12-01|2026-12-25", heard.last())
-        press("Sắp đến hạn: Spotify"); assertEquals("journal Spotify||||", heard.last())
-        press("IKEA: lớn khác thường"); assertTrue(heard.last().startsWith("entry e"))
-        press("Tiền đi đâu"); press("Siêu thị"); assertEquals("journal |Siêu thị|EXPENSE|2026-12-01|2026-12-25", heard.last())
-        press("Nơi chi"); press("Edeka"); assertEquals("journal Edeka|||2026-12-01|2026-12-25", heard.last())
-        press("Cách trả"); press("Revolut"); assertEquals("card revolut", heard.last())
-        press("Nhịp chi"); press("Ngày 5: "); press("Thứ Bảy · 2 giao dịch"); assertEquals("day 2026-12-05", heard.last())
-        press("Vào và ra"); press("Tiền vào"); assertEquals("journal ||INCOME|2026-12-01|2026-12-25", heard.last())
-        press("Vodafone"); assertEquals("journal Vodafone||||", heard.last())
-        press("Tổng quan")
-        turn("7 ngày", "7 NGÀY QUA"); press("Chủ nhật: "); press("Chủ nhật · 1 giao dịch"); assertEquals("day 2026-12-20", heard.last())
-        turn("Năm", "ĐÃ CHI NĂM NAY"); press("Tháng 11: "); turn("Tháng 11 · ", "ĐÃ CHI THÁNG 11")
+        tap("Mua sắm tăng nhiều nhất"); assertEquals("journal |Mua sắm|EXPENSE|2026-12-01|2026-12-25", heard.last())
+        tap("Sắp đến hạn: Spotify"); assertEquals("journal Spotify||||", heard.last())
+        tap("Tiền đi đâu"); tap("Siêu thị"); assertEquals("journal |Siêu thị|EXPENSE|2026-12-01|2026-12-25", heard.last())
+        tap("Nơi chi"); tap("Edeka"); assertEquals("journal Edeka|||2026-12-01|2026-12-25", heard.last())
+        tap("Cách trả"); tap("Revolut"); assertEquals("card revolut", heard.last())
+        tap("Nhịp chi"); tap("Ngày 5: "); tap("Thứ Bảy · 2 giao dịch"); assertEquals("day 2026-12-05", heard.last())
+        tap("Vào và ra"); tap("Tiền vào"); assertEquals("journal ||INCOME|2026-12-01|2026-12-25", heard.last())
+        tap("Vodafone"); assertEquals("journal Vodafone||||", heard.last())
+        tap("Tổng quan")
+        turn("7 ngày", "7 NGÀY QUA"); tap("Chủ nhật: "); tap("Chủ nhật · 1 giao dịch"); assertEquals("day 2026-12-20", heard.last())
+        turn("Năm", "ĐÃ CHI NĂM NAY"); tap("Tháng 11: "); turn("Tháng 11 · ", "ĐÃ CHI THÁNG 11")
     }
 
     @Test fun draggingTheChartReadsAnyDay() {
         val activity = analysis(approved)
         fun chart() = nodes(merged = false).first { "Tổng dồn theo ngày" in it.words() }
-        assertTrue("Đến ngày 25: 705,89 €, tháng trước 453,30 €, hạn mức 800 €" in chart().words())
+        assertTrue(kept("Đến ngày 25: 705,89 €, tháng trước 453,30 €, hạn mức 800 €, cuối tháng khoảng 826,76 €") in chart().words())
         val box = chart().boundsInWindow
         val start = SystemClock.uptimeMillis()
         fun touch(action: Int, part: Float) {
@@ -244,20 +275,20 @@ class AnalysisPageTest : AppShots() {
         shot("keo-bieu-do")
         // A screen reader moves the same mark without a finger on it.
         chart().config[SemanticsActions.SetProgress].action!!(5f); settle()
-        assertTrue("Đến ngày 5: 143,00 €" in chart().words())
+        assertTrue(kept("Đến ngày 5: 143,00 €") in chart().words())
     }
 
     @Test fun countingFollowsTheChoiceOfMoney() {
         analysis(crowded)
-        assertTrue(sees("Chỉ tính VND")); assertFalse(sees("≈"))
-        press("Cách tính"); press("Tất cả"); press("Tổng hóa đơn"); press("Đóng")
-        await { sees("Gộp mọi loại tiền, quy về ₫") && sees("Thiếu tỷ giá USD") }
-        press("Chưa tính 18,00 $"); assertEquals("rate USD", heard.last())
-        press("Cách tính"); assertTrue(sees("1 EUR = 27.500 ₫")); assertTrue(sees("Cùng kỳ tháng trước: chi 9,00 $"))
-        press("1 EUR = 27.500 ₫"); assertEquals("rate EUR", heard.last())
-        assertFalse("Tấm đóng lại trước khi mở màn nhập tỷ giá", sees("Tỷ giá đang dùng"))
-        press("Tiền đi đâu"); assertTrue(sees("hoàn tiền"))
-        press("Vào và ra"); assertTrue(sees("Hoàn tiền, đã trừ ở tiền ra")); assertTrue(sees("Nạp thẻ, không tính thu chi"))
+        assertTrue(look("Chỉ tính VND")); assertFalse(look("≈"))
+        tap("Cách tính"); tap("Tất cả"); tap("Tổng hóa đơn"); tap("Đóng")
+        wait { look("Gộp mọi loại tiền") && look("Thiếu tỷ giá USD") }
+        tap("Chưa tính 18,00 $"); assertEquals("rate USD", heard.last())
+        tap("Cách tính"); assertTrue(look("1 EUR = 27.500 ₫")); assertTrue(look("Cùng kỳ tháng trước: chi 9,00 $"))
+        tap("1 EUR = 27.500 ₫"); assertEquals("rate EUR", heard.last())
+        assertFalse("Tấm đóng lại trước khi mở màn nhập tỷ giá", look("Tỷ giá đang dùng"))
+        tap("Tiền đi đâu"); assertTrue(look("hoàn tiền"))
+        tap("Vào và ra"); assertTrue(look("Hoàn tiền, đã trừ ở tiền ra")); assertTrue(look("Nạp thẻ, không tính thu chi"))
     }
 
     /** The page words its notes itself; it must never miss one the rest of the app would show, or invent one. */
@@ -275,11 +306,14 @@ class AnalysisPageTest : AppShots() {
     }
 
     @Test fun theAppRemembersTheTab() {
-        showApp()
-        press("Phân tích"); await { sees("ĐÃ CHI") }
-        press("Tiền đi đâu"); press("Nơi chi"); assertTrue(sees("Nơi chi nhiều nhất"))
-        press("Edeka"); await { !sees("Nơi chi nhiều nhất") }
-        press("Phân tích"); await { sees("Nơi chi nhiều nhất") }
+        val model = LedgerModel(app).apply { setLanguage(AppLang.VI) }
+        runBlocking { model.showDemo() }
+        put(true, AppLang.VI) { LedgerApp(model) }
+        wait { look("Phân tích") && model.overview.value != null }
+        tap("Phân tích"); wait { look("ĐÃ CHI") }
+        tap("Tiền đi đâu"); tap("Nơi chi"); assertTrue(look("Nơi chi nhiều nhất"))
+        tap("Edeka"); wait { !look("Nơi chi nhiều nhất") }
+        tap("Phân tích"); wait { look("Nơi chi nhiều nhất") }
     }
 
     /** The two screens as the app joins them, on a real ledger, without the page that leads there. */
@@ -291,22 +325,23 @@ class AnalysisPageTest : AppShots() {
             val view by model.overview.collectAsStateWithLifecycle()
             var open by remember { mutableStateOf<Goal?>(null) }
             view?.takeIf { state.demo }?.let { overview ->
-                GoalsScreen(overview, { heard += "rate $it" }, { open = it }, { heard += "back" })
+                // Covered pages are silent in the app as well.
+                Box(if (open == null) Modifier else Modifier.clearAndSetSemantics {}) { GoalsScreen(overview, { heard += "rate $it" }, { open = it }, { heard += "back" }) }
                 open?.let { goal -> key(goal) { GoalForm(model, state, overview, goal, model.today.value) { open = null } } }
             }
         }
-        await { sees("Đổi hạn mức tháng") }
+        wait { look("Đổi hạn mức tháng") }
         val goals = { model.snapshot.value.goals.associate { it.category to it.amount } }
-        press("Đổi hạn mức tháng"); press("7"); press("5"); press("0")
-        press("Lưu hạn mức"); await { goals()[""] == 75_000L }
-        press("Mua sắm"); press("Bỏ hạn mức"); await { "Mua sắm" !in goals() }
-        press("Thêm"); press("Di chuyển")
+        tap("Đổi hạn mức tháng"); type("7", "5", "0")
+        tap("Lưu hạn mức"); wait { goals()[""] == 75_000L }
+        tap("Mua sắm"); tap("Bỏ hạn mức"); wait { "Mua sắm" !in goals() }
+        tap("Thêm"); tap("Di chuyển")
         assertTrue(nodes().any { "Nhập số tiền" in it.words() && SemanticsProperties.Disabled in it.config })
-        press("9"); press("0"); press(","); press("5"); press("1"); press("Xóa một số"); press("Lưu hạn mức"); await { goals()["Di chuyển"] == 9_050L }
+        type("9", "0", ",", "5", "1", "Xóa một số"); tap("Lưu hạn mức"); wait { goals()["Di chuyển"] == 9_050L }
         // Another currency starts from an empty amount.
-        press("Thêm"); press("8"); press("Loại tiền"); shot("chon-loai-tien"); press("VND"); assertTrue(sees("0 ₫"))
-        press("5"); press("000"); press("000"); press("Lưu hạn mức")
-        await { model.snapshot.value.goals.any { it.currency == "VND" && it.amount == 5_000_000L } }
-        press("Thêm"); press("Đóng"); press("Quay lại"); assertEquals("back", heard.last())
+        tap("Thêm"); type("8"); tap("loại tiền"); shot("chon-loai-tien"); tap("VND"); assertTrue(look("0 ₫"))
+        type("5", "000", "000"); tap("Lưu hạn mức")
+        wait { model.snapshot.value.goals.any { it.currency == "VND" && it.amount == 5_000_000L } }
+        tap("Thêm"); tap("Đóng"); tap("Quay lại"); assertEquals("back", heard.last())
     }
 }
