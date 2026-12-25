@@ -1,49 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
-    style="@style/WidgetFill"
-    android:background="@drawable/widget_panel">
+    style="@style/WidgetRoot">
 
     <LinearLayout
-        android:id="@+id/widget_content"
         style="@style/WidgetFill"
-        android:orientation="vertical"
-        android:paddingStart="14dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="8dp">
+        android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/widget_title"
-            style="@style/WidgetTitle"
-            android:text="@string/widget_sample_title" />
+        <!-- The app pads the foot, which leaves the slab below its own height and no more. -->
+        <FrameLayout
+            android:id="@+id/widget_head"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="14dp"
+            android:paddingTop="10dp">
 
-        <TextView
-            android:id="@+id/widget_figure"
-            style="@style/WidgetFigure"
-            android:text="@string/widget_sample_figure" />
+            <ImageView
+                android:id="@+id/widget_grid"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginStart="-4dp"
+                android:importantForAccessibility="no"
+                android:scaleType="matrix"
+                android:src="@drawable/widget_grid" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/widget_figure"
+                    style="@style/WidgetNumber" />
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    style="@style/WidgetTag"
+                    android:text="@string/widget_sample_title" />
+
+                <TextView
+                    android:id="@+id/widget_alarm"
+                    style="@style/WidgetTag"
+                    android:background="@color/widget_red"
+                    android:textColor="@color/widget_on_red"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="bottom|end"
             android:orientation="horizontal">
 
             <ImageView
                 android:layout_width="0dp"
-                android:layout_height="7dp"
+                android:layout_height="12dp"
+                android:layout_marginStart="14dp"
+                android:layout_marginBottom="16dp"
                 android:layout_weight="1"
                 android:importantForAccessibility="no"
-                android:scaleType="fitXY"
-                android:src="@drawable/widget_rule" />
+                android:scaleType="matrix"
+                android:src="@drawable/widget_code" />
 
             <ImageView
                 android:id="@+id/widget_out"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:background="@drawable/widget_seal_press"
-                android:padding="1dp"
-                android:src="@drawable/widget_seal" />
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:adjustViewBounds="true"
+                android:foreground="@drawable/widget_press"
+                android:scaleType="fitEnd"
+                android:src="@drawable/widget_add" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

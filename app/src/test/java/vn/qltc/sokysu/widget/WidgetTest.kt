@@ -5,13 +5,18 @@ import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Path
 import android.os.Bundle
 import android.os.Looper
 import android.util.SizeF
+import android.view.LayoutInflater
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Job
@@ -42,6 +47,7 @@ import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.overviewOf
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.stringsFor
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -186,6 +192,8 @@ class WidgetTest {
                 assertTrue("$name tràn ngang", view.layout.getLineWidth(0) <= view.width - view.paddingLeft - view.paddingRight + 1)
                 assertTrue("$name tràn dọc", view.layout.height <= view.height + density)
             }
+            if (view is ImageView && view.drawable != null && view.scaleType == ImageView.ScaleType.FIT_CENTER)
+                assertTrue("$name bị thu nhỏ", view.drawable.intrinsicWidth <= view.width + 1 && view.drawable.intrinsicHeight <= view.height - view.paddingTop - view.paddingBottom + 1)
             if (view.hasOnClickListeners()) assertTrue("$name nhỏ hơn 44dp", minOf(view.width, view.height) >= 44 * density - 1)
         }
     }
@@ -220,7 +228,7 @@ class WidgetTest {
         dao.deleteGoal("EUR", ""); await("bỏ hạn mức") { text(R.id.widget_figure) == moneyText(1_250, "EUR") }
         assertEquals("Close day", text(R.id.widget_close))
         dao.upsert(DayCheck(now.toString())); await("chốt sổ") { text(R.id.widget_close) == "Closed" }
-        LedgerWidget.hide(app, true); await("ẩn số") { text(R.id.widget_figure) == MASK }
+        LedgerWidget.hide(app, true); await("ẩn số") { text(R.id.widget_figure) == "Amount hidden" }
         LedgerWidget.hide(app, false)
         app.getSharedPreferences(AppLang.PREFS, 0).edit().putString(AppLang.KEY, AppLang.VI.code).apply()
         await("đổi ngôn ngữ") { text(R.id.widget_close) == "Đã chốt" && text(R.id.widget_figure) == moneyText(1_250, "EUR") }
@@ -242,6 +250,53 @@ class WidgetTest {
         }
     }
 
+    /** Every state on a launcher's grey, light and dark; the pictures in the widget picker are cut from the first one. */
+    @Test
+    fun drawsEveryState() {
+        val before = spent(3_000, today.minusDays(2))
+        val week = (0L..6L).map { today.minusDays(it).toString() }
+        for (mode in listOf("notnight", "night")) for (lang in AppLang.entries) {
+            RuntimeEnvironment.setQualifiers((if (lang == AppLang.VI) "vi" else "en") + "-$mode-xhdpi")
+            val s = stringsFor(lang)
+            val faces = listOf(
+                face(listOf(spent(61_240, today.minusDays(2))), 80_000, lang = lang), face(listOf(before, spent(400)), 25_000, lang = lang, checks = week),
+                face(listOf(before, spent(1_250)), 25_000, lang = lang, checks = week.drop(1)), face(listOf(before, spent(1_250)), 4_000, lang = lang),
+                face(listOf(before, spent(400)), 25_000, hidden = true, lang = lang), face(noLimit, lang = lang), face(emptyList(), lang = lang),
+                face(listOf(spent(1_234_567_890, currency = "VND")), 9_876_543_210, lang = lang),
+            )
+            val views = faces.flatMap { face -> listOf(SizeF(358f, 176f), SizeF(172f, 172f), SizeF(230f, 110f), SizeF(110f, 110f)).map { show(face, it, s) } } +
+                listOf(SizeF(358f, 176f), SizeF(110f, 110f)).map { frame(LayoutInflater.from(app).inflate(R.layout.widget_loading, null), it) } +
+                frame(LayoutInflater.from(app).inflate(R.layout.widget_medium, null), MEDIUM) + show(faces[1], SizeF(400f, 320f), s)
+            sheet("widget-${lang.code}-$mode", views, if (mode == "night") 0xFF33393C.toInt() else 0xFFA9B2B6.toInt())
+            picture("widget_preview-${lang.code}-$mode", show(faces[0], MEDIUM, s))
+        }
+    }
+
+    private fun sheet(name: String, views: List<View>, back: Int) = save(name, 1_840, 4_100) { canvas ->
+        canvas.drawColor(back)
+        var x = 20f; var y = 20f; var tall = 0
+        views.forEach { view ->
+            if (x + view.width > 1_830) { x = 20f; y += tall + 20; tall = 0 }
+            canvas.save(); canvas.translate(x, y); rounded(canvas, view); canvas.restore()
+            x += view.width + 20; tall = maxOf(tall, view.height)
+        }
+    }
+
+    private fun picture(name: String, view: View) = save(name, view.width, view.height) { rounded(it, view) }
+
+    /** A software canvas ignores clipToOutline, which the launcher does. */
+    private fun rounded(canvas: Canvas, view: View) {
+        val radius = 16 * app.resources.displayMetrics.density
+        canvas.clipPath(Path().apply { addRoundRect(0f, 0f, view.width.toFloat(), view.height.toFloat(), radius, radius, Path.Direction.CW) })
+        view.draw(canvas)
+    }
+
+    private fun save(name: String, width: Int, height: Int, draw: (Canvas) -> Unit) {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
+        val folder = File(System.getenv("EF_SHOTS") ?: "build/ef-shots").apply { mkdirs() }
+        File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     private val manager get() = shadowOf(AppWidgetManager.getInstance(app))
     private var id = 0
 
@@ -250,7 +305,8 @@ class WidgetTest {
         AppWidgetManager.getInstance(app).updateAppWidgetOptions(id, Bundle().apply { putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(MEDIUM)) })
     }
 
-    private fun text(view: Int) = manager.getViewFor(id).findViewById<TextView>(view)?.text?.toString()
+    /** The number is a picture in the kit's digits, so what it says is its description. */
+    private fun text(view: Int) = manager.getViewFor(id).findViewById<View>(view)?.let { if (it is TextView) it.text else it.contentDescription }?.toString()
 
     private fun await(what: String, check: () -> Boolean) {
         val end = System.currentTimeMillis() + 8_000
@@ -280,9 +336,10 @@ class WidgetTest {
         assertFalse(drawn(Bundle()).isEmpty())
     }
 
-    private fun show(face: WidgetFace, size: SizeF, s: vn.qltc.sokysu.ui.AppStrings): View {
+    private fun show(face: WidgetFace, size: SizeF, s: vn.qltc.sokysu.ui.AppStrings): View = frame(widgetViews(app, face, size, s).apply(app as Context, FrameLayout(app)), size)
+
+    private fun frame(root: View, size: SizeF): View {
         val density = app.resources.displayMetrics.density
-        val root = widgetViews(app, face, size, s).apply(app as Context, FrameLayout(app))
         fun exact(dp: Float) = MeasureSpec.makeMeasureSpec((dp * density).toInt(), MeasureSpec.EXACTLY)
         // Shrinking text settles on the second pass, exactly as it does on screen.
         repeat(2) { root.measure(exact(size.width), exact(size.height)); root.layout(0, 0, root.measuredWidth, root.measuredHeight) }
