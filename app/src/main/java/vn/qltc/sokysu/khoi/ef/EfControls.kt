@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,31 +64,36 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import vn.qltc.sokysu.data.BACKSPACE
 
 /** Two to four short values, one of them on: a paper thumb slides in a grey groove. [description] names the group aloud. */
 @Composable
 fun EfSegmented(
     options: List<String>, selected: Int, onSelect: (Int) -> Unit, description: String, modifier: Modifier = Modifier,
-    size: EfSize = EfSize.Medium, enabled: Boolean = true,
+    size: EfSize = EfSize.Medium, enabled: Boolean = true, style: TextStyle = EfType.uiStrong,
+    height: Dp = when (size) { EfSize.Small -> 36.dp; EfSize.Medium -> 44.dp; EfSize.Large -> 48.dp },
 ) {
     val colors = Ef.colors
     val motion = Ef.motion
+    // Half of the space beside the words is asked for, not kept: long words may use it before they break into two lines.
+    val side = if (size == EfSize.Small) 6.dp else 8.dp
     val sources = remember(options.size) { List(options.size) { MutableInteractionSource() } }
     val pressed = sources.map { it.collectIsPressedAsState().value }.any { it }
     val place by animateFloatAsState(selected.toFloat(), tween(motion.move, easing = EfMotion.EaseOut), label = "thumb")
-    val height = when (size) { EfSize.Small -> 36.dp; EfSize.Medium -> 44.dp; EfSize.Large -> 48.dp }
     Layout(
         content = {
             options.forEachIndexed { index, option ->
                 val on = index == selected
                 Box(
                     Modifier.selectable(on, sources[index], null, enabled, Role.RadioButton) { onSelect(index) }.efFocusRing(sources[index], 100.dp, inside = true)
-                        .padding(horizontal = if (size == EfSize.Small) 12.dp else 16.dp, vertical = 4.dp),
+                        .padding(horizontal = side, vertical = 4.dp)
+                        // The thumb is wider than its share, so every name moves with it to stay in the middle of what is left.
+                        .offset { IntOffset(((.5f - if (options.size < 2) .5f else place / (options.size - 1)) * EDGE.toPx()).roundToInt(), 0) },
                     Alignment.Center,
                 ) {
                     Text(
-                        option, color = if (!enabled) colors.textDisabled else if (on) EfFill.ink else EfFill.onGroove, style = EfType.uiStrong,
+                        option, color = if (!enabled) colors.textDisabled else if (on) EfFill.ink else EfFill.onGroove, style = style,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     )
                 }
@@ -96,7 +102,7 @@ fun EfSegmented(
         modifier = modifier.semantics { contentDescription = description }.selectableGroup().drawWithCache {
             val shade = shadowPaint(colors.shadow)
             val round = CornerRadius(this.size.height / 2)
-            val thumb = Size(this.size.width / options.size + 8.dp.toPx(), this.size.height)
+            val thumb = Size(this.size.width / options.size + EDGE.toPx(), this.size.height)
             val step = if (options.size < 2) 0f else (this.size.width - thumb.width) / (options.size - 1)
             onDrawBehind {
                 val left = place * step
@@ -109,7 +115,7 @@ fun EfSegmented(
             }
         },
     ) { measurables, constraints ->
-        val needs = measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) }.coerceAtLeast(56.dp.roundToPx())
+        val needs = (measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) } + (side * 2).roundToPx()).coerceAtLeast(56.dp.roundToPx())
         val width = (needs * measurables.size).coerceIn(constraints.minWidth, constraints.maxWidth)
         val each = width / measurables.size
         val tall = maxOf(height.roundToPx(), measurables.maxOf { it.minIntrinsicHeight(each) })
@@ -117,6 +123,9 @@ fun EfSegmented(
         layout(width, tall) { cells.forEachIndexed { i, cell -> cell.placeRelative(i * each, 0) } }
     }
 }
+
+/** How far the thumb reaches over the edge of its share. */
+private val EDGE = 8.dp
 
 private fun DrawScope.drawPill(fill: Color, rim: Color, left: Float, area: Size) {
     val dp = 1.dp.toPx()

@@ -108,15 +108,7 @@ internal fun ExportPanel(state: Snapshot, restore: suspend (Backup) -> Int) {
             onClick = { restoreLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
         )
         if (months.isNotEmpty()) {
-            var choosing by rememberSaveable { mutableStateOf(false) }
-            val label = s.pick("Báo cáo PDF của tháng", "PDF report for")
-            ControlBar(label) {
-                EfPill("${chosenMonth.takeLast(2)}/${chosenMonth.take(4)}", label, { choosing = true }, Modifier.padding(vertical = 7.dp))
-            }
-            if (choosing) EfChoiceSheet(
-                label, months.map { EfOption(it, "${it.takeLast(2)}/${it.take(4)}") }, chosenMonth,
-                { month = it; choosing = false }, { choosing = false },
-            )
+            EfSelectBar(s.pick("Tháng báo cáo", "Report month"), months.map { EfOption(it, "${it.takeLast(2)}/${it.take(4)}") }, chosenMonth, { month = it }, icon = EfIcons.Calendar)
             EfBar(s.pick("Xuất báo cáo PDF", "Export PDF report"), icon = EfIcons.File, tail = EfIcons.ChevronRight, onClick = {
                 pdfLauncher.launch("so-ky-su-$chosenMonth.pdf")
             })

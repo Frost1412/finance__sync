@@ -3,6 +3,7 @@ package vn.qltc.sokysu.khoi.widget
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,14 +15,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import vn.qltc.sokysu.khoi.ControlBar
+import vn.qltc.sokysu.khoi.CONTROL_BAR
+import vn.qltc.sokysu.khoi.FLAME
+import vn.qltc.sokysu.khoi.Group
+import vn.qltc.sokysu.khoi.GroupBar
+import vn.qltc.sokysu.khoi.GroupFit
 import vn.qltc.sokysu.khoi.Pairs
 import vn.qltc.sokysu.khoi.Tile
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfBar
 import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfSection
-import vn.qltc.sokysu.khoi.ef.EfSegmented
 import vn.qltc.sokysu.khoi.ef.EfSheet
 import vn.qltc.sokysu.khoi.ef.EfSpace
 import vn.qltc.sokysu.khoi.ef.EfType
@@ -33,8 +37,24 @@ import vn.qltc.sokysu.widget.WidgetKind
 internal fun addByHand(s: AppStrings) = s.pick("Nhấn giữ một chỗ trống trên màn hình chính, chọn Widget (Tiện ích) rồi tìm Sổ Ký Sự.",
     "Touch and hold an empty spot on the home screen, choose Widgets and look for this app.")
 
+internal fun widgetAmounts(s: AppStrings) = Group(s.pick("Số tiền trên widget", "Amounts on the widget"), listOf(s.pick("Hiện", "Show"), s.pick("Ẩn", "Hide")))
+
+/** What stands for each widget in the list. */
+private val WidgetKind.sign get() = when (this) {
+    WidgetKind.DAY -> EfIcons.Target
+    WidgetKind.QUICK -> EfIcons.Edit
+    WidgetKind.MONTH -> EfIcons.Chart
+    WidgetKind.CATEGORIES -> EfIcons.Grid
+    WidgetKind.CARDS -> EfIcons.CreditCard
+    WidgetKind.STREAK -> FLAME
+    WidgetKind.RECENT -> EfIcons.Bill
+    WidgetKind.UPCOMING -> EfIcons.Calendar
+    WidgetKind.SAVINGS -> EfIcons.Coins
+}
+
+/** [amounts] comes from outside, because its buttons are as wide as the others on the page. */
 @Composable
-fun WidgetPanel(modifier: Modifier = Modifier) {
+internal fun WidgetPanel(amounts: Group, fit: GroupFit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     val context = LocalContext.current
     val manager = remember { context.getSystemService(AppWidgetManager::class.java) }
@@ -44,7 +64,7 @@ fun WidgetPanel(modifier: Modifier = Modifier) {
     var adding by rememberSaveable { mutableStateOf(false) }
     if (adding) EfSheet(s.pick("Thêm widget", "Add widget"), { adding = false }) {
         Pairs(WidgetKind.entries) { kind, cell ->
-            Tile(kind.title(s), cell, tail = EfIcons.Plus.takeUnless { byHand }, onClick = if (byHand) null else ({ byHand = !manager.requestPinAppWidget(kind.component(context), null, null) }))
+            Tile(kind.title(s), cell, kind.sign, tail = EfIcons.Plus.takeUnless { byHand }, onClick = if (byHand) null else ({ byHand = !manager.requestPinAppWidget(kind.component(context), null, null) }))
         }
         Text(
             (if (byHand) addByHand(s) + " " else "") + s.pick("Đặt bao nhiêu cái cũng được. Widget luôn dùng sổ thật, không dùng sổ mẫu.",
@@ -55,11 +75,8 @@ fun WidgetPanel(modifier: Modifier = Modifier) {
     Column(modifier) {
         EfSection(s.pick("Widget màn hình chính", "Home screen widget"))
         Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
-            val amounts = s.pick("Số tiền trên widget", "Amounts on the widget")
-            ControlBar(amounts) {
-                EfSegmented(listOf(s.pick("Hiện", "Show"), s.pick("Ẩn", "Hide")), if (hidden) 1 else 0, { LedgerWidget.hide(context, it == 1); hidden = it == 1 }, amounts)
-            }
-            EfBar(s.pick("Thêm widget", "Add widget"), icon = EfIcons.Grid, note = s.pick("${WidgetKind.entries.size} kiểu", "${WidgetKind.entries.size} kinds"),
+            GroupBar(amounts, if (hidden) 1 else 0, fit) { LedgerWidget.hide(context, it == 1); hidden = it == 1 }
+            EfBar(s.pick("Thêm widget", "Add widget"), Modifier.heightIn(min = CONTROL_BAR), note = s.pick("${WidgetKind.entries.size} kiểu", "${WidgetKind.entries.size} kinds"),
                 tail = EfIcons.ChevronRight, onClick = { adding = true })
         }
     }

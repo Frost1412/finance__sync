@@ -36,7 +36,7 @@ fun CategoriesScreen(book: CategoryBook, hide: (String, Boolean) -> Unit, edit: 
     var income by rememberSaveable { mutableStateOf(false) }
     val custom = remember(book, income) { book.custom.filter { it.income == income } }
     Column(Modifier.fillMaxSize()) {
-        EfHeader(s.pick("Danh mục", "Categories"), leading = { EfHeaderButton(EfIcons.ArrowLeft, s.back, back) })
+        EfHeader(s.pick("Danh mục", "Categories"), leading = { EfHeaderButton(EfIcons.ArrowLeft, s.back, back) }, below = 3.dp)
         EfTabRail(
             listOf(EfTab(s.pick("Tiền ra", "Money out"), EfIcons.ArrowUp), EfTab(s.pick("Tiền vào", "Money in"), EfIcons.ArrowDown)),
             if (income) 1 else 0, { income = it == 1 },

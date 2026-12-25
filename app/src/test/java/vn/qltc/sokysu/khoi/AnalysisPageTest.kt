@@ -133,7 +133,8 @@ class AnalysisPageTest : AppShots() {
     /** Presses keys by their whole face, since "7" is also part of many amounts. */
     private fun type(vararg keys: String) = keys.forEach { key ->
         fresh()
-        nodes().first { SemanticsActions.OnClick in it.config && it.words() == key }.config[SemanticsActions.OnClick].action!!()
+        (nodes().firstOrNull { SemanticsActions.OnClick in it.config && it.words() == key }
+            ?: error("Không có phím $key. Đang có: " + nodes().filter { SemanticsActions.OnClick in it.config }.joinToString(" | ") { it.words() })).config[SemanticsActions.OnClick].action!!()
         settle(100)
     }
     private fun wait(ready: () -> Boolean) = await { fresh(); ready() }
@@ -379,7 +380,7 @@ class AnalysisPageTest : AppShots() {
         val funded = saved()!!
         put(true, AppLang.EN) { SavingMoveForm(model, funded) {} }
         tap("Take out")
-        type("5", "0")
+        type("5"); type("0")
         shot("saving-withdraw-en")
         tap("Save entry")
         wait { saved()?.saved == 15_000L }

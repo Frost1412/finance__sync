@@ -79,7 +79,7 @@ internal fun LockSettings() {
     }
     EfSwitchBar(s.pick("Khóa ứng dụng", "App lock"), on, { wanted ->
         change(wanted) { if (it) on = wanted }
-    }, icon = EfIcons.Lock, enabled = possible || on)
+    }, Modifier.heightIn(min = CONTROL_BAR), enabled = possible || on)
     Text(when {
         !possible && on -> s.pick("Máy đã bỏ khóa màn hình nên sổ tạm thời không khóa. Đặt lại khóa màn hình để sổ khóa trở lại.",
             "The phone no longer has a screen lock, so the ledger is open for now. Set one again and the ledger locks again.")

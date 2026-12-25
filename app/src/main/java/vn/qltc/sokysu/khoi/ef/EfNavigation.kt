@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 
 /** An icon with its word, for [EfNavBar] and [EfTabRail]. */
 @Immutable
@@ -133,12 +134,15 @@ internal fun rememberSweep(on: Boolean): State<Float> {
     return sweep.asState()
 }
 
-/** Tabs with an icon above the word, hanging under the header; the current one is a yellow block. For settings. */
+/**
+ * Tabs with an icon above the word, hanging under the header; the current one is a yellow block that reaches 6 dp below the others.
+ * Drawn over whatever follows it, so a page scrolls away underneath the yellow. For settings.
+ */
 @Composable
 fun EfTabRail(tabs: List<EfTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = Ef.colors
     Row(
-        modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 56.dp)
+        modifier.zIndex(1f).fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 56.dp)
             .background(colors.text.copy(alpha = .07f)).efHatch(colors.hatch, 4.dp).selectableGroup(),
     ) {
         tabs.forEachIndexed { index, tab ->

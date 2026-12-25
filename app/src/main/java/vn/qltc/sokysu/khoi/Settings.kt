@@ -76,9 +76,7 @@ import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.EfMood
 import vn.qltc.sokysu.khoi.ef.EfNumber
 import vn.qltc.sokysu.khoi.ef.EfNumberTone
-import vn.qltc.sokysu.khoi.ef.EfPill
 import vn.qltc.sokysu.khoi.ef.EfSection
-import vn.qltc.sokysu.khoi.ef.EfSegmented
 import vn.qltc.sokysu.khoi.ef.EfSheet
 import vn.qltc.sokysu.khoi.ef.EfSpace
 import vn.qltc.sokysu.khoi.ef.EfSwitchBar
@@ -95,6 +93,7 @@ import vn.qltc.sokysu.khoi.ef.efSlab
 import vn.qltc.sokysu.khoi.ef.tabular
 import vn.qltc.sokysu.khoi.widget.WidgetPanel
 import vn.qltc.sokysu.khoi.widget.addByHand
+import vn.qltc.sokysu.khoi.widget.widgetAmounts
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
@@ -181,31 +180,30 @@ private fun Topic.explained(s: AppStrings): List<Pair<String, String>> = when (t
 }
 
 @Composable
-private fun General(lang: AppLang, act: SettingsActions) = Column {
+private fun General(lang: AppLang, act: SettingsActions) = BoxWithConstraints {
     val s = LocalStrings.current
     val languages = listOf(AppLang.VI, AppLang.EN)
-    EfSection(s.pick("Giao diện và nhắc nhở", "Look and reminder"))
-    Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
-        val language = s.pick("Ngôn ngữ", "Language")
-        ControlBar(language) { EfSegmented(languages.map(AppLang::nativeName), languages.indexOf(lang), { act.language(languages[it]) }, language) }
-        val look = s.pick("Kiểu giao diện", "Skin")
-        ControlBar(look) { EfSegmented(Skin.entries.map { it.title(s) }, Skin.BLOCK.ordinal, { act.skin(Skin.entries[it]) }, look) }
-        val numberLabel = s.pick("Cách viết số", "Number format")
-        val formats = listOf(NumberStyle.DOTS, NumberStyle.COMMAS)
-        if (LocalDensity.current.fontScale > 1.1f) {
-            Text(numberLabel, Modifier.padding(top = 8.dp), style = EfType.bar)
-            EfSegmented(listOf("1.234,56", "1,234.56"), formats.indexOf(act.numbers), { act.setNumbers(formats[it]) }, numberLabel, Modifier.fillMaxWidth())
-        } else ControlBar(numberLabel) {
-            EfSegmented(listOf("1.234,56", "1,234.56"), formats.indexOf(act.numbers), { act.setNumbers(formats[it]) }, numberLabel)
+    val formats = listOf(NumberStyle.DOTS, NumberStyle.COMMAS)
+    val language = Group(s.pick("Ngôn ngữ", "Language"), languages.map(AppLang::nativeName))
+    val look = Group(s.pick("Kiểu giao diện", "Skin"), Skin.entries.map { it.title(s) })
+    val numbers = Group(s.pick("Cách viết số", "Number format"), listOf("1.234,56", "1,234.56"))
+    val amounts = widgetAmounts(s)
+    val fit = rememberGroupFit(listOf(language, look, numbers, amounts), maxWidth)
+    Column {
+        EfSection(s.pick("Giao diện và nhắc nhở", "Look and reminder"))
+        Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
+            GroupBar(language, languages.indexOf(lang), fit) { act.language(languages[it]) }
+            GroupBar(look, Skin.BLOCK.ordinal, fit) { act.skin(Skin.entries[it]) }
+            GroupBar(numbers, formats.indexOf(act.numbers), fit) { act.setNumbers(formats[it]) }
+            ReminderBars(fit)
+            LockSettings()
         }
-        ReminderBars()
-        LockSettings()
+        WidgetPanel(amounts, fit)
     }
-    WidgetPanel()
 }
 
 @Composable
-private fun ReminderBars() {
+private fun ReminderBars(fit: GroupFit) {
     val s = LocalStrings.current
     val context = LocalContext.current
     var time by remember { mutableStateOf(Reminder.time(context)) }
@@ -227,9 +225,9 @@ private fun ReminderBars() {
     }
     EfSwitchBar(s.pick("Nhắc chốt sổ", "Evening reminder"), time != null, { on ->
         if (!on) save(null) else if (Reminder.allowed(context)) save(usual) else ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-    })
+    }, Modifier.heightIn(min = CONTROL_BAR))
     val hour = s.pick("Giờ nhắc", "Reminder time")
-    time?.let { ControlBar(hour) { EfPill(it.toString(), hour, { choosing = true }, Modifier.padding(vertical = 7.dp)) } }
+    time?.let { ControlBar(hour, fit = fit) { ListPill(it.toString(), hour) { choosing = true } } }
     if (!allowed && (refused || time != null)) EfAlert(
         s.pick("Android đang chặn thông báo. Bật lại trong Cài đặt của máy → Ứng dụng → Sổ Ký Sự → Thông báo.",
             "Android is blocking notifications. Allow them in system Settings → Apps → Sổ Ký Sự → Notifications."),

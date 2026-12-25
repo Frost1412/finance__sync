@@ -95,7 +95,7 @@ class SettingsPagesTest : AppShots() {
             }
         }
         shot("d-$tag-sao-luu")
-        press(if (lang == AppLang.VI) "Báo cáo PDF của tháng" else "PDF report for")
+        press(if (lang == AppLang.VI) "Tháng báo cáo" else "Report month")
         shot("d-$tag-thang")
         show(dark, lang) {
             Box(Modifier.fillMaxSize().background(Ef.colors.canvas)) {

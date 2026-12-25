@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,7 +68,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -146,35 +144,6 @@ internal fun FullPage(
 @Composable
 internal fun FormError(work: FormWork, modifier: Modifier = Modifier) {
     if (work.error.isNotBlank()) EfAlert(work.error, EfMood.Danger, modifier)
-}
-
-/**
- * A labelled control on a bar. The label may take two lines, so it stays readable next to a wide control. With a [share] the
- * control takes that part of the bar, which lines up the controls of a form.
- */
-@Composable
-internal fun ControlBar(label: String, modifier: Modifier = Modifier, share: Float = 0f, control: @Composable () -> Unit) {
-    val colors = Ef.colors
-    Layout(
-        content = {
-            Text(label, style = EfType.bar, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Box(propagateMinConstraints = true) { control() }
-        },
-        modifier = modifier.fillMaxWidth().background(colors.bar).efRim(colors.barRim),
-    ) { (name, tool), constraints ->
-        val start = 16.dp.roundToPx()
-        val gap = 8.dp.roundToPx()
-        val room = constraints.maxWidth - start - gap * 2
-        val most = (room - name.minIntrinsicWidth(Constraints.Infinity)).coerceAtLeast(0)
-        val wide = minOf((constraints.maxWidth * share).toInt(), most)
-        val box = tool.measure(if (share > 0) Constraints(minWidth = wide, maxWidth = wide) else Constraints(maxWidth = most))
-        val text = name.measure(Constraints(maxWidth = (room - box.width).coerceAtLeast(0)))
-        val height = maxOf(48.dp.roundToPx(), box.height, text.height + gap)
-        layout(constraints.maxWidth, height) {
-            text.placeRelative(start, (height - text.height) / 2)
-            box.placeRelative(constraints.maxWidth - gap - box.width, (height - box.height) / 2)
-        }
-    }
 }
 
 /** How much of a form's bars the controls take: a little more once the text is large, or short words would break. */
@@ -328,7 +297,8 @@ fun CardForm(
         Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
             ControlBar(s.cardNameField, share = share) { BoxField(s.cardNameField, name, { name = it }, slim = true) }
             ControlBar(s.cardTypeField, share = share) {
-                EfSegmented(CardType.entries.map { s.cardTypeTitle(it == CardType.PREPAID) }, CardType.entries.indexOfFirst { it.name == type }, { type = CardType.entries[it].name }, s.cardTypeField)
+                EfSegmented(CardType.entries.map { s.cardTypeTitle(it == CardType.PREPAID) }, CardType.entries.indexOfFirst { it.name == type }, { type = CardType.entries[it].name }, s.cardTypeField,
+                    Modifier.padding(vertical = 4.dp), height = 40.dp)
             }
             ControlBar(s.currencyCodeField, share = share) { ListPill(currency, s.currencyCodeField) { choosing = true } }
             if (prepaid) ControlBar(s.initialBalanceField, share = share) {
@@ -373,7 +343,7 @@ private fun MonthlyDay(label: String, current: Int?, choose: (Int?) -> Unit) {
     val s = LocalStrings.current
     var open by rememberSaveable { mutableStateOf(false) }
     val unset = s.pick("Không đặt", "Not set")
-    ControlBar(label, share = .44f) {
+    ControlBar(label, share = controlShare()) {
         ListPill(current?.let { s.pick("Ngày $it", "Day $it") } ?: unset, label) { open = true }
     }
     if (open) EfSheet(label, { open = false }) {
