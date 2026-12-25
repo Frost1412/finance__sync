@@ -3,11 +3,12 @@ package vn.qltc.sokysu.widget
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import vn.qltc.sokysu.MainActivity
 
-/** Everything the widget may ask of the app. Each only opens a screen; saving always stays a tap inside the app. */
+/** Everything a widget may ask of the app. Each only opens a screen; saving always stays a tap inside the app. */
 enum class WidgetAction {
-    ADD_EXPENSE, ADD_INCOME, CLOSE_DAY;
+    ADD_EXPENSE, ADD_INCOME, CLOSE_DAY, JOURNAL, ANALYSIS, CARDS, GOALS;
 
     val id = "vn.qltc.sokysu.widget.$name"
 
@@ -21,11 +22,28 @@ enum class WidgetAction {
     }
 }
 
+/** An action, with the category to start a new expense in. Only a suggestion: the app uses it if it knows the name. */
+data class WidgetRequest(val action: WidgetAction, val category: String = "") {
+    companion object {
+        private const val SCHEME = "sokysu"
+
+        fun data(category: String): Uri = Uri.Builder().scheme(SCHEME).authority("category").appendPath(category).build()
+
+        fun of(intent: Intent?): WidgetRequest? {
+            val action = WidgetAction.of(intent) ?: return null
+            val name = intent?.data?.takeIf { action == WidgetAction.ADD_EXPENSE && it.scheme == SCHEME }?.lastPathSegment
+            return WidgetRequest(action, name.orEmpty())
+        }
+    }
+}
+
 /** Without an [action] this is the same as tapping the app icon. */
-internal fun openApp(context: Context, action: WidgetAction?): PendingIntent {
+internal fun openApp(context: Context, action: WidgetAction?, category: String = ""): PendingIntent {
     val intent = Intent(context, MainActivity::class.java).setAction(action?.id ?: Intent.ACTION_MAIN)
         // An app that is already open gets onNewIntent instead of a second copy of itself.
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     if (action == null) intent.addCategory(Intent.CATEGORY_LAUNCHER)
+    // Part of the address, because extras alone would not keep two buttons apart.
+    if (category.isNotEmpty()) intent.setData(WidgetRequest.data(category))
     return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }

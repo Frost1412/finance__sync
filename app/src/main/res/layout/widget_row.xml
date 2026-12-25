@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="24sp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/widget_row_dot"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginEnd="8dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_dot" />
+
+        <TextView
+            android:id="@+id/widget_row_lead"
+            style="@style/WidgetRowText"
+            android:layout_width="38sp"
+            android:layout_marginEnd="6dp"
+            android:textColor="@color/widget_muted" />
+
+        <!-- A name may be cut short, an amount never. -->
+        <TextView
+            android:id="@+id/widget_row_label"
+            style="@style/WidgetRowText"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:textColor="@color/widget_paper" />
+
+        <TextView
+            android:id="@+id/widget_row_value"
+            style="@style/WidgetRowText"
+            android:layout_width="0dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:gravity="end|center_vertical"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/widget_row_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="5dp"
+        android:layout_marginBottom="2dp"
+        android:importantForAccessibility="no"
+        android:progressDrawable="@drawable/widget_progress" />
+</LinearLayout>

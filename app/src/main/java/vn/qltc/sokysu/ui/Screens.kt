@@ -31,6 +31,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,44 +46,58 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.OutputStream
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.launch
-import vn.qltc.sokysu.data.decodeBackup
-import vn.qltc.sokysu.data.entryInCardCurrency
-import vn.qltc.sokysu.data.exportBackupJson
-import vn.qltc.sokysu.data.exportCsv
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.qltc.sokysu.Reminder
+import vn.qltc.sokysu.ReportPdf
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
 import vn.qltc.sokysu.data.Backup
+import vn.qltc.sokysu.data.CardBook
+import vn.qltc.sokysu.data.CardDueRule
 import vn.qltc.sokysu.data.Connection
+import vn.qltc.sokysu.data.DUE_NOTICE_DAYS
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.JournalLine
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.LedgerIndex
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SYNCED
+import vn.qltc.sokysu.data.SpendingPeriod
 import vn.qltc.sokysu.data.WalletCard
+import vn.qltc.sokysu.data.cardSpending
 import vn.qltc.sokysu.data.dateHeading
+import vn.qltc.sokysu.data.decodeBackup
 import vn.qltc.sokysu.data.displayDate
 import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.entryInCardCurrency
+import vn.qltc.sokysu.data.exportBackupJson
+import vn.qltc.sokysu.data.exportCsv
+import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.isReset
 import vn.qltc.sokysu.data.isResetDue
-import vn.qltc.sokysu.data.nextResetDate
-import vn.qltc.sokysu.data.income
 import vn.qltc.sokysu.data.journalLines
 import vn.qltc.sokysu.data.moneyText
+import vn.qltc.sokysu.data.monthReport
+import vn.qltc.sokysu.data.nextDue
+import vn.qltc.sokysu.data.nextResetDate
+import vn.qltc.sokysu.data.nextStatement
 import vn.qltc.sokysu.data.payMethod
+import vn.qltc.sokysu.data.payerKey
 import vn.qltc.sokysu.data.resolveCard
 import vn.qltc.sokysu.data.searchText
+import vn.qltc.sokysu.data.statementPeriods
 import vn.qltc.sokysu.widget.WidgetPanel
 
 /** Narrows the journal; the analysis page opens it with the slice behind a number. */
@@ -90,6 +105,8 @@ data class JournalFilter(
     val query: String = "", val category: String = "", val open: Boolean = false, val from: String = "", val to: String = "",
     /** Kind name to show only money out or only money in. */
     val flow: String = "",
+    /** Key of one card or way to pay, see [payerKey]. */
+    val payer: String = "",
 ) {
     val active get() = this != JournalFilter()
 
@@ -101,7 +118,7 @@ data class JournalFilter(
         return index.visible.filterIndexed { at, entry ->
             (category.isEmpty() || entry.category == category) &&
                 (from.isEmpty() || entry.date >= from) && (to.isEmpty() || entry.date <= to) &&
-                (!open || index.isOpen(entry)) &&
+                (!open || index.isOpen(entry)) && (payer.isEmpty() || payerKey(entry, index.cards) == payer) &&
                 when (flow) {
                     Kind.INCOME.name -> entry.effectiveKind == Kind.INCOME
                     Kind.EXPENSE.name -> entry.effectiveKind == Kind.EXPENSE || entry.effectiveKind == Kind.REFUND
@@ -114,8 +131,8 @@ data class JournalFilter(
 
     companion object {
         val Saver = listSaver<JournalFilter, Any>(
-            { listOf(it.query, it.category, it.open, it.from, it.to, it.flow) },
-            { JournalFilter(it[0] as String, it[1] as String, it[2] as Boolean, it[3] as String, it[4] as String, it[5] as String) },
+            { listOf(it.query, it.category, it.open, it.from, it.to, it.flow, it.payer) },
+            { JournalFilter(it[0] as String, it[1] as String, it[2] as Boolean, it[3] as String, it[4] as String, it[5] as String, it[6] as String) },
         )
     }
 }
@@ -193,6 +210,7 @@ private fun JournalFilters(index: LedgerIndex, filter: JournalFilter, change: (J
             if (filter.from.isNotEmpty()) item("period") {
                 Pill("${displayDate(filter.from).take(5)} – ${displayDate(filter.to).take(5)}", true) { change(filter.copy(from = "", to = "")) }
             }
+            if (filter.payer.isNotEmpty()) item("payer") { Pill(payerName(filter.payer, index.cards, s), true) { change(filter.copy(payer = "")) } }
             if (index.hasIncome) items(listOf(Kind.EXPENSE, Kind.INCOME), key = { it.name }) { kind ->
                 val label = if (kind == Kind.INCOME) s.kindTitle(kind) else s.pick("Tiền ra", "Money out")
                 Pill(label, filter.flow == kind.name, outlined = true) { change(filter.copy(flow = if (filter.flow == kind.name) "" else kind.name)) }
@@ -220,6 +238,10 @@ fun LazyListScope.cardsScreen(state: Snapshot, s: AppStrings, add: () -> Unit, o
         CardTile(card, state, s, Modifier.fillMaxWidth().metaphorEntrance("card-${card.id}")) { open(card.id) }
     }
 }
+
+/** The name behind a [payerKey]; a card that is gone keeps none. */
+fun payerName(key: String, cards: List<WalletCard>, s: AppStrings): String =
+    PayMethod.of(key)?.let(s::methodLabel) ?: cards.firstOrNull { key == "card:${it.id}" }?.name ?: s.unknownCardLabel
 
 fun cardColor(card: WalletCard): Color =
     runCatching { Color(android.graphics.Color.parseColor(card.color)) }.getOrDefault(Jade)
@@ -264,6 +286,11 @@ private fun CardTile(card: WalletCard, state: Snapshot, s: AppStrings, modifier:
                 val progress = (value.toDouble() / card.initial).coerceIn(0.0, 1.0).toFloat()
                 SegmentedEnergyBar(progress, color, Modifier.padding(top = 6.dp), segments = 10, height = 8.dp)
             }
+            if (!card.prepaid) state.dueRules[card.id]?.let { nextDue(it, LocalDate.now()) }?.let { due ->
+                val soon = due <= LocalDate.now().plusDays(DUE_NOTICE_DAYS)
+                Text(s.pick("Hạn trả ", "Pay by ") + displayDate(due.toString()), Modifier.padding(top = 4.dp), color = if (soon) AntiqueBright else Paper.copy(alpha = 0.68f),
+                    fontSize = 12.sp, fontWeight = if (soon) FontWeight.Bold else FontWeight.Medium)
+            }
             if (card.prepaid) state.resetRules[card.id]?.let { rule ->
                 val due = isResetDue(rule, LocalDate.now())
                 val mode = if (rule.auto) s.pick("tự động", "auto") else s.pick("thủ công", "manual")
@@ -283,7 +310,7 @@ private fun CardTile(card: WalletCard, state: Snapshot, s: AppStrings, modifier:
 @OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.cardDetail(
     state: Snapshot, card: WalletCard, today: LocalDate, s: AppStrings, edit: () -> Unit,
-    fund: (Boolean) -> Unit, reset: () -> Unit = {}, open: (String) -> Unit,
+    fund: (Boolean) -> Unit, reset: () -> Unit = {}, paid: () -> Unit = {}, open: (String) -> Unit,
 ) {
     val resetRule = state.resetRules[card.id]
     pageTitle(card.name, if (card.prepaid) s.prepaidCaps else s.postpaidCaps)
@@ -333,6 +360,7 @@ fun LazyListScope.cardDetail(
         }
     }
     val book = state.index.book(card)
+    if (!card.prepaid) state.dueRules[card.id]?.let { rule -> item("due") { DuePanel(card, rule, book, state.exchange, today, paid) } }
     val foreignLinked = book.history.filter { it.active && it.currency != card.currency }
     if (foreignLinked.isNotEmpty()) item {
         val missing = foreignLinked.any { entryInCardCurrency(it, card, state.exchange) == null }
@@ -359,6 +387,30 @@ fun LazyListScope.cardDetail(
     item { Column { Section(s.cardHistorySection) } }
     if (book.history.isEmpty()) item { Quiet(s.cardNoHistory) }
     items(book.history, key = Entry::id, contentType = { "entry" }) { TransactionRow(it, state.cards, s, showDate = true, exchange = state.exchange) { open(it.id) } }
+}
+
+/** What the coming bill will be, by the user's own entries, and until when it has to be paid. */
+@Composable
+private fun DuePanel(card: WalletCard, rule: CardDueRule, book: CardBook, exchange: Exchange, today: LocalDate, paid: () -> Unit) {
+    val s = LocalStrings.current
+    val due = nextDue(rule, today)
+    val soon = due != null && due <= today.plusDays(DUE_NOTICE_DAYS)
+    LedgerPanel(accent = if (soon) Rose else Antique) {
+        Headline(s.pick("Kỳ sao kê", "Statement"), size = 20)
+        rule.statementDay?.let { day ->
+            val periods = statementPeriods(day, today)
+            fun spent(period: SpendingPeriod) = moneyText(cardSpending(card, book.history.filter { it.date in period }, exchange), card.currency)
+            fun span(period: SpendingPeriod) = "${displayDate(period.start.toString()).take(5)} – ${displayDate(period.end.toString()).take(5)}"
+            DataRow(s.pick("Kỳ vừa chốt", "Last statement"), span(periods.closed), spent(periods.closed))
+            DataRow(s.pick("Kỳ đang chạy", "Running now"), span(periods.running), spent(periods.running))
+            nextStatement(rule, today)?.let { DataRow(s.pick("Chốt sao kê", "Statement closes"), s.whenDue(it, today), displayDate(it.toString())) }
+        }
+        if (due != null) {
+            DataRow(s.pick("Hạn thanh toán", "Payment due"), s.whenDue(due, today), displayDate(due.toString()))
+            Action(s.pick("Đã trả kỳ này", "Paid this one"), primary = soon, onClick = paid)
+        }
+        Quiet(s.pick("Số tiền tính từ các khoản đã ghi trong sổ, có thể khác sao kê của ngân hàng.", "Figures come from your own entries and may differ from the bank's statement."))
+    }
 }
 
 @Composable
@@ -439,7 +491,8 @@ fun TransactionRow(
 
 fun LazyListScope.settings(
     state: Snapshot, sync: SyncState, connection: Connection?, lang: AppLang, setLang: (AppLang) -> Unit, s: AppStrings,
-    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, restore: suspend (Backup) -> Int, currencies: LazyListScope.() -> Unit, cards: () -> Unit,
+    configure: () -> Unit, syncNow: () -> Unit, demo: () -> Unit, exitDemo: () -> Unit, guide: () -> Unit, restore: suspend (Backup) -> Int, currencies: LazyListScope.() -> Unit,
+    numbers: NumberStyle, setNumbers: (NumberStyle) -> Unit, categories: () -> Unit, cards: () -> Unit,
 ) {
     pageTitle(s.settingsTitle, s.settingsSubtitle)
     // Prominent 1-tap Language switcher at top of Settings
@@ -475,7 +528,21 @@ fun LazyListScope.settings(
             }
         }
     }
+    item("numbers") {
+        LedgerPanel(Modifier.metaphorEntrance("set-numbers", delayMs = 30)) {
+            Headline(s.pick("Cách viết số", "Number format"), size = 22)
+            Segments(listOf(NumberStyle.DOTS to "1.234,56", NumberStyle.COMMAS to "1,234.56"), numbers, select = setNumbers)
+        }
+    }
     currencies()
+    item("lock") { LockPanel(Modifier.metaphorEntrance("set-lock", delayMs = 35)) }
+    item("categories") {
+        LedgerPanel(Modifier.metaphorEntrance("set-categories", delayMs = 38)) {
+            Headline(s.pick("Danh mục", "Categories"), size = 22)
+            Quiet(s.pick("Thêm danh mục riêng, ẩn những cái không dùng.", "Add your own and hide the ones you never use."))
+            Link(s.pick("Quản lý danh mục ›", "Manage categories ›"), categories)
+        }
+    }
     item("reminder") { ReminderPanel(Modifier.metaphorEntrance("set-reminder", delayMs = 40)) }
     item("widget") { WidgetPanel(Modifier.metaphorEntrance("set-widget", delayMs = 50)) }
     if (!state.demo) item("sheets") {
@@ -564,16 +631,11 @@ private fun ExportPanel(state: Snapshot, restore: suspend (Backup) -> Int, modif
     var status by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
 
-    fun write(uri: android.net.Uri?, build: () -> String, okLabel: String) {
+    fun write(uri: android.net.Uri?, okLabel: String, build: (OutputStream) -> Unit) {
         if (uri == null) return
         scope.launch {
             runCatching {
-                val payload = withContext(Dispatchers.Default) { build() }
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { stream ->
-                        stream.write(payload.toByteArray(Charsets.UTF_8))
-                    } ?: error("Cannot open file")
-                }
+                withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use(build) ?: error("Cannot open file") }
             }.onSuccess {
                 failed = false
                 status = okLabel
@@ -585,18 +647,23 @@ private fun ExportPanel(state: Snapshot, restore: suspend (Backup) -> Int, modif
     }
 
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        write(
-            uri,
-            { exportCsv(state.entries, state.cards) },
-            s.pick("Đã xuất tệp CSV (${state.activeEntries.size} giao dịch).", "CSV exported (${state.activeEntries.size} entries)."),
-        )
+        write(uri, s.pick("Đã xuất tệp CSV (${state.activeEntries.size} giao dịch).", "CSV exported (${state.activeEntries.size} entries).")) {
+            it.write(exportCsv(state.entries, state.cards).toByteArray())
+        }
     }
     val jsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        write(
-            uri,
-            { exportBackupJson(state.entries, state.cards, state.topups, state.goals, state.checks, state.exchange, resetRules = state.resetRules) },
-            s.pick("Đã lưu bản sao lưu JSON đầy đủ.", "Full JSON backup saved."),
-        )
+        write(uri, s.pick("Đã lưu bản sao lưu JSON đầy đủ.", "Full JSON backup saved.")) {
+            it.write(exportBackupJson(state.entries, state.cards, state.topups, state.goals, state.checks, state.exchange, resetRules = state.resetRules,
+                dueRules = state.dueRules, categories = state.categories, debts = state.debts, savings = state.savings).toByteArray())
+        }
+    }
+    val months = remember(state.index) { state.activeEntries.map { it.date.take(7) }.distinct().sortedDescending() }
+    var month by rememberSaveable { mutableStateOf("") }
+    val chosenMonth = month.ifEmpty { months.firstOrNull() ?: YearMonth.now().toString() }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        write(uri, s.pick("Đã lưu báo cáo PDF.", "PDF report saved.")) {
+            ReportPdf(monthReport(state.activeEntries, YearMonth.parse(chosenMonth)), state.cards, s).write(it)
+        }
     }
 
     var restoring by remember { mutableStateOf(false) }
@@ -634,6 +701,10 @@ private fun ExportPanel(state: Snapshot, restore: suspend (Backup) -> Int, modif
             Action(s.pick("Sao lưu JSON", "Backup JSON"), primary = false) {
                 jsonLauncher.launch("so-ky-su-backup-${LocalDate.now()}.json")
             }
+        }
+        if (months.isNotEmpty()) {
+            Choice(s.pick("Báo cáo PDF của tháng", "PDF report for"), chosenMonth, months.map { it to "${it.takeLast(2)}/${it.take(4)}" }) { month = it }
+            Action(s.pick("Xuất báo cáo PDF", "Export PDF report"), primary = false) { pdfLauncher.launch("so-ky-su-$chosenMonth.pdf") }
         }
         if (restoring) Quiet(s.pick("Đang khôi phục...", "Restoring..."))
         else Link(s.pick("Khôi phục từ tệp JSON", "Restore from a JSON file"), { restoreLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream")) })

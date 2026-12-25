@@ -97,6 +97,22 @@ class LedgerStorageTest {
         assertEquals("Chốt rồi thì không gửi lại", entry, repository.dao.allEntries().single())
     }
 
+    @Test
+    fun upgradeFromVersionFourAddsEmptyTablesAndKeepsTheRest() = runBlocking {
+        val database = upgraded(4) { old ->
+            old.execSQL("INSERT INTO Transactions (id,date,time,amount,currency,merchant,cardRaw,cardId,cardName,location,category,kind,note,split,splitNote,myShare," +
+                "deleted,refundOf,sync,revision,charged,chargedCurrency) VALUES ('a','2026-12-24','18:42',5000,'EUR','Lidl','','cash','Tiền mặt'," +
+                "'','Siêu thị','EXPENSE','',1,'chia',2500,0,'','SYNCED','r1',NULL,'')")
+            old.execSQL("INSERT INTO Preferences VALUES ('card_reset:c','25|auto|2026-12-25')")
+        }
+        val repository = Repository(database)
+        assertEquals(2_500L, repository.dao.allEntries().single().myShare)
+        assertEquals("25|auto|2026-12-25", repository.dao.preferenceValue("card_reset:c"))
+        assertTrue(repository.dao.allDebts().isEmpty() && repository.dao.allSavings().isEmpty())
+        repository.split(listOf("a"), listOf(2_500, 2_500), listOf("An"))
+        assertEquals("An", repository.dao.allDebts().single().person)
+    }
+
     private val euro = Rate("EUR", "1", "VND", "27500.25", "2026-12-24")
 
     @Test

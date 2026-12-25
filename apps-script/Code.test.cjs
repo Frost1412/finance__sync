@@ -148,6 +148,24 @@ test('guesses the same categories as the Android app', () => {
   assert.deepEqual(actual, expected);
 });
 
+test('files a known merchant where the user last put it, own categories included', () => {
+  const api = harness();
+  const buy = (id, merchant, extra) => api.post({id, amount: 10, currency: 'EUR', date: '2026-12-20', time: '10:00', merchant, ...extra});
+  buy('old', 'REWE City 0412', {category: 'Ăn uống', date: '2026-12-01'});
+  buy('new', 'Rewe City 77', {category: 'Thú cưng'});
+  buy('unsure', 'REWE City', {category: 'Khác', date: '2026-12-21'});
+  buy('gone', 'REWE City', {category: 'Quà', date: '2026-12-22', deleted: true});
+  buy('wallet', 'rewe city 9');
+  buy('income', 'REWE City', {tx_type: 'INCOME'});
+  buy('first', 'Lidl');
+  buy('chosen', 'REWE City', {category: 'Mua sắm'});
+  const category = Object.fromEntries(api.get().transactions.map((row) => [row.id, row.category]));
+  assert.equal(category.wallet, 'Thú cưng');
+  assert.equal(category.income, 'Khác');
+  assert.equal(category.first, 'Siêu thị');
+  assert.equal(category.chosen, 'Mua sắm');
+});
+
 test('keeps payment methods without a card apart from real cards', () => {
   const api = harness();
   const card = {card_name: 'Trùng', card_type: 'PREPAID', currency: 'EUR'};

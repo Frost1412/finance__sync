@@ -22,7 +22,7 @@ import vn.qltc.sokysu.ui.Rose
 import kotlin.math.roundToInt
 
 private const val MEDIUM_WIDTH = 230f
-private const val SIDE = 14f
+internal const val SIDE = 14f
 
 /** One widget at one exact size, in dp. Rows that do not fit are left out rather than squeezed. */
 internal fun widgetViews(context: Context, face: WidgetFace, size: SizeF, s: AppStrings): RemoteViews =
@@ -38,7 +38,7 @@ internal fun widgetViews(context: Context, face: WidgetFace, size: SizeF, s: App
         setOnClickPendingIntent(R.id.widget_out, openApp(context, WidgetAction.ADD_EXPENSE))
     }
 
-private fun margin(size: SizeF) = if (size.height < 130) 6f else 12f
+internal fun margin(size: SizeF) = if (size.height < 130) 6f else 12f
 
 private fun small(context: Context, face: WidgetFace, s: AppStrings) = RemoteViews(context.packageName, R.layout.widget_small).apply {
     setTextViewText(R.id.widget_title, face.shortTitle)

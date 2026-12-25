@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/WidgetFill"
+    android:background="@drawable/widget_panel">
+
+    <LinearLayout
+        android:id="@+id/widget_content"
+        style="@style/WidgetFill"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_title"
+            style="@style/WidgetTitle"
+            android:textColor="@color/widget_brass_bright" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/widget_flame"
+                android:layout_width="28dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_flame" />
+
+            <TextView
+                android:id="@+id/widget_figure"
+                style="@style/WidgetFigure"
+                android:layout_width="0dp"
+                android:layout_height="match_parent" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_week"
+            android:layout_width="wrap_content"
+            android:layout_height="16dp"
+            android:layout_marginTop="4dp"
+            android:adjustViewBounds="true"
+            android:scaleType="fitStart" />
+
+        <TextView
+            android:id="@+id/widget_close"
+            style="@style/WidgetButton"
+            android:layout_width="match_parent"
+            android:layout_marginTop="6dp"
+            android:layout_weight="0" />
+    </LinearLayout>
+</FrameLayout>

@@ -59,6 +59,10 @@ fun exportBackupJson(
     exchange: Exchange,
     today: LocalDate = LocalDate.now(),
     resetRules: Map<String, CardResetRule> = emptyMap(),
+    dueRules: Map<String, CardDueRule> = emptyMap(),
+    categories: CategoryBook = CategoryBook(),
+    debts: List<Debt> = emptyList(),
+    savings: List<Saving> = emptyList(),
 ): String = JSONObject().apply {
     put("format", BACKUP_FORMAT)
     put("exported_at", today.toString())
@@ -95,11 +99,27 @@ fun exportBackupJson(
         }
     })
     put("reset_rules", JSONObject().apply { resetRules.forEach { (card, rule) -> put(card, encodeResetRule(rule)) } })
+    put("due_rules", JSONObject().apply { dueRules.forEach { (card, rule) -> put(card, encodeDueRule(rule)) } })
+    put("categories", JSONObject(categories.json()))
+    put("debts", JSONArray().apply {
+        debts.forEach { debt ->
+            put(JSONObject().put("id", debt.id).put("entry_id", debt.entryId).put("person", debt.person).put("currency", debt.currency)
+                .put("amount", decimal(debt.amount, debt.currency).toPlainString()).put("paid", decimal(debt.paid, debt.currency).toPlainString())
+                .put("date", debt.date).put("paid_on", debt.paidOn))
+        }
+    })
+    put("savings", JSONArray().apply {
+        savings.forEach { saving ->
+            put(JSONObject().put("id", saving.id).put("name", saving.name).put("currency", saving.currency).put("due", saving.due)
+                .put("target", decimal(saving.target, saving.currency).toPlainString()).put("saved", decimal(saving.saved, saving.currency).toPlainString()))
+        }
+    })
 }.toString(2)
 
 class Backup(
     val entries: List<Entry>, val cards: List<WalletCard>, val topups: List<Topup>, val goals: List<Goal>,
     val checks: List<DayCheck>, val rates: List<Rate>, val report: String, val resetRules: Map<String, CardResetRule>,
+    val dueRules: Map<String, CardDueRule>, val categories: CategoryBook, val debts: List<Debt>, val savings: List<Saving>,
 )
 
 /** Reads a file written by [exportBackupJson]. All or nothing: a damaged file is refused before anything is stored. */
@@ -108,6 +128,10 @@ fun decodeBackup(text: String): Backup = try {
     require(json.getString("format") == BACKUP_FORMAT)
     fun <T> read(key: String, decode: (JSONObject) -> T): List<T> =
         json.getJSONArray(key).let { rows -> List(rows.length()) { decode(rows.getJSONObject(it)) } }
+    /** For tables that files from earlier versions do not have. */
+    fun <T> readNew(key: String, decode: (JSONObject) -> T): List<T> = if (json.has(key)) read(key, decode) else emptyList()
+    fun JSONObject.money(key: String, unit: String) = exactMinor(BigDecimal(getString(key)), unit)
+    fun JSONObject.day(key: String) = optString(key).also { if (it.isNotEmpty()) LocalDate.parse(it) }
     Backup(
         entries = read("entries", ::decodeEntry).map { it.copy(sync = RESTORED) },
         cards = read("cards", ::decodeCard).map { it.copy(sync = RESTORED) },
@@ -128,6 +152,21 @@ fun decodeBackup(text: String): Backup = try {
         resetRules = json.optJSONObject("reset_rules")?.let { rules ->
             rules.keys().asSequence().mapNotNull { card -> decodeResetRule(rules.getString(card))?.let { card to it } }.toMap()
         }.orEmpty(),
+        dueRules = json.optJSONObject("due_rules")?.let { rules ->
+            rules.keys().asSequence().mapNotNull { card -> decodeDueRule(rules.getString(card))?.let { card to it } }.toMap()
+        }.orEmpty(),
+        categories = decodeCategories(json.optJSONObject("categories")?.toString()),
+        debts = readNew("debts") { row ->
+            val unit = currencyCode(row.getString("currency"))
+            Debt(row.getString("id"), row.getString("entry_id"), row.getString("person"), row.money("amount", unit), unit,
+                LocalDate.parse(row.getString("date")).toString(), row.money("paid", unit), row.day("paid_on"),
+            ).also { require(it.person.isNotBlank() && it.amount > 0 && it.paid in 0..it.amount) }
+        },
+        savings = readNew("savings") { row ->
+            val unit = currencyCode(row.getString("currency"))
+            Saving(row.getString("id"), row.getString("name"), unit, row.money("target", unit), row.money("saved", unit), row.day("due"))
+                .also { require(it.name.isNotBlank() && it.target > 0 && it.saved >= 0) }
+        },
     )
 } catch (_: Exception) {
     throw IllegalArgumentException("Tệp không phải bản sao lưu Sổ Ký Sự hoặc đã bị hỏng")

@@ -145,6 +145,23 @@ data class Rate(
 @Entity(tableName = "Preferences")
 data class Preference(@PrimaryKey val name: String, val value: String)
 
+/** What [person] owes for their part of one split bill the user paid. Being paid back is not income. Stays on this device. */
+@Entity(tableName = "Debts")
+data class Debt(
+    @PrimaryKey val id: String = newId(), val entryId: String, val person: String, val amount: Long, val currency: String,
+    val date: String, val paid: Long = 0, val paidOn: String = "",
+) {
+    val left get() = amount - paid
+}
+
+/** Money put aside for something, apart from the monthly limits in [Goal]. Stays on this device. */
+@Entity(tableName = "Savings")
+data class Saving(
+    @PrimaryKey val id: String = newId(), val name: String, val currency: String, val target: Long, val saved: Long = 0,
+    /** The day it should be complete, or empty. */
+    val due: String = "",
+)
+
 @Dao
 interface LedgerDao {
     @Query("SELECT * FROM Transactions ORDER BY date DESC, time DESC, id") fun entries(): Flow<List<Entry>>
@@ -161,6 +178,21 @@ interface LedgerDao {
     @Query("SELECT date FROM DayChecks") suspend fun allDayChecks(): List<String>
     @Query("DELETE FROM Goals WHERE currency = :currency AND category = :category")
     suspend fun deleteGoal(currency: String, category: String)
+
+    @Query("SELECT * FROM Debts ORDER BY date, id") fun debts(): Flow<List<Debt>>
+    @Query("SELECT * FROM Debts ORDER BY date, id") suspend fun allDebts(): List<Debt>
+    @Query("SELECT * FROM Debts WHERE entryId IN (:entryIds)") suspend fun debtsOf(entryIds: List<String>): List<Debt>
+    @Query("DELETE FROM Debts WHERE entryId IN (:entryIds)") suspend fun deleteDebts(entryIds: List<String>)
+    @Query("DELETE FROM Debts WHERE entryId NOT IN (SELECT id FROM Transactions)") suspend fun dropOrphanedDebts()
+    @Query("UPDATE Debts SET paid = 0, paidOn = '' WHERE id = :id") suspend fun reopenDebt(id: String)
+    @Upsert suspend fun upsertDebts(debts: List<Debt>)
+
+    @Query("SELECT * FROM Savings ORDER BY due = '', due, name COLLATE NOCASE") fun savings(): Flow<List<Saving>>
+    @Query("SELECT * FROM Savings") suspend fun allSavings(): List<Saving>
+    /** Answers 0 when it would take out more than there is. */
+    @Query("UPDATE Savings SET saved = saved + :amount WHERE id = :id AND saved + :amount >= 0") suspend fun addToSaving(id: String, amount: Long): Int
+    @Query("DELETE FROM Savings WHERE id = :id") suspend fun deleteSaving(id: String)
+    @Upsert suspend fun upsert(saving: Saving)
 
     @Query("SELECT * FROM Rates ORDER BY currency") fun rates(): Flow<List<Rate>>
     @Query("SELECT * FROM Rates") suspend fun allRates(): List<Rate>
@@ -215,8 +247,9 @@ interface LedgerDao {
 }
 
 @Database(
-    entities = [Entry::class, WalletCard::class, Topup::class, SyncLog::class, Goal::class, DayCheck::class, Rate::class, Preference::class],
-    version = 4,
+    entities = [Entry::class, WalletCard::class, Topup::class, SyncLog::class, Goal::class, DayCheck::class, Rate::class, Preference::class,
+        Debt::class, Saving::class],
+    version = 5,
 )
 abstract class LedgerDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
@@ -249,7 +282,17 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(GOALS_AND_CHECKS, RATES, CHARGES)
+        /** Only adds tables. */
+        val DEBTS_AND_SAVINGS = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Debts` (`id` TEXT NOT NULL, `entryId` TEXT NOT NULL, `person` TEXT NOT NULL, " +
+                    "`amount` INTEGER NOT NULL, `currency` TEXT NOT NULL, `date` TEXT NOT NULL, `paid` INTEGER NOT NULL, `paidOn` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Savings` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `currency` TEXT NOT NULL, " +
+                    "`target` INTEGER NOT NULL, `saved` INTEGER NOT NULL, `due` TEXT NOT NULL, PRIMARY KEY(`id`))")
+            }
+        }
+
+        val MIGRATIONS = arrayOf(GOALS_AND_CHECKS, RATES, CHARGES, DEBTS_AND_SAVINGS)
 
         @Volatile private var shared: LedgerDatabase? = null
 

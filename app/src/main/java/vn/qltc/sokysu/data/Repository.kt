@@ -67,6 +67,7 @@ class Repository(
         val retainSplit = current?.split == true && entry.effectiveKind == Kind.EXPENSE &&
             current.amount == entry.amount && current.currency == entry.currency &&
             current.date == entry.date && current.merchant == entry.merchant
+        if (current?.split == true && !retainSplit) dao.deleteDebts(listOf(entry.id))
         writeEntry(entry.copy(
             cardId = cardId,
             cardName = card?.name ?: PayMethod.of(cardId)?.storedName ?: entry.cardName,
@@ -83,6 +84,7 @@ class Repository(
     suspend fun void(entryId: String, deleted: Boolean) = database.withTransaction {
         val entry = dao.entry(entryId) ?: return@withTransaction
         require(dao.refunds(entryId).isEmpty()) { "Hủy các giao dịch hoàn tiền liên kết trước" }
+        dao.deleteDebts(listOf(entryId))
         writeEntry(entry.copy(kind = Kind.VOID.name, deleted = deleted || entry.deleted))
     }
 
@@ -133,6 +135,7 @@ class Repository(
         resets.forEach { dao.upsert(it.copy(voided = true, sync = PENDING, revision = newId())) }
         dao.deleteCard(card.id)
         dao.deletePreference(resetPrefKey(card.id))
+        dao.deletePreference(duePrefKey(card.id))
         if (config?.linked == true) {
             val queued = (dao.preferenceValue(DELETED_CARDS).orEmpty().lineSequence().filter(String::isNotBlank) + card.id).distinct()
             dao.upsert(Preference(DELETED_CARDS, queued.joinToString("\n")))
@@ -144,6 +147,15 @@ class Repository(
         require(entry.active && category.isNotBlank()) { "Giao dịch đã bị hủy hoặc xóa" }
         if (entry.category != category) writeEntry(entry.copy(category = category))
         refile(dao.refunds(entryId), category)
+    }
+
+    /** Files everything under [to], limits included, after a category got a new name. */
+    internal suspend fun moveCategory(from: String, to: String) = database.withTransaction {
+        dao.allEntries().filter { it.category == from }.forEach { writeEntry(it.copy(category = to)) }
+        dao.allGoals().filter { it.category == from }.forEach {
+            dao.deleteGoal(it.currency, from)
+            dao.upsert(it.copy(category = to))
+        }
     }
 
     suspend fun saveGoal(goal: Goal) {
@@ -194,6 +206,23 @@ class Repository(
         val existing = decodeResetRule(dao.preferenceValue(key))
         val last = if (existing != null && existing.day == day && existing.lastReset.isNotBlank()) existing.lastReset else today.toString()
         dao.upsert(Preference(key, encodeResetRule(CardResetRule(day, auto, last))))
+    }
+
+    /** Statement and payment days of a postpaid card; no day at all forgets the card's dates. */
+    suspend fun saveCardDue(cardId: String, statementDay: Int?, dueDay: Int?) = database.withTransaction {
+        require(listOfNotNull(statementDay, dueDay).all { it in 1..31 }) { "Ngày phải từ 1 đến 31" }
+        val key = duePrefKey(cardId)
+        if (statementDay == null && dueDay == null) return@withTransaction dao.deletePreference(key)
+        val before = decodeDueRule(dao.preferenceValue(key))
+        dao.upsert(Preference(key, encodeDueRule(CardDueRule(statementDay, dueDay, before?.paid?.takeIf { before.dueDay == dueDay }.orEmpty()))))
+    }
+
+    /** Marks the coming payment as done, so nothing mentions it before the next one. */
+    suspend fun markCardPaid(cardId: String, today: LocalDate = LocalDate.now()) = database.withTransaction {
+        val key = duePrefKey(cardId)
+        val rule = decodeDueRule(dao.preferenceValue(key)) ?: return@withTransaction
+        val due = nextDue(rule, today) ?: return@withTransaction
+        dao.upsert(Preference(key, encodeDueRule(rule.copy(paid = due.toString()))))
     }
 
     /** Back to the opening balance right now. What today already holds is made up for; what comes later today counts. */
@@ -250,7 +279,8 @@ class Repository(
         }
     }
 
-    suspend fun split(ids: List<String>, shares: List<Long>): String = database.withTransaction {
+    /** [names] belong to everyone but the user, in the order of [shares]. Whoever has a name owes their part. */
+    suspend fun split(ids: List<String>, shares: List<Long>, names: List<String> = emptyList()): String = database.withTransaction {
         val entries = ids.distinct().map { dao.entry(it) ?: error("Giao dịch đã biến mất") }
         require(entries.isNotEmpty() && entries.all { it.active && it.effectiveKind == Kind.EXPENSE } &&
             entries.map { it.date to it.currency }.distinct().size == 1) { "Chọn hóa đơn chi tiêu cùng ngày và tiền tệ" }
@@ -258,7 +288,11 @@ class Repository(
         require(shares.size in 2..30 && shares.all { it in 0..total } && shares.sum() == total) {
             "Tổng các phần phải bằng tổng hóa đơn"
         }
-        val summary = splitSummary(entries, shares)
+        require(names.all { it.length <= 60 }) { "Tên người dài quá 60 ký tự" }
+        val summary = splitSummary(entries, shares, names)
+        val debts = splitDebts(entries, shares, names, dao.debtsOf(ids))
+        dao.deleteDebts(ids)
+        dao.upsertDebts(debts)
         val allocations = allocate(shares.first(), entries.map(Entry::amount))
         entries.zip(allocations).forEach { (entry, portion) ->
             writeEntry(entry.copy(split = true, splitNote = summary, myShare = portion))
@@ -268,7 +302,15 @@ class Repository(
 
     suspend fun clearSplit(id: String) = database.withTransaction {
         val entry = dao.entry(id) ?: return@withTransaction
+        dao.deleteDebts(listOf(id))
         writeEntry(entry.copy(split = false, splitNote = "", myShare = null))
+    }
+
+    /** [amount] came back from [person]; the oldest bills are settled first. */
+    suspend fun receive(person: String, currency: String, amount: Long, today: LocalDate = LocalDate.now()) = database.withTransaction {
+        val rows = owed(dao.allDebts(), dao.allEntries()).firstOrNull { it.currency == currency && samePerson(it.person, person) }?.rows.orEmpty()
+        require(amount in 1..rows.sumOf(Debt::left)) { "Số tiền trả phải lớn hơn 0 và không quá số còn nợ" }
+        dao.upsertDebts(payBack(rows, amount, today.toString()))
     }
 
     private suspend fun writeEntry(entry: Entry) {
@@ -342,6 +384,18 @@ class Repository(
                 val key = resetPrefKey(cardId(id))
                 if (dao.preferenceValue(key) == null) dao.upsert(Preference(key, encodeResetRule(rule)))
             }
+            backup.dueRules.forEach { (id, rule) ->
+                val key = duePrefKey(cardId(id))
+                if (dao.preferenceValue(key) == null) dao.upsert(Preference(key, encodeDueRule(rule)))
+            }
+            if (backup.categories != CategoryBook()) {
+                dao.upsert(Preference(CATEGORY_PREF, decodeCategories(dao.preferenceValue(CATEGORY_PREF)).merge(backup.categories).json()))
+            }
+            // A bill that was split again since the backup already knows who owes what.
+            val known = dao.allDebts().mapTo(HashSet(), Debt::entryId)
+            dao.upsertDebts(backup.debts.filter { it.entryId !in known && dao.entry(it.entryId)?.split == true })
+            val saved = dao.allSavings().mapTo(HashSet(), Saving::id)
+            backup.savings.filter { it.id !in saved }.forEach { dao.upsert(it) }
             settleCharges()
             entries.size
         }
@@ -446,6 +500,7 @@ class Repository(
                 dao.deleteVoidedEntry(id)
                 dao.deleteVoidedTopup(id)
             }
+            dao.dropOrphanedDebts()
             settleCharges()
         }
         config.saveCursor(received.cursor)
@@ -478,14 +533,14 @@ class Repository(
     }
 }
 
-fun splitSummary(entries: List<Entry>, shares: List<Long>): String {
+fun splitSummary(entries: List<Entry>, shares: List<Long>, names: List<String> = emptyList()): String {
     val unit = entries.first().currency
     return buildString {
         appendLine("Chia hóa đơn · ${displayDate(entries.first().date)}")
         entries.forEach { appendLine("• ${it.merchant} — ${moneyText(it.amount, unit)}") }
         appendLine("Tổng cộng ${moneyText(entries.sumOf(Entry::amount), unit)}")
         shares.forEachIndexed { index, amount ->
-            val person = if (index == 0) "Phần mình" else "Người ${index + 1}"
+            val person = if (index == 0) "Phần mình" else names.getOrNull(index - 1)?.trim()?.ifEmpty { null } ?: "Người ${index + 1}"
             appendLine("$person — ${moneyText(amount, unit)}")
         }
     }.trimEnd()

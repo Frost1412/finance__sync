@@ -3,15 +3,11 @@ package vn.qltc.sokysu.widget
 import android.app.AlarmManager
 import android.app.Application
 import android.appwidget.AppWidgetManager
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
 import android.util.SizeF
 import android.view.View
-import android.view.View.MeasureSpec
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Job
@@ -136,7 +132,7 @@ class WidgetTest {
         assertEquals("Add transaction", small.findViewById<View>(R.id.widget_out).contentDescription)
         assertNull(tap(small, android.R.id.background))
         (WidgetAction.entries + null).forEach { assertTrue("$it", openApp(app, it).isImmutable) }
-        assertEquals("Mỗi nút một PendingIntent riêng", 4, (WidgetAction.entries + null).map { openApp(app, it) }.distinct().size)
+        assertEquals("Mỗi nút một PendingIntent riêng", WidgetAction.entries.size + 1, (WidgetAction.entries + null).map { openApp(app, it) }.distinct().size)
     }
 
     private fun tap(root: View, id: Int): WidgetAction? {
@@ -169,29 +165,10 @@ class WidgetTest {
             for (lang in AppLang.entries) for (size in sizes) {
                 val s = stringsFor(lang)
                 listOf(face(long, lang = lang), face(long, 9_876_543_210, lang = lang, checks = week), face(long, 1_000, lang = lang), face(noLimit, 2_000, lang = lang),
-                    face(noLimit, 25_000, hidden = true, lang = lang)).forEach { checkLayout(show(it, size, s), "$scale $lang $size ${it.title}") }
+                    face(noLimit, 25_000, hidden = true, lang = lang)).forEach { checkLayout(app, show(it, size, s), "$scale $lang $size ${it.title}") }
             }
         }
     }
-
-    private fun checkLayout(root: View, where: String) {
-        val density = app.resources.displayMetrics.density
-        root.all().filter { it.seen() }.forEach { view ->
-            val name = where + " " + runCatching { app.resources.getResourceEntryName(view.id) }.getOrDefault("?")
-            val parent = view.parent as View
-            assertTrue("$name lọt khung", view === root || view.left >= 0 && view.top >= 0 && view.right <= parent.width && view.bottom <= parent.height)
-            if (view is TextView) {
-                assertEquals("$name một dòng", 1, view.lineCount)
-                assertEquals("$name bị cắt bằng dấu …", 0, view.layout.getEllipsisCount(0))
-                assertTrue("$name tràn ngang", view.layout.getLineWidth(0) <= view.width - view.paddingLeft - view.paddingRight + 1)
-                assertTrue("$name tràn dọc", view.layout.height <= view.height + density)
-            }
-            if (view.hasOnClickListeners()) assertTrue("$name nhỏ hơn 44dp", minOf(view.width, view.height) >= 44 * density - 1)
-        }
-    }
-
-    /** Not View.isShown, which is always false without a window. */
-    private fun View.seen(): Boolean = generateSequence(this) { it.parent as? View }.all { it.visibility == View.VISIBLE }
 
     @Test
     @Suppress("DEPRECATION")
@@ -284,17 +261,7 @@ class WidgetTest {
         assertFalse(drawn(Bundle()).isEmpty())
     }
 
-    private fun show(face: WidgetFace, size: SizeF, s: vn.qltc.sokysu.ui.AppStrings): View {
-        val density = app.resources.displayMetrics.density
-        val root = widgetViews(app, face, size, s).apply(app as Context, FrameLayout(app))
-        fun exact(dp: Float) = MeasureSpec.makeMeasureSpec((dp * density).toInt(), MeasureSpec.EXACTLY)
-        // Shrinking text settles on the second pass, exactly as it does on screen.
-        repeat(2) { root.measure(exact(size.width), exact(size.height)); root.layout(0, 0, root.measuredWidth, root.measuredHeight) }
-        return FrameLayout(app).apply { addView(root); layout(0, 0, root.width, root.height) }.getChildAt(0)
-    }
-
-    private fun View.all(): List<View> =
-        listOf(this) + if (this is ViewGroup) (0 until childCount).flatMap { getChildAt(it).all() } else emptyList()
+    private fun show(face: WidgetFace, size: SizeF, s: vn.qltc.sokysu.ui.AppStrings): View = onScreen(app, widgetViews(app, face, size, s), size)
 
     private companion object {
         val SMALL = SizeF(165f, 180f)
