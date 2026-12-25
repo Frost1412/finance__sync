@@ -38,7 +38,11 @@ import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
-import java.util.Locale
+import vn.qltc.sokysu.data.NumberStyle
+import vn.qltc.sokysu.data.Saving
+import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.owed
+import vn.qltc.sokysu.ui.owedText
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
 import vn.qltc.sokysu.data.APPROX
@@ -95,16 +99,37 @@ fun TodayScreen(state: Snapshot, view: Overview, today: LocalDate, act: TodayAct
         EfHeader(s.tabDashboard) {
             // The sample ledger is never sent anywhere.
             if (!state.demo) SyncButton(state.pending, act.sync, act.syncNow)
+            if (state.goals.isEmpty()) EfHeaderButton(EfIcons.Target, s.pick("Mục tiêu tháng", "Monthly goals"), act.savings)
             EfHeaderButton(EfIcons.Settings, s.tabSettings, act.settings)
         }
-        if (state.activeEntries.isEmpty()) EmptyLedger(state.demo, view, act)
+        if (state.activeEntries.isEmpty()) EmptyLedger(state, view, act)
         else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = EfSpace.gutter).padding(bottom = EfSpace.x5)) {
             MonthHero(view, act.goals)
             if (view.budget == null) EfBar(
                 s.pick("Đặt hạn mức tháng", "Set a monthly limit"), Modifier.padding(top = 14.dp), EfIcons.Target, tail = EfIcons.ChevronRight, onClick = act.goals,
             )
             StreakDays(view.streak, today, act.closeDay)
+            Plans(state, act)
             Shelves(state, view, act)
+        }
+    }
+}
+
+@Composable
+private fun Plans(state: Snapshot, act: TodayActions) {
+    if (state.debts.isEmpty() && state.savings.isEmpty()) return
+    val s = LocalStrings.current
+    Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(EfSpace.bars)) {
+        if (state.savings.isNotEmpty()) {
+            val totals = remember(state.savings) { state.savings.groupBy(Saving::currency).mapValues { (_, rows) -> rows.sumOf(Saving::saved) } }
+            Tile(s.pick("Để dành", "Savings") + " · " + amountsText(totals), icon = EfIcons.Target,
+                tail = EfIcons.ChevronRight, onClick = act.savings, lines = Int.MAX_VALUE)
+        }
+        if (state.debts.isNotEmpty()) {
+            val people = remember(state.debts, state.index) { owed(state.debts, state.entries) }
+            val totals = if (people.isEmpty()) s.pick("Mọi người đã trả xong", "Everyone has paid back") else owedText(people)
+            Tile(s.pick("Ai còn nợ mình", "Who owes me") + " · " + totals, icon = EfIcons.Split,
+                tail = EfIcons.ChevronRight, onClick = act.debts, lines = Int.MAX_VALUE)
         }
     }
 }
@@ -139,12 +164,13 @@ private fun SyncButton(pending: Int, sync: SyncState, click: () -> Unit) {
 private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false) {
     val s = LocalStrings.current
     val budget = view.budget
-    val (label, amount) = when {
-        budget == null -> s.pick("HÔM NAY ĐÃ CHI", "SPENT TODAY") to moneyText(view.spentToday, view.currency)
-        budget.over -> s.pick("ĐÃ VƯỢT HẠN MỨC THÁNG", "OVER THE MONTHLY LIMIT") to budget.text(-budget.remaining)
-        budget.leftToday < 0 -> s.pick("QUÁ NHỊP HÔM NAY", "OVER TODAY'S PACE") to budget.text(-budget.leftToday)
-        else -> s.pick("CÒN CHI ĐƯỢC HÔM NAY", "LEFT TO SPEND TODAY") to budget.text(budget.leftToday)
+    val (label, value) = when {
+        budget == null -> s.pick("HÔM NAY ĐÃ CHI", "SPENT TODAY") to view.spentToday
+        budget.over -> s.pick("ĐÃ VƯỢT HẠN MỨC THÁNG", "OVER THE MONTHLY LIMIT") to -budget.remaining
+        budget.leftToday < 0 -> s.pick("QUÁ NHỊP HÔM NAY", "OVER TODAY'S PACE") to -budget.leftToday
+        else -> s.pick("CÒN CHI ĐƯỢC HÔM NAY", "LEFT TO SPEND TODAY") to budget.leftToday
     }
+    val amount = budget?.text(value) ?: moneyText(value, view.currency)
     val lone = empty && budget == null
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -159,7 +185,7 @@ private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false)
         figure = if (budget == null) s.brief(view.spentMonth, view.currency) else (if (budget.approx) APPROX else "") + s.brief(budget.spent, view.currency),
         foot = if (budget != null) {
             // The figure above names the currency already.
-            val limit = s.brief(budget.limit, view.currency).substringBeforeLast('\u00a0').removeSuffix(",00")
+            val limit = s.brief(budget.limit, view.currency).substringBeforeLast('\u00a0').removeSuffix("${NumberStyle.current.decimal}00")
             s.pick("trên $limit · còn ${s.days(budget.daysLeft)}", "of $limit · ${s.days(budget.daysLeft)} left")
         } else s.pick("phần mình chi", "my share").takeIf { !empty },
         bleed = 0.dp,
@@ -169,6 +195,11 @@ private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false)
         val elapsed = (budget.elapsed * 100).toInt()
         EfGauge(budget.used, s.pick("Đã dùng $used% hạn mức, đã qua $elapsed% tháng", "$used% of the limit used, $elapsed% of the month gone"), today = budget.elapsed)
     }
+    dualMoneyText(value, view.currency, view.exchange)?.let { Note(it, Modifier.padding(top = 8.dp)) }
+    if (budget != null && !budget.over && budget.leftToday < 0) Note(s.pick(
+        "Đã chi ${budget.text(budget.spentToday)} · nhịp ${budget.text(budget.allowance)}/ngày",
+        "Spent ${budget.text(budget.spentToday)} · ${budget.text(budget.allowance)}/day pace",
+    ), Modifier.padding(top = 8.dp))
     listOfNotNull(budget?.let { firstMonthNote(it, s) }, budget?.let { budgetNote(it, s) }, otherSpending(view, s)).forEach { Note(it, Modifier.padding(top = 10.dp)) }
 }
 
@@ -176,7 +207,7 @@ private fun MonthHero(view: Overview, goals: () -> Unit, empty: Boolean = false)
 private fun AppStrings.brief(amount: Long, currency: String): String {
     val millions = decimal(amount, currency).movePointLeft(6)
     if (millions.abs() < BigDecimal.ONE) return moneyText(amount, currency)
-    return NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply { maximumFractionDigits = 2 }.format(millions) + pick(" tr", "M")
+    return NumberFormat.getNumberInstance(NumberStyle.current.locale).apply { maximumFractionDigits = 2 }.format(millions) + pick(" tr", "M")
 }
 
 @Composable
@@ -282,7 +313,7 @@ private fun InsightBar(insight: Insight, open: () -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.EmptyLedger(demo: Boolean, view: Overview, act: TodayActions) {
+private fun ColumnScope.EmptyLedger(state: Snapshot, view: Overview, act: TodayActions) {
     val s = LocalStrings.current
     val sync = act.sync
     // Someone restoring a ledger should not be told to start over while it is on its way.
@@ -299,7 +330,8 @@ private fun ColumnScope.EmptyLedger(demo: Boolean, view: Overview, act: TodayAct
                     "Google Sheets: " + s.syncMessage(sync.message), if (sync.message.startsWith("Đã đồng bộ")) EfMood.Info else EfMood.Warning,
                     Modifier.padding(bottom = 7.dp),
                 )
-                if (!demo && !restoring) {
+                Plans(state, act)
+                if (!state.demo && !restoring) {
                     EfBar(s.viewDemo, icon = EfIcons.Eye, note = s.pick("4 tháng dữ liệu", "4 months"), tail = EfIcons.ChevronRight, onClick = act.demo)
                     EfBar(s.pick("Xem hướng dẫn", "Show the guide"), icon = EfIcons.Help, tail = EfIcons.ChevronRight, onClick = act.guide)
                 }

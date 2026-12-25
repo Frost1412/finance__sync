@@ -59,7 +59,8 @@ import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Saving
 import vn.qltc.sokysu.data.allOrOwn
 import vn.qltc.sokysu.data.amountsText
-import vn.qltc.sokysu.data.categories
+import vn.qltc.sokysu.ui.LocalCategories
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.challenges
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.parseMoney
@@ -135,9 +136,10 @@ fun GoalsScreen(
                     }
                 }
                 item("by-category") {
+                    val offered = LocalCategories.current.options(income = false)
                     EfSection(
                         s.byCategory, count = view.categoryBudgets.size.takeIf { it > 0 }?.toString(), action = s.pick("Thêm", "Add"), actionIcon = EfIcons.Plus,
-                        onAction = { edit(Goal(view.currency, firstFree(view), 0)) },
+                        onAction = { edit(Goal(view.currency, firstFree(view, offered), 0)) },
                     )
                 }
                 if (view.categoryBudgets.isEmpty()) item("none") {
@@ -146,6 +148,7 @@ fun GoalsScreen(
                 itemsIndexed(view.categoryBudgets, { _, it -> it.goal.currency + it.goal.category }) { i, it ->
                     LimitBar(it, s.categoryLabel(it.goal.category), efCategoryIcon(it.goal.category), selected = i == 0) { edit(it.goal) }
                 }
+                savingsSection(savings, today, s, editSaving, moveSaving)
             }
         }
     }
@@ -160,8 +163,8 @@ fun GoalsScreen(
     }
 }
 
-private fun firstFree(view: Overview): String =
-    categories.first { it == OTHER || view.categoryBudgets.none { budget -> budget.goal.category == it && budget.goal.currency == view.currency } }
+private fun firstFree(view: Overview, offered: List<String>): String =
+    offered.first { it == OTHER || view.categoryBudgets.none { budget -> budget.goal.category == it && budget.goal.currency == view.currency } }
 
 fun budgetNote(budget: BudgetStatus, s: AppStrings): String? {
     if (budget.foreign.isEmpty()) return null
@@ -235,7 +238,7 @@ private fun LimitBar(budget: BudgetStatus, title: String, icon: ImageVector?, se
     val money = budget.figures()
     val left = money.beside(abs(budget.remaining))
     val figure = if (budget.over) s.pick("Vượt $left", "$left over") else s.pick("Còn $left", "$left left")
-    val ratio = "${money.brief(budget.spent)} / ${Figures(budget.goal.currency).brief(budget.limit).removeSuffix(",00")}"
+    val ratio = "${money.brief(budget.spent)} / ${Figures(budget.goal.currency).brief(budget.limit).removeSuffix("${NumberStyle.current.decimal}00")}"
     val fits = rememberBarRoom().forNote(title, ratio, figure, keep = 120.dp)
     Column(Modifier.padding(bottom = 12.dp)) {
         EfBar(

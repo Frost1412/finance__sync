@@ -348,4 +348,40 @@ class AnalysisPageTest : AppShots() {
         wait { model.snapshot.value.goals.any { it.currency == "VND" && it.amount == 5_000_000L } }
         tap("Thêm"); tap("Đóng"); tap("Quay lại"); assertEquals("back", heard.last())
     }
+
+    @Test fun filterPayerAndCategories() {
+        analysis(approved)
+        tap("Lọc")
+        tap("Trả bằng")
+        tap("Revolut")
+        tap("Ăn uống")
+        shot("analysis-exclude")
+        tap("Bỏ lọc")
+        wait { !look("Bỏ lọc") }
+    }
+
+    @Test fun savingAndWithdrawal() {
+        val model = LedgerModel(app)
+        runBlocking { model.showDemo() }
+        put(true, AppLang.VI) { SavingForm(model, null, "EUR") {} }
+        wait { model.snapshot.value.demo && model.snapshot.value.loaded }
+        super.type("Để dành cho", "Du lịch mùa thu")
+        super.type("Cần bao nhiêu", "600")
+        shot("saving-goal")
+        tap("Lưu mục tiêu")
+        fun saved() = model.snapshot.value.savings.firstOrNull { it.name == "Du lịch mùa thu" }
+        wait { saved() != null }
+        val empty = saved()!!
+        put(false, AppLang.VI) { SavingMoveForm(model, empty) {} }
+        super.type("Số tiền", "200")
+        tap("Lưu giao dịch")
+        wait { saved()?.saved == 20_000L }
+        val funded = saved()!!
+        put(true, AppLang.EN) { SavingMoveForm(model, funded) {} }
+        tap("Take out")
+        super.type("Amount", "50")
+        shot("saving-withdraw-en")
+        tap("Save entry")
+        wait { saved()?.saved == 15_000L }
+    }
 }

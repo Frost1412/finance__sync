@@ -80,6 +80,11 @@ import vn.qltc.sokysu.data.Cadence
 import vn.qltc.sokysu.data.CategoryTrend
 import vn.qltc.sokysu.data.DashboardRange
 import vn.qltc.sokysu.data.Entry
+import vn.qltc.sokysu.data.payerKey
+import vn.qltc.sokysu.ui.payerName
+import vn.qltc.sokysu.khoi.ef.EfCheckbox
+import vn.qltc.sokysu.khoi.ef.EfButton
+import vn.qltc.sokysu.khoi.ef.EfTone
 import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Forecast
 import vn.qltc.sokysu.data.Insight
@@ -181,16 +186,29 @@ private class Report(val data: Analysis, val budget: BudgetStatus?, val since: L
     fun openCategory(category: String) = act.journal(JournalFilter(category = category, flow = Kind.EXPENSE.name, from = from, to = to))
 }
 
-private data class Reading(val data: Analysis, val since: LocalDate?)
+private data class Filters(val payer: String = "", val without: List<String> = emptyList()) {
+    val active get() = payer.isNotEmpty() || without.isNotEmpty()
 
-private fun read(state: Snapshot, window: Window, currency: String, own: Boolean, exchange: Exchange?): Reading {
+    fun description(state: Snapshot, s: AppStrings) = listOfNotNull(
+        payer.takeIf(String::isNotEmpty)?.let { s.pick("Chỉ tính ", "Only ") + payerName(it, state.cards, s) },
+        without.takeIf { it.isNotEmpty() }?.let { names -> s.pick("Không tính ", "Without ") + names.joinToString { s.categoryLabel(it) } },
+    ).joinToString(" · ")
+}
+
+private data class Reading(val data: Analysis, val since: LocalDate?, val filters: Filters)
+
+private fun read(state: Snapshot, window: Window, currency: String, own: Boolean, exchange: Exchange?, filters: Filters): Reading {
+    val entries = if (!filters.active) state.activeEntries else state.activeEntries.filter {
+        (filters.payer.isEmpty() || payerKey(it, state.cards) == filters.payer) &&
+            (it.category !in filters.without || it.effectiveKind != Kind.EXPENSE && it.effectiveKind != Kind.REFUND)
+    }
     val today = window.today.toString()
     val priced = HashMap<String, Boolean>()
     fun counted(entry: Entry) = entry.date <= today && (entry.effectiveKind == Kind.EXPENSE || entry.effectiveKind == Kind.REFUND) &&
         priced.getOrPut(entry.currency) { entry.currency == currency || exchange?.quote(entry.currency, currency) != null }
     return Reading(
-        analyze(state.activeEntries, state.cards, window, currency, own, exchange),
-        state.activeEntries.filter(::counted).minOfOrNull(Entry::date)?.let(LocalDate::parse),
+        analyze(entries, state.cards, window, currency, own, exchange),
+        entries.filter(::counted).minOfOrNull(Entry::date)?.let(LocalDate::parse), filters,
     )
 }
 
@@ -212,6 +230,10 @@ fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boole
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var wanted by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    var payer by rememberSaveable { mutableStateOf("") }
+    var without by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val filters = Filters(payer, without)
     var counting by rememberSaveable { mutableStateOf(false) }
     var why by rememberSaveable { mutableStateOf<Why?>(null) }
     val foreign = view.currencies - view.currency
@@ -222,19 +244,23 @@ fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boole
     val window = windowOf(range, today, offset)
     val shared = remember(state.index) { state.activeEntries.any { it.split } }
     // The previous result stays on screen until the next one is ready.
-    val reading by produceState<Reading?>(null, state.index, window, currency, own, exchange) {
-        value = withContext(Dispatchers.Default) { read(state, window, currency, own, exchange) }
+    val reading by produceState<Reading?>(null, state.index, window, currency, own, exchange, filters) {
+        value = withContext(Dispatchers.Default) { read(state, window, currency, own, exchange, filters) }
     }
-    val report = reading?.let { (data, since) ->
+    val report = reading?.let { (data, since, applied) ->
         // A limit only belongs next to figures that count the same money: this month, own share, the same currencies.
         val budget = view.budget?.takeIf {
-            own && data.window.range == DashboardRange.MONTH && data.window.current && it.goal.currency == data.currency && it.spent == data.net
+            !applied.active && own && data.window.range == DashboardRange.MONTH && data.window.current && it.goal.currency == data.currency && it.spent == data.net
         }
-        Report(data, budget, since, act, state.categories)
+        val actions = if (applied.payer.isEmpty()) act else AnalysisActions(
+            act.add, act.openDay, act.openCard, act.insight, { act.journal(it.copy(payer = applied.payer)) }, act.rate,
+        )
+        Report(data, budget, since, actions, state.categories)
     }
 
     Column(Modifier.fillMaxSize()) {
         EfHeader(title, below = 10.dp) {
+            EfHeaderButton(EfIcons.Filter, s.pick("Lọc", "Filter"), { filtering = true })
             if (foreign.isNotEmpty() || shared) EfHeaderButton(
                 Sliders, s.pick("Cách tính: loại tiền, phần chia, tỷ giá", "What is counted: currency, split bills, rates"), { counting = true },
             )
@@ -251,12 +277,33 @@ fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boole
         )
         key(tab, shown.window.range) {
             LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
+                if (filters.active) item("filters") {
+                    Tile(filters.description(state, s), Modifier.padding(vertical = 6.dp), EfIcons.Filter,
+                        tail = EfIcons.ChevronRight, lines = Int.MAX_VALUE, onClick = { filtering = true })
+                }
                 when (tab) {
                     0 -> overview(shown, s, exchange == null, { tab = 2 }, { why = it }) { range = DashboardRange.MONTH; offset = it }
                     1 -> places(shown, s, exchange == null)
                     2 -> rhythm(shown, s, exchange == null) { why = it }
                     else -> flow(shown, s)
                 }
+            }
+        }
+    }
+    if (filtering) EfSheet(s.pick("Lọc", "Filter"), { filtering = false }) {
+        val payers = remember(state.index) { state.activeEntries.map { payerKey(it, state.cards) }.distinct() }
+        val categories = remember(state.index) { state.activeEntries.filter { it.effectiveKind == Kind.EXPENSE }.map { it.category }.distinct() }
+        EfSelect(s.pick("Trả bằng", "Paid with"),
+            listOf(EfOption("", s.pick("Mọi thẻ và cách trả", "Every card and method"))) + payers.map { EfOption(it, payerName(it, state.cards, s)) },
+            payer, { payer = it })
+        if (filters.active) EfButton(s.pick("Bỏ lọc", "Clear"), { payer = ""; without = emptyList() },
+            Modifier.fillMaxWidth().padding(top = 10.dp), EfIcons.Close, EfTone.Tertiary)
+        if (categories.isNotEmpty()) {
+            Text(s.pick("Chạm để bỏ danh mục khỏi phân tích", "Tap to leave a category out"),
+                Modifier.padding(top = 18.dp, bottom = 6.dp), style = EfType.uiStrong)
+            categories.forEach { category ->
+                EfCheckbox(category in without, { without = if (it) without + category else without - category },
+                    Modifier.fillMaxWidth(), label = s.categoryLabel(category))
             }
         }
     }
