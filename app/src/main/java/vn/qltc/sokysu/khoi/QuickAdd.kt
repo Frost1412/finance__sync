@@ -813,7 +813,7 @@ internal fun PickTime(start: LocalTime, close: () -> Unit, pick: (LocalTime) -> 
         EfDialog(
             s.pick("Đổi giờ", "Change time"), close, dark = Ef.colors.dark,
             actions = {
-                EfButton(s.close, close, Modifier.weight(.7f), EfIcons.Close, EfTone.Tertiary)
+                EfButton(s.close, close, icon = EfIcons.Close, tone = EfTone.Tertiary, line = false)
                 EfButton(s.pick("Dùng giờ này", "Use this time"), { pick(LocalTime.of(state.hour, state.minute)) }, Modifier.weight(1f), EfIcons.Check)
             },
         ) {

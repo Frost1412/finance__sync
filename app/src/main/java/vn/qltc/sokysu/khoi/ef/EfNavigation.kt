@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -44,8 +45,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -57,11 +60,19 @@ data class EfTab(val label: String, val icon: ImageVector)
 
 /**
  * Flat tabs that share one place: two to four short names. The current one is a paper plate with a yellow foot that sweeps in
- * from the left. Widths are equal unless a name needs more. The shelf underneath runs out to both screen edges.
+ * from the left. Widths are equal unless a name needs more, and the names shrink together before one of them is cut off. The
+ * shelf underneath runs out to both screen edges.
  */
 @Composable
-fun EfTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, bleed: Dp = EfSpace.gutter) {
+fun EfTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, bleed: Dp = EfSpace.gutter) = BoxWithConstraints(modifier) {
     val colors = Ef.colors
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = remember(tabs, density, maxWidth) {
+        val room = with(density) { (maxWidth - TAB_SIDES * tabs.size).toPx() }
+        val fit = (room / tabs.sumOf { measurer.measure(it, TAB, softWrap = false).size.width + 1 }).coerceIn(.7f, 1f)
+        if (fit == 1f) TAB else TAB.copy(fontSize = TAB.fontSize * fit)
+    }
     Layout(
         content = {
             tabs.forEachIndexed { index, name ->
@@ -83,10 +94,10 @@ fun EfTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier:
                         }
                         .padding(start = 14.dp, end = 4.dp, bottom = 4.dp),
                     Alignment.CenterStart,
-                ) { Text(name, color = if (on) EfFill.ink else EfFill.white, style = TAB, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                ) { Text(name, color = if (on) EfFill.ink else EfFill.white, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
             }
         },
-        modifier = modifier.efBleed(bleed).fillMaxWidth().padding(top = 18.dp, bottom = 10.dp).drawBehind {
+        modifier = Modifier.efBleed(bleed).fillMaxWidth().padding(top = 18.dp, bottom = 10.dp).drawBehind {
             val foot = 4.dp.toPx()
             drawRect(colors.borderControl, Offset(0f, size.height - foot), Size(size.width, foot))
         }.padding(horizontal = bleed).selectableGroup(),
@@ -107,6 +118,8 @@ fun EfTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier:
 }
 
 private val TAB = efStyle(15, 20, FontWeight.Medium)
+/** Padding left and right of a name, and the gap to the next tab. */
+private val TAB_SIDES = 20.dp
 
 /** 0 when off, runs to 1 when [on] turns true, drops back at once. */
 @Composable
