@@ -136,7 +136,7 @@ fun SettingsScreen(state: Snapshot, view: Overview, sync: SyncState, connection:
             key(topic) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = EfSpace.gutter, end = EfSpace.gutter, bottom = 30.dp)) {
                     when (topic) {
-                        Topic.GENERAL -> item { General(lang, act.language, act.skin) }
+                        Topic.GENERAL -> item { General(lang, act) }
                         Topic.MONEY -> item { Money(view, act.report, act.rate) }
                         Topic.SYNC -> syncing(state, sync, connection != null, act, s)
                         Topic.LEDGER -> item { Ledger(state, act) }
@@ -161,16 +161,16 @@ fun SettingsScreen(state: Snapshot, view: Overview, sync: SyncState, connection:
 private fun Topic.explained(s: AppStrings): List<Pair<String, String>> = when (this) {
     Topic.GENERAL -> listOf(
         s.pick("Ngôn ngữ", "Language") to s.languageHint,
-        s.pick("Nhắc chốt sổ", "Evening reminder") to s.pick("Một thông báo mỗi tối, bỏ qua nếu bạn đã chốt sổ. Không hiện số tiền trên màn hình khóa.",
-            "One notification each evening, skipped once the day is closed. No amounts on the lock screen."),
+        s.pick("Nhắc chốt sổ", "Evening reminder") to s.pick("Một thông báo mỗi tối nếu bạn chưa chốt sổ hoặc có hóa đơn sắp đến hạn. Không hiện số tiền trên màn hình khóa.",
+            "One notification each evening if today is open or a bill is due soon. No amounts on the lock screen."),
         s.pick("Widget", "Widget") to s.pick("Xem hôm nay còn chi được bao nhiêu và ghi một khoản chỉ bằng một chạm. Widget luôn dùng sổ thật, không dùng sổ mẫu.",
             "See what you can still spend today and log an entry with one tap. The widget always uses your real ledger, never the sample."),
         s.pick("Ẩn số tiền", "Hiding amounts") to s.pick("Số tiền được che lại, các nút vẫn dùng được.", "Amounts are masked; the buttons still work."),
         s.pick("Thêm widget bằng tay", "Adding the widget by hand") to addByHand(s),
     )
     Topic.MONEY -> listOf(
-        s.pick("Tỷ giá", "Rates") to s.pick("Mỗi loại tiền có một tỷ giá do bạn nhập, dùng cho mọi ngày và chỉ lưu trên máy này. Ngày ở cuối thanh là ngày bạn nhập.",
-            "Each currency has one rate, entered by you. It applies to every day and stays on this device. The day at the end of a bar is when you entered it."),
+        s.pick("Tỷ giá", "Rates") to s.pick("Tỷ giá nhập tay hoặc tham khảo dùng cho mọi ngày và chỉ lưu trên máy này.",
+            "Manual and reference rates apply to every day and stay on this device."),
     )
     Topic.SYNC -> listOf(s.sheetsTitle to s.sheetsConnectedHint)
     Topic.LEDGER -> listOf(
@@ -181,16 +181,25 @@ private fun Topic.explained(s: AppStrings): List<Pair<String, String>> = when (t
 }
 
 @Composable
-private fun General(lang: AppLang, setLang: (AppLang) -> Unit, setSkin: (Skin) -> Unit) = Column {
+private fun General(lang: AppLang, act: SettingsActions) = Column {
     val s = LocalStrings.current
     val languages = listOf(AppLang.VI, AppLang.EN)
     EfSection(s.pick("Giao diện và nhắc nhở", "Look and reminder"))
     Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
         val language = s.pick("Ngôn ngữ", "Language")
-        ControlBar(language) { EfSegmented(languages.map(AppLang::nativeName), languages.indexOf(lang), { setLang(languages[it]) }, language) }
+        ControlBar(language) { EfSegmented(languages.map(AppLang::nativeName), languages.indexOf(lang), { act.language(languages[it]) }, language) }
         val look = s.pick("Kiểu giao diện", "Skin")
-        ControlBar(look) { EfSegmented(Skin.entries.map { it.title(s) }, Skin.BLOCK.ordinal, { setSkin(Skin.entries[it]) }, look) }
+        ControlBar(look) { EfSegmented(Skin.entries.map { it.title(s) }, Skin.BLOCK.ordinal, { act.skin(Skin.entries[it]) }, look) }
+        val numberLabel = s.pick("Cách viết số", "Number format")
+        val formats = listOf(NumberStyle.DOTS, NumberStyle.COMMAS)
+        if (LocalDensity.current.fontScale > 1.1f) {
+            Text(numberLabel, Modifier.padding(top = 8.dp), style = EfType.bar)
+            EfSegmented(listOf("1.234,56", "1,234.56"), formats.indexOf(act.numbers), { act.setNumbers(formats[it]) }, numberLabel, Modifier.fillMaxWidth())
+        } else ControlBar(numberLabel) {
+            EfSegmented(listOf("1.234,56", "1,234.56"), formats.indexOf(act.numbers), { act.setNumbers(formats[it]) }, numberLabel)
+        }
         ReminderBars()
+        LockSettings()
     }
     WidgetPanel()
 }
@@ -235,7 +244,7 @@ private fun Money(view: Overview, report: (String) -> Unit, rate: (String) -> Un
     val s = LocalStrings.current
     var choosing by rememberSaveable { mutableStateOf(false) }
     val others = remember(view) {
-        (view.currencies + (view.otherBudgets + view.categoryBudgets).map { it.goal.currency } +
+        (listOf("EUR", "VND") + view.currencies + (view.otherBudgets + view.categoryBudgets).map { it.goal.currency } +
             view.exchange.rates.flatMap { listOf(it.currency, it.against) }).distinct() - view.currency
     }
     val title = s.pick("Báo cáo tính bằng", "Reports are written in")
@@ -247,12 +256,8 @@ private fun Money(view: Overview, report: (String) -> Unit, rate: (String) -> Un
         ) { choosing = true }
     }
     EfSection(s.pick("Tỷ giá", "Rates"))
-    if (others.isEmpty()) Text(
-        s.pick("Sổ đang chỉ có một loại tiền. Khi ghi thêm loại khác, tỷ giá của nó nằm ở đây.",
-            "The ledger holds one currency. Once you log another, its rate goes here."),
-        color = Ef.colors.textMuted, style = EfType.ui,
-    )
     Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) { others.forEach { RateRow(it, view.exchange, rate) } }
+    AutoRates()
     if (choosing) CurrencySheet(view.currency, currencyChoices(view.currencies), { choosing = false }) { choosing = false; report(it) }
 }
 
@@ -361,10 +366,12 @@ private fun Ledger(state: Snapshot, act: SettingsActions) = Column {
     EfSection(s.pick("Sổ và thẻ", "Ledger and cards"))
     Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
         EfBar(s.manageCards, icon = EfIcons.CreditCard, note = "${state.cards.size}", tail = EfIcons.ChevronRight, onClick = act.cards)
+        EfBar(s.pick("Danh mục", "Categories"), icon = EfIcons.Grid, tail = EfIcons.ChevronRight, onClick = act.categories)
         EfBar(if (state.demo) s.exitDemo else s.openDemo, icon = EfIcons.Book, tail = EfIcons.ChevronRight, onClick = if (state.demo) act.exitDemo else act.demo)
         if (!state.demo) EfBar(s.pick("Xem lại hướng dẫn", "Show the guide again"), icon = EfIcons.Help, tail = EfIcons.ChevronRight, onClick = act.guide)
         EfBar(s.pick("Phông chữ HarmonyOS Sans", "HarmonyOS Sans font"), icon = EfIcons.TextSize, tail = EfIcons.ChevronRight, onClick = { licence = true })
     }
+    if (!state.demo) ExportPanel(state, act.restore)
     if (licence) FontLicence { licence = false }
 }
 
