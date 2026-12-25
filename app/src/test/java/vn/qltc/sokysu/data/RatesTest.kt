@@ -135,4 +135,14 @@ class RatesTest {
     private fun entry(id: String, amount: Long, currency: String) = Entry(
         id = id, date = "2026-12-24", time = "12:00", amount = amount, currency = currency, merchant = "Chợ", cardId = CASH,
     )
+
+    @Test
+    fun aRateTypedByHandStaysMarkedThroughEveryChange() {
+        val typed = Rate("VND", "28000", "EUR", "1", "2026-12-24", manual = true)
+        val more = requoted(listOf(typed), Rate("USD", "1", "VND", "26000", "2026-12-25"))
+        assertEquals(true, Exchange(more).quote("EUR", "VND")!!.manual)
+        assertEquals(true, Exchange(more).quote("USD", "EUR")!!.manual)
+        assertEquals(false, Exchange(more).quote("USD", "VND")!!.manual)
+        assertEquals(false, Exchange(requoted(more, typed.copy(manual = false))).quote("EUR", "VND")!!.manual)
+    }
 }

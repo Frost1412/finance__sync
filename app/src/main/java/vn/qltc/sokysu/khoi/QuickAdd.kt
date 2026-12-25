@@ -169,7 +169,7 @@ private enum class Choosing { PAYMENT, MOMENT, CURRENCY }
 fun QuickAdd(
     model: LedgerModel, state: Snapshot, date: String, today: LocalDate, template: Entry?,
     addCard: () -> Unit, close: () -> Unit, details: (Entry) -> Unit, saved: (Entry) -> Unit,
-    startKind: Kind = Kind.EXPENSE, guided: Boolean = false,
+    startKind: Kind = Kind.EXPENSE, guided: Boolean = false, startCategory: String = "",
 ) {
     val s = LocalStrings.current
     val currencies = remember(state.cards, state.activeEntries) {

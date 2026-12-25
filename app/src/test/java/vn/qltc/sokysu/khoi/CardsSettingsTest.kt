@@ -87,7 +87,7 @@ class CardsSettingsTest : AppShots() {
         EfScreen(bottomBar = { EfNavBar(sampleTabs, tab, {}, sampleAdd, {}) }) { Box(Modifier.fillMaxSize().statusBarsPadding()) { content() } }
 
     private val cardActions = CardActions({}, {}, {}, { _, _ -> }, {}, {}, {})
-    private val settingsActions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {})
+    private val settingsActions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     /** The nth thing that says exactly [text]; the sheets lie over the screen, so theirs come last. */
     private fun tap(text: String) {

@@ -1,6 +1,7 @@
 package vn.qltc.sokysu.data
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -20,6 +21,8 @@ const val UNKNOWN = "Unknown Card"
 const val PENDING = "PENDING"
 const val FAILED = "FAILED"
 const val SYNCED = "SYNCED"
+/** Came from a backup file. The sheet may hold a newer version, so a pull wins over it before it is ever sent. */
+const val RESTORED = "RESTORED"
 const val OTHER = "Khác"
 
 /**
@@ -68,6 +71,9 @@ data class Entry(
     val refundOf: String = "",
     val sync: String = PENDING,
     val revision: String = newId(),
+    /** What a card in another currency was charged, fixed at the rate of the day it was booked. Null while no rate is known. */
+    val charged: Long? = null,
+    @ColumnInfo(defaultValue = "") val chargedCurrency: String = "",
 ) {
     val effectiveKind get() = Kind.valueOf(kind)
     val active get() = !deleted && effectiveKind != Kind.VOID
@@ -129,11 +135,32 @@ data class DayCheck(@PrimaryKey val date: String)
  * Stays on this device.
  */
 @Entity(tableName = "Rates")
-data class Rate(@PrimaryKey val currency: String, val units: String, val against: String, val worth: String, val date: String)
+data class Rate(
+    @PrimaryKey val currency: String, val units: String, val against: String, val worth: String, val date: String,
+    /** Typed by the user, so the daily refresh leaves it alone. */
+    @ColumnInfo(defaultValue = "0") val manual: Boolean = false,
+)
 
 /** A choice that belongs to one ledger, so the sample ledger never inherits it. Stays on this device. */
 @Entity(tableName = "Preferences")
 data class Preference(@PrimaryKey val name: String, val value: String)
+
+/** What [person] owes for their part of one split bill the user paid. Being paid back is not income. Stays on this device. */
+@Entity(tableName = "Debts")
+data class Debt(
+    @PrimaryKey val id: String = newId(), val entryId: String, val person: String, val amount: Long, val currency: String,
+    val date: String, val paid: Long = 0, val paidOn: String = "",
+) {
+    val left get() = amount - paid
+}
+
+/** Money put aside for something, apart from the monthly limits in [Goal]. Stays on this device. */
+@Entity(tableName = "Savings")
+data class Saving(
+    @PrimaryKey val id: String = newId(), val name: String, val currency: String, val target: Long, val saved: Long = 0,
+    /** The day it should be complete, or empty. */
+    val due: String = "",
+)
 
 @Dao
 interface LedgerDao {
@@ -145,16 +172,39 @@ interface LedgerDao {
     suspend fun pruneLogs()
 
     @Query("SELECT * FROM Goals ORDER BY currency, category") fun goals(): Flow<List<Goal>>
+    @Query("SELECT * FROM Goals") suspend fun allGoals(): List<Goal>
     @Query("SELECT date FROM DayChecks ORDER BY date") fun dayChecks(): Flow<List<String>>
     @Query("SELECT EXISTS(SELECT 1 FROM DayChecks WHERE date = :date)") suspend fun closed(date: String): Boolean
     @Query("SELECT date FROM DayChecks") suspend fun allDayChecks(): List<String>
     @Query("DELETE FROM Goals WHERE currency = :currency AND category = :category")
     suspend fun deleteGoal(currency: String, category: String)
 
+    @Query("SELECT * FROM Debts ORDER BY date, id") fun debts(): Flow<List<Debt>>
+    @Query("SELECT * FROM Debts ORDER BY date, id") suspend fun allDebts(): List<Debt>
+    @Query("SELECT * FROM Debts WHERE entryId IN (:entryIds)") suspend fun debtsOf(entryIds: List<String>): List<Debt>
+    @Query("DELETE FROM Debts WHERE entryId IN (:entryIds)") suspend fun deleteDebts(entryIds: List<String>)
+    @Query("DELETE FROM Debts WHERE entryId NOT IN (SELECT id FROM Transactions)") suspend fun dropOrphanedDebts()
+    @Query("UPDATE Debts SET paid = 0, paidOn = '' WHERE id = :id") suspend fun reopenDebt(id: String)
+    @Upsert suspend fun upsertDebts(debts: List<Debt>)
+
+    @Query("SELECT * FROM Savings ORDER BY due = '', due, name COLLATE NOCASE") fun savings(): Flow<List<Saving>>
+    @Query("SELECT * FROM Savings") suspend fun allSavings(): List<Saving>
+    /** Answers 0 when it would take out more than there is. */
+    @Query("UPDATE Savings SET saved = saved + :amount WHERE id = :id AND saved + :amount >= 0") suspend fun addToSaving(id: String, amount: Long): Int
+    @Query("DELETE FROM Savings WHERE id = :id") suspend fun deleteSaving(id: String)
+    @Upsert suspend fun upsert(saving: Saving)
+
     @Query("SELECT * FROM Rates ORDER BY currency") fun rates(): Flow<List<Rate>>
     @Query("SELECT * FROM Rates") suspend fun allRates(): List<Rate>
     @Query("DELETE FROM Rates") suspend fun clearRates()
     @Query("SELECT value FROM Preferences WHERE name = :name") fun preference(name: String): Flow<String?>
+    @Query("SELECT value FROM Preferences WHERE name = :name") suspend fun preferenceValue(name: String): String?
+    @Query("SELECT * FROM Preferences WHERE name LIKE :prefix || '%'") fun preferences(prefix: String): Flow<List<Preference>>
+    @Query("SELECT * FROM Preferences WHERE name LIKE :prefix || '%'") suspend fun preferencesList(prefix: String): List<Preference>
+    @Query("DELETE FROM Preferences WHERE name = :name") suspend fun deletePreference(name: String)
+    @Query("DELETE FROM Cards WHERE id = :id") suspend fun deleteCard(id: String)
+    @Query("DELETE FROM Transactions WHERE id = :id AND (deleted = 1 OR kind = 'VOID' OR sync = 'RESTORED')") suspend fun deleteVoidedEntry(id: String)
+    @Query("DELETE FROM CardTopups WHERE id = :id AND (voided = 1 OR sync = 'RESTORED')") suspend fun deleteVoidedTopup(id: String)
     @Transaction suspend fun quote(rate: Rate) = replaceRates(requoted(allRates(), rate))
     @Transaction suspend fun unquote(currency: String, report: String) = replaceRates(unquoted(allRates(), currency, report))
     @Transaction suspend fun replaceRates(rates: List<Rate>) {
@@ -175,6 +225,10 @@ interface LedgerDao {
     @Query("SELECT * FROM Cards WHERE sync != 'SYNCED'") suspend fun pendingCards(): List<WalletCard>
     @Query("SELECT * FROM CardTopups WHERE sync != 'SYNCED'") suspend fun pendingTopups(): List<Topup>
 
+    @Query("SELECT (SELECT COUNT(*) FROM Transactions WHERE sync = 'RESTORED') + (SELECT COUNT(*) FROM Cards WHERE sync = 'RESTORED') + " +
+        "(SELECT COUNT(*) FROM CardTopups WHERE sync = 'RESTORED')")
+    suspend fun restoredCount(): Int
+
     @Upsert suspend fun upsert(entry: Entry)
     @Upsert suspend fun upsert(card: WalletCard)
     @Upsert suspend fun upsert(topup: Topup)
@@ -193,8 +247,9 @@ interface LedgerDao {
 }
 
 @Database(
-    entities = [Entry::class, WalletCard::class, Topup::class, SyncLog::class, Goal::class, DayCheck::class, Rate::class, Preference::class],
-    version = 3,
+    entities = [Entry::class, WalletCard::class, Topup::class, SyncLog::class, Goal::class, DayCheck::class, Rate::class, Preference::class,
+        Debt::class, Saving::class],
+    version = 5,
 )
 abstract class LedgerDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
@@ -218,12 +273,33 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        /** Only adds columns. What older entries were charged is filled in by [Repository.settleCharges]. */
+        val CHARGES = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `Transactions` ADD COLUMN `charged` INTEGER")
+                db.execSQL("ALTER TABLE `Transactions` ADD COLUMN `chargedCurrency` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `Rates` ADD COLUMN `manual` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** Only adds tables. */
+        val DEBTS_AND_SAVINGS = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Debts` (`id` TEXT NOT NULL, `entryId` TEXT NOT NULL, `person` TEXT NOT NULL, " +
+                    "`amount` INTEGER NOT NULL, `currency` TEXT NOT NULL, `date` TEXT NOT NULL, `paid` INTEGER NOT NULL, `paidOn` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Savings` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `currency` TEXT NOT NULL, " +
+                    "`target` INTEGER NOT NULL, `saved` INTEGER NOT NULL, `due` TEXT NOT NULL, PRIMARY KEY(`id`))")
+            }
+        }
+
+        val MIGRATIONS = arrayOf(GOALS_AND_CHECKS, RATES, CHARGES, DEBTS_AND_SAVINGS)
+
         @Volatile private var shared: LedgerDatabase? = null
 
         /** One instance per process: the reminder and the screens must see the same writes. */
         fun open(context: Context): LedgerDatabase = shared ?: synchronized(this) {
             shared ?: Room.databaseBuilder(context.applicationContext, LedgerDatabase::class.java, "ledger.db")
-                .addMigrations(GOALS_AND_CHECKS, RATES).build().also { shared = it }
+                .addMigrations(*MIGRATIONS).build().also { shared = it }
         }
     }
 }

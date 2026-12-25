@@ -72,6 +72,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import vn.qltc.sokysu.data.CategoryBook
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.Analysis
 import vn.qltc.sokysu.data.BudgetStatus
@@ -168,7 +169,7 @@ class AnalysisActions(
  * The figures on screen with what the page needs around them. They name their own currency and period: the controls may already
  * be one tap ahead. [since] is the first day with spending that is counted here.
  */
-private class Report(val data: Analysis, val budget: BudgetStatus?, val since: LocalDate?, val act: AnalysisActions) {
+private class Report(val data: Analysis, val budget: BudgetStatus?, val since: LocalDate?, val act: AnalysisActions, val book: CategoryBook) {
     val window = data.window
     val money = Figures(data.currency, data.converted)
     val from = window.start.toString()
@@ -229,7 +230,7 @@ fun AnalysisScreen(state: Snapshot, view: Overview, today: LocalDate, own: Boole
         val budget = view.budget?.takeIf {
             own && data.window.range == DashboardRange.MONTH && data.window.current && it.goal.currency == data.currency && it.spent == data.net
         }
-        Report(data, budget, since, act)
+        Report(data, budget, since, act, state.categories)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -384,7 +385,7 @@ private fun CountingStrip(data: Analysis, exchange: Exchange?, foreign: List<Str
 private fun LazyListScope.overview(r: Report, s: AppStrings, single: Boolean, weekdays: () -> Unit, explain: (Why) -> Unit, openMonth: (Int) -> Unit) {
     item("total") { if (r.young) FirstDaysHero(r) else TotalHero(r) }
     if (r.data.empty) return nothing(r, s, single)
-    val notes = notes(r.data, r.budget, s, r.money, r.act, weekdays)
+    val notes = notes(r.data, r.budget, s, r.money, r.act, r.book, weekdays)
     fun pace() = item("pace") { Pace(r) }
     fun track() = item("track") { FirstDaysTrack(r) { explain(Why.YOUNG) } }
     fun list() {
@@ -592,7 +593,7 @@ private fun driver(data: Analysis): CategoryTrend? {
  * The same findings in the same order as `insights`, except the one about the month's end, which [ForecastBar] tells in full.
  * AnalysisPageTest holds the two together.
  */
-internal fun notes(data: Analysis, budget: BudgetStatus?, s: AppStrings, money: Figures, act: AnalysisActions, weekdays: () -> Unit): List<Note> = buildList {
+internal fun notes(data: Analysis, budget: BudgetStatus?, s: AppStrings, money: Figures, act: AnalysisActions, book: CategoryBook = CategoryBook(), weekdays: () -> Unit): List<Note> = buildList {
     val from = data.window.start.toString()
     val to = data.window.through.toString()
     fun category(name: String) = { act.journal(JournalFilter(category = name, flow = Kind.EXPENSE.name, from = from, to = to)) }
@@ -612,7 +613,7 @@ internal fun notes(data: Analysis, budget: BudgetStatus?, s: AppStrings, money: 
         )) else {
             val label = s.categoryLabel(driver.label)
             add(Note(
-                efCategoryIcon(driver.label), s.pick("$label ${if (more) "tăng" else "giảm"} nhiều nhất", "$label ${if (more) "rose" else "fell"} the most"),
+                efCategoryIcon(driver.label, book), s.pick("$label ${if (more) "tăng" else "giảm"} nhiều nhất", "$label ${if (more) "rose" else "fell"} the most"),
                 money.beside(abs(driver.amount - (driver.previous ?: 0)), if (more) "+" else ""), open = category(driver.label),
             ))
         }

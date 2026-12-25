@@ -62,8 +62,11 @@ import kotlinx.coroutines.launch
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.CASH
+import vn.qltc.sokysu.data.CardDueRule
+import vn.qltc.sokysu.data.CardResetRule
 import vn.qltc.sokysu.data.CardType
 import vn.qltc.sokysu.data.Connection
+import vn.qltc.sokysu.data.DUE_NOTICE_DAYS
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.FAILED
 import vn.qltc.sokysu.data.Kind
@@ -71,12 +74,13 @@ import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.PayMethod
 import vn.qltc.sokysu.data.SYNCED
 import vn.qltc.sokysu.data.WalletCard
-import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.currencyCode
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.displayDate
+import vn.qltc.sokysu.data.dualMoneyText
+import vn.qltc.sokysu.data.entryInCardCurrency
 import vn.qltc.sokysu.data.equalShares
-import vn.qltc.sokysu.data.incomeCategories
+import vn.qltc.sokysu.data.fieldAmount
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.newId
 import vn.qltc.sokysu.data.nowTime
@@ -84,7 +88,7 @@ import vn.qltc.sokysu.data.parseMoney
 import vn.qltc.sokysu.data.payMethod
 import vn.qltc.sokysu.data.resolveCard
 import vn.qltc.sokysu.data.suggestCategory
-import vn.qltc.sokysu.data.typedAmount
+import vn.qltc.sokysu.data.validDebts
 
 private const val KEEP = "keep"
 
@@ -247,7 +251,7 @@ private fun TransactionDateTime(date: String, time: String, setDate: (String) ->
 }
 
 @Composable
-private fun ChoiceButton(label: String, value: String, click: () -> Unit) {
+fun ChoiceButton(label: String, value: String, click: () -> Unit) {
     val shape = Cut(8f)
     Column(
         Modifier.fillMaxWidth().background(InkDeep.copy(alpha = 0.50f), shape)
@@ -270,7 +274,7 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
         entry == null -> CASH
         else -> payMethod(entry)?.id ?: KEEP
     }
-    var amount by rememberSaveable { mutableStateOf(entry?.takeIf { it.amount > 0 }?.let { typedAmount(it.amount, it.currency) }.orEmpty()) }
+    var amount by rememberSaveable { mutableStateOf(entry?.takeIf { it.amount > 0 }?.let { fieldAmount(it.amount, it.currency) }.orEmpty()) }
     var currency by rememberSaveable { mutableStateOf(entry?.currency ?: fallbackUnit) }
     var merchant by rememberSaveable { mutableStateOf(entry?.merchant.orEmpty()) }
     var date by rememberSaveable { mutableStateOf(entry?.date ?: LocalDate.now().toString()) }
@@ -280,6 +284,7 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
     var guessed by rememberSaveable { mutableStateOf(category) }
     var kind by rememberSaveable { mutableStateOf(entry?.kind ?: Kind.EXPENSE.name) }
     var note by rememberSaveable { mutableStateOf(entry?.note.orEmpty()) }
+    val book = LocalCategories.current
     val lockedKind = editing && (entry!!.effectiveKind == Kind.TOPUP || entry.refundOf.isNotEmpty())
     val work = formWork()
     Form(if (editing) s.editEntryTitle else s.newEntryTitle, work, close) {
@@ -291,7 +296,7 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
         })
         if (!lockedKind) Choice(s.typeField, kind, listOf(Kind.EXPENSE, Kind.INCOME, Kind.REFUND).map { it.name to s.kindTitle(it) }) {
             kind = it
-            val fitting = if (it == Kind.INCOME.name) incomeCategories else categories
+            val fitting = book.options(it == Kind.INCOME.name)
             if (category !in fitting) category = if (it == Kind.INCOME.name) fitting.first() else OTHER
         }
         Choice(s.methodField, method, buildList {
@@ -300,10 +305,12 @@ fun EntryForm(model: LedgerModel, state: Snapshot, entry: Entry?, close: () -> U
             addAll(state.cards.filter { kind != Kind.TOPUP.name || it.prepaid }.map { it.id to "${it.name} · ${it.currency}" })
         }) {
             method = it
-            state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
+            if (kind == Kind.TOPUP.name) {
+                state.cards.find { card -> card.id == it }?.let { card -> currency = card.currency }
+            }
         }
-        if (state.cards.none { it.id == method }) Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
-        Choice(s.categoryField, category, ((if (kind == Kind.INCOME.name) incomeCategories else categories) + category).distinct().map { it to s.categoryLabel(it) }) { category = it }
+        if (kind != Kind.TOPUP.name) Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
+        Choice(s.categoryField, category, (book.options(kind == Kind.INCOME.name) + category).distinct().map { it to s.categoryLabel(it) }) { category = it }
         TransactionDateTime(date, time, { date = it }, { time = it })
         Field(s.noteField, note, { note = it }, multiline = true)
         Action(s.saveEntry, Modifier.fillMaxWidth()) {
@@ -337,14 +344,31 @@ fun EntryDetail(
     val context = LocalContext.current
     val card = resolveCard(entry, state.cards)
     val method = payMethod(entry)
-    val plausible = state.cards.filter { it.currency == entry.currency }
+    val plausible = state.cards
     var assign by rememberSaveable { mutableStateOf("") }
     var confirmation by rememberSaveable { mutableStateOf("") }
     Form(entry.merchant, work, close) {
         Caption(s.kindTitle(entry.effectiveKind).uppercase(), Antique)
         Headline(moneyText(entry.amount, entry.currency), size = 32)
+        dualMoneyText(entry.amount, entry.currency, state.exchange)?.let { alt ->
+            Text(alt, color = AntiqueBright, fontWeight = FontWeight.SemiBold)
+        }
         Quiet("${displayDate(entry.date)} · ${entry.time} · ${s.categoryLabel(entry.category)}")
         Badge(card?.name ?: method?.let(s::methodLabel) ?: s.unknownCardLabel, card?.let(::cardColor) ?: method?.let(::methodColor) ?: Rose)
+        if (card != null && card.currency != entry.currency) {
+            val deducted = entryInCardCurrency(entry, card, state.exchange)
+            Quiet(if (deducted != null) {
+                s.pick(
+                    "Đã quy đổi sang ${moneyText(deducted, card.currency)} trên thẻ ${card.name} (${card.currency}).",
+                    "Converted to ${moneyText(deducted, card.currency)} on card ${card.name} (${card.currency}).",
+                )
+            } else {
+                s.pick(
+                    "Chưa có tỷ giá ${entry.currency} → ${card.currency} để trừ vào thẻ.",
+                    "Missing ${entry.currency} → ${card.currency} rate to deduct from this card.",
+                )
+            })
+        }
         if (entry.cardRaw.isNotBlank() && card == null && method == null) Quiet(s.walletRawPrefix + entry.cardRaw)
         if (entry.note.isNotBlank()) Quiet(entry.note)
         if (entry.location.isNotBlank()) Quiet(entry.location)
@@ -364,7 +388,15 @@ fun EntryDetail(
             Rule()
             Caption(s.myShare.uppercase(), Jade)
             Headline(moneyText(entry.myShare ?: entry.amount, entry.currency), size = 23)
+            validDebts(state.debts, state.entries).filter { it.entryId == entry.id }.forEach { debt ->
+                Quiet(debt.person + ": " + if (debt.left == 0L) s.pick("đã trả xong", "paid back")
+                else moneyText(debt.left, debt.currency).let { s.pick("còn nợ $it", "owes $it") })
+            }
             if (entry.splitNote.isNotBlank()) Link(s.copySummary, { copy(context, entry.splitNote); notice(s.summaryCopied) })
+        }
+        if (!state.demo && !entry.deleted) {
+            Rule()
+            ReceiptStrip(entry, work)
         }
         if (entry.active) {
             Rule()
@@ -399,7 +431,7 @@ fun EntryDetail(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notice: (String) -> Unit) {
+fun SplitForm(model: LedgerModel, state: Snapshot, entries: List<Entry>, close: () -> Unit, notice: (String) -> Unit) {
     if (entries.isEmpty()) return
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -407,7 +439,10 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
     val currencies = entries.map(Entry::currency).distinct()
     var currency by rememberSaveable { mutableStateOf(currencies.first()) }
     var excluded by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    var people by rememberSaveable { mutableStateOf("2") }
+    /** Whoever owes for these bills already is offered again, so splitting anew keeps what they paid back. */
+    val known = remember { state.debts.filter { debt -> entries.any { it.id == debt.entryId } }.map { it.person }.distinct() }
+    var people by rememberSaveable { mutableStateOf("${maxOf(2, known.size + 1).coerceAtMost(30)}") }
+    var names by rememberSaveable { mutableStateOf<List<String>>(known) }
     var custom by rememberSaveable { mutableStateOf(false) }
     var amounts by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var summary by rememberSaveable { mutableStateOf("") }
@@ -439,18 +474,22 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
                 Action(s.splitCustom, primary = custom) { custom = true }
             }
             Field(s.peopleCountField, people, { people = it.take(2).filter(Char::isDigit) }, keyboard = KeyboardType.Number)
-            if (count != null && custom) repeat(count) { index ->
-                Field(if (index == 0) s.myPortionField else s.personNField(index + 1), amounts.getOrNull(index).orEmpty(), {
-                    amounts = List(maxOf(count, amounts.size)) { i -> if (i == index) it else amounts.getOrNull(i).orEmpty() }
-                }, keyboard = KeyboardType.Decimal)
+            fun List<String>.with(index: Int, value: String) = List(maxOf(index + 1, size)) { if (it == index) value else getOrNull(it).orEmpty() }
+            if (count != null) repeat(count) { index ->
+                if (index > 0) Field(s.pick("Tên người ${index + 1} (không bắt buộc)", "Name of person ${index + 1} (optional)"),
+                    names.getOrNull(index - 1).orEmpty(), { names = names.with(index - 1, it.take(60)) })
+                if (custom) Field(if (index == 0) s.myPortionField else names.getOrNull(index - 1)?.trim()?.ifEmpty { null } ?: s.personNField(index + 1),
+                    amounts.getOrNull(index).orEmpty(), { amounts = amounts.with(index, it) }, keyboard = KeyboardType.Decimal)
             }
+            Quiet(s.pick("Ai có tên sẽ được theo dõi ở mục Ai còn nợ mình. Tên cũng nằm trong ghi chú chia tiền trên Google Sheets.",
+                "Anyone with a name is followed under Who owes me. Names are also part of the split note on Google Sheets."))
             if (count != null && !custom) Quiet(s.mySharePreview(moneyText(equalShares(total, count).first(), currency)))
             Action(s.saveSplit, Modifier.fillMaxWidth()) {
                 work.submit {
                     require(chosen.isNotEmpty()) { s.pickOneBillError }
                     require(count != null) { s.invalidPeopleError }
                     val shares = if (custom) List(count) { parseMoney(amounts.getOrNull(it).orEmpty(), currency) } else equalShares(total, count)
-                    summary = model.edit { split(chosen.map(Entry::id), shares) }
+                    summary = model.edit { split(chosen.map(Entry::id), shares, names.take(count - 1)) }
                 }
             }
         }
@@ -458,21 +497,57 @@ fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notic
 }
 
 @Composable
-fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
+fun CardForm(
+    model: LedgerModel,
+    card: WalletCard?,
+    resetRule: CardResetRule? = null,
+    dueRule: CardDueRule? = null,
+    close: () -> Unit,
+    deleted: () -> Unit = close,
+) {
     val s = LocalStrings.current
     val work = formWork()
     var name by rememberSaveable { mutableStateOf(card?.name.orEmpty()) }
     var aliases by rememberSaveable { mutableStateOf(card?.aliases.orEmpty()) }
     var currency by rememberSaveable { mutableStateOf(card?.currency ?: defaultCurrency) }
     var type by rememberSaveable { mutableStateOf(card?.type ?: CardType.PREPAID.name) }
-    var initial by rememberSaveable { mutableStateOf(card?.let { typedAmount(it.initial, it.currency) } ?: "0") }
+    var initial by rememberSaveable { mutableStateOf(card?.let { fieldAmount(it.initial, it.currency) } ?: "0") }
+    var resetDay by rememberSaveable { mutableStateOf(resetRule?.day?.toString().orEmpty()) }
+    var autoReset by rememberSaveable { mutableStateOf(if (resetRule?.auto == true) "auto" else "manual") }
+    var statementDay by rememberSaveable { mutableStateOf(dueRule?.statementDay?.toString().orEmpty()) }
+    var dueDay by rememberSaveable { mutableStateOf(dueRule?.dueDay?.toString().orEmpty()) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val colors = listOf("#75C9B0" to s.colorJade, "#E69A79" to s.colorCopper, "#E8C576" to s.colorGold, "#AAA2D9" to s.colorViolet)
     var color by rememberSaveable { mutableStateOf(card?.color ?: colors.first().first) }
+    val dayOptions = remember(s.lang) {
+        listOf("" to s.pick("Không đặt", "Not set")) + (1..31).map { d -> "$d" to s.pick("Ngày $d hằng tháng", "Day $d each month") }
+    }
     Form(if (card == null) s.addCardTitle else s.editCardTitle, work, close) {
         Field(s.cardNameField, name, { name = it })
         Choice(s.cardTypeField, type, CardType.entries.map { it.name to s.cardTypeTitle(it == CardType.PREPAID) }) { type = it }
         Field(s.currencyCodeField, currency, { currency = it.take(3).uppercase() })
-        if (type == CardType.PREPAID.name) Field(s.initialBalanceField, initial, { initial = it }, keyboard = KeyboardType.Decimal)
+        if (type == CardType.PREPAID.name) {
+            Field(s.initialBalanceField, initial, { initial = it }, keyboard = KeyboardType.Decimal)
+            Choice(s.pick("Ngày reset số dư gốc", "Monthly reset day"), resetDay, dayOptions) { resetDay = it }
+            if (resetDay.isNotBlank()) {
+                Choice(
+                    s.pick("Chế độ reset", "Reset mode"),
+                    autoReset,
+                    listOf(
+                        "manual" to s.pick("Thủ công (bấm khi tiền đã về)", "Manual (tap when topped up)"),
+                        "auto" to s.pick("Tự động đúng ngày", "Automatic on reset day"),
+                    ),
+                ) { autoReset = it }
+            }
+        }
+        if (type == CardType.POSTPAID.name) {
+            Choice(s.pick("Ngày chốt sao kê", "Statement day"), statementDay, dayOptions) { statementDay = it }
+            Choice(s.pick("Hạn thanh toán", "Payment due day"), dueDay, dayOptions) { dueDay = it }
+            if (statementDay.isNotEmpty() || dueDay.isNotEmpty()) Quiet(s.pick(
+                "Được nhắc trước $DUE_NOTICE_DAYS ngày nếu đã bật Nhắc chốt sổ trong Cài đặt. Thông báo không hiện số tiền.",
+                "You are reminded $DUE_NOTICE_DAYS days ahead if the evening reminder is on in Settings. Notifications show no amounts.",
+            ))
+        }
         Field(s.aliasesField, aliases, { aliases = it }, multiline = true)
         Choice(s.cardColorField, color, colors) { color = it }
         Action(s.saveCard, Modifier.fillMaxWidth()) {
@@ -481,8 +556,37 @@ fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
                 val opening = if (type == CardType.PREPAID.name) parseMoney(initial, unit) else 0
                 val value = (card ?: WalletCard(name = name, currency = unit))
                     .copy(name = name.trim(), aliases = aliases, currency = unit, type = type, initial = opening, color = color)
-                model.edit { saveCard(value) }
+                val day = if (type == CardType.PREPAID.name) resetDay.toIntOrNull() else null
+                model.edit {
+                    saveCard(value)
+                    saveCardReset(value.id, day, autoReset == "auto")
+                    val postpaid = type == CardType.POSTPAID.name
+                    saveCardDue(value.id, statementDay.toIntOrNull()?.takeIf { postpaid }, dueDay.toIntOrNull()?.takeIf { postpaid })
+                }
                 close()
+            }
+        }
+        if (card != null) {
+            Link(
+                if (confirmDelete) s.pick("Xác nhận xóa thẻ", "Confirm delete card") else s.pick("Xóa thẻ", "Delete card"),
+                {
+                    if (!confirmDelete) {
+                        confirmDelete = true
+                    } else {
+                        work.submit {
+                            model.edit { deleteCard(card.id) }
+                            deleted()
+                        }
+                    }
+                },
+                Modifier.padding(top = 6.dp),
+                color = Rose,
+            )
+            if (confirmDelete) {
+                Quiet(s.pick(
+                    "Bấm lần nữa để xóa. Chỉ xóa được thẻ chưa có giao dịch hoặc lịch sử nạp tiền.",
+                    "Tap again to delete. Only cards without entries or top-ups can be deleted.",
+                ))
             }
         }
     }
@@ -493,7 +597,7 @@ fun FundForm(model: LedgerModel, state: Snapshot, card: WalletCard, reconcile: B
     val s = LocalStrings.current
     val work = formWork()
     val current = state.index.book(card).figure
-    var amount by rememberSaveable { mutableStateOf(if (reconcile) typedAmount(current, card.currency) else "") }
+    var amount by rememberSaveable { mutableStateOf(if (reconcile) fieldAmount(current, card.currency) else "") }
     var note by rememberSaveable { mutableStateOf("") }
     Form(if (reconcile) s.reconcileTitle else s.topupTitle, work, close) {
         Caption(card.name, Antique)
@@ -518,7 +622,7 @@ fun RefundForm(model: LedgerModel, state: Snapshot, entry: Entry, close: () -> U
     val s = LocalStrings.current
     val work = formWork()
     val available = entry.amount - state.activeEntries.filter { it.refundOf == entry.id }.sumOf(Entry::amount)
-    var amount by rememberSaveable { mutableStateOf(typedAmount(available.coerceAtLeast(0), entry.currency)) }
+    var amount by rememberSaveable { mutableStateOf(fieldAmount(available.coerceAtLeast(0), entry.currency)) }
     var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var time by rememberSaveable { mutableStateOf(nowTime()) }
     Form(s.refundTitle, work, close) {

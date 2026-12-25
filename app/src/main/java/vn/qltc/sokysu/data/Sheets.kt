@@ -22,16 +22,25 @@ import javax.net.ssl.HttpsURLConnection
 
 data class Connection(val url: String, val token: String)
 
-class ConnectionStore(context: Context) {
+/** Where the connection and the sync position are kept. */
+interface SyncStore {
+    val linked: Boolean
+    fun read(): Connection?
+    fun save(connection: Connection?)
+    fun cursor(): String
+    fun saveCursor(cursor: String)
+}
+
+class ConnectionStore(context: Context) : SyncStore {
     private val prefs = context.getSharedPreferences("sheets", Context.MODE_PRIVATE)
     private val keyName = "sokysu.sheets.token"
 
     private companion object {
-        /** Renamed with protocol 2: the first pull after an update starts over and collects rows hidden from older versions. */
+        /** Renamed when a pull has to start over after an update: v2 collects rows hidden from older versions. */
         const val CURSOR = "cursor-v2"
     }
 
-    fun read(): Connection? {
+    override fun read(): Connection? {
         val url = prefs.getString("url", null) ?: return null
         val encoded = prefs.getString("token", null) ?: return null
         val bytes = Base64.decode(encoded, Base64.NO_WRAP)
@@ -40,7 +49,7 @@ class ConnectionStore(context: Context) {
         return Connection(url, cipher.doFinal(bytes.copyOfRange(12, bytes.size)).decodeToString())
     }
 
-    fun save(connection: Connection?) {
+    override fun save(connection: Connection?) {
         val previous = runCatching { read() }.getOrNull()
         if (previous == connection && (connection != null || !prefs.contains("url"))) return
         val editor = prefs.edit().remove(CURSOR)
@@ -56,10 +65,10 @@ class ConnectionStore(context: Context) {
     }
 
     /** Answers without decrypting anything, so it is known before the first frame. */
-    val linked get() = prefs.contains("url")
+    override val linked get() = prefs.contains("url")
 
-    fun cursor(): String = prefs.getString(CURSOR, "").orEmpty()
-    fun saveCursor(cursor: String) {
+    override fun cursor(): String = prefs.getString(CURSOR, "").orEmpty()
+    override fun saveCursor(cursor: String) {
         check(prefs.edit().putString(CURSOR, cursor).commit()) { "Không thể lưu mốc đồng bộ" }
     }
 
@@ -91,7 +100,7 @@ fun appsScriptUrl(input: String): String {
 
 data class RemoteLedger(
     val entries: List<Entry>, val cards: List<WalletCard>, val topups: List<Topup>, val cursor: String,
-    val skipped: List<String> = emptyList(),
+    val skipped: List<String> = emptyList(), val purgedIds: List<String> = emptyList(),
 )
 
 /** One hand-edited row that cannot be read must not hold back every other row, on this pull or the next. */
@@ -106,28 +115,52 @@ fun decodeLedger(result: JSONObject): RemoteLedger {
                 null
             }
         }
+    val purged = result.optJSONArray("purged_ids")?.let { arr ->
+        List(arr.length()) { arr.optString(it) }.filter(String::isNotBlank)
+    }.orEmpty()
     return RemoteLedger(
         read("transactions", "id", ::decodeEntry), read("cards", "card_id", ::decodeCard),
         read("topups", "topup_id", ::decodeTopup),
-        result.getString("server_time").also { Instant.parse(it) }, skipped,
+        result.getString("server_time").also { Instant.parse(it) }, skipped, purged,
     )
 }
 
 class SheetsFailure(val code: Int, message: String) : IOException(message)
 
-class Sheets(private val connection: Connection) {
-    fun push(kind: String, record: JSONObject) {
-        request(connection.url, JSONObject().put("token", connection.token).put("kind", kind).put("record", record))
+/** One record on its way to the sheet. */
+data class Outgoing(val kind: String, val record: JSONObject)
+
+/** [transport] sends a JSON body, or reads when there is none, and answers with the HTTP status and text. */
+class Sheets(private val connection: Connection, private val transport: (URI, JSONObject?) -> Pair<Int, String> = ::exchange) {
+    fun push(item: Outgoing) {
+        request(connection.url, body(item.kind).put("record", item.record))
     }
 
-    fun pull(since: String): RemoteLedger {
-        val token = URLEncoder.encode(connection.token, "UTF-8")
-        val cursor = URLEncoder.encode(since, "UTF-8")
-        return decodeLedger(request("${connection.url}?token=$token&since=$cursor&v=2"))
+    /** One error code per record, 0 when stored. Null from a script that predates batches and has to get them one by one. */
+    fun pushAll(items: List<Outgoing>): List<Int>? {
+        val records = JSONArray().apply { items.forEach { put(JSONObject().put("kind", it.kind).put("record", it.record)) } }
+        val results = modern { request(connection.url, body("batch").put("records", records)) }?.getJSONArray("results") ?: return null
+        if (results.length() != items.size) throw SheetsFailure(502, "Phản hồi không khớp số bản ghi đã gửi")
+        return results.objects().map { if (it.optString("status") == "ok") 0 else it.optInt("code", 500) }
+    }
+
+    /** The token travels in the body. Only a script that cannot do that yet still gets it in the address. */
+    fun pull(since: String): RemoteLedger = decodeLedger(
+        modern { request(connection.url, body("pull").put("since", since).put("v", 2)) } ?: run {
+            val token = URLEncoder.encode(connection.token, "UTF-8")
+            request("${connection.url}?token=$token&since=${URLEncoder.encode(since, "UTF-8")}&v=2")
+        },
+    )
+
+    private fun body(kind: String) = JSONObject().put("token", connection.token).put("kind", kind)
+
+    /** An older script refuses a kind it does not know with 400. */
+    private fun modern(call: () -> JSONObject): JSONObject? = try { call() } catch (error: SheetsFailure) {
+        if (error.code == 400) null else throw error
     }
 
     private fun request(url: String, payload: JSONObject? = null): JSONObject {
-        val (status, body) = exchange(URI(url), payload)
+        val (status, body) = transport(URI(url), payload)
         if (status !in 200..299) throw SheetsFailure(status, "Google Sheets trả lỗi HTTP $status")
         val result = try { JSONObject(body) } catch (_: Exception) {
             throw SheetsFailure(502, "Phản hồi không phải JSON. Kiểm tra URL và quyền truy cập Web App")
@@ -142,44 +175,45 @@ class Sheets(private val connection: Connection) {
         }
         return result
     }
+}
 
-    private fun exchange(first: URI, payload: JSONObject?): Pair<Int, String> {
-        var uri = first
-        var body = payload
-        repeat(5) {
-            require(uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
-                uri.host in listOf("script.google.com", "script.googleusercontent.com")) {
-                "Google Sheets chuyển hướng ngoài địa chỉ cho phép"
-            }
-            val http = uri.toURL().openConnection() as HttpsURLConnection
-            try {
-                http.instanceFollowRedirects = false
-                http.connectTimeout = 12_000
-                http.readTimeout = 20_000
-                http.setRequestProperty("Accept", "application/json")
-                if (body != null) {
-                    http.requestMethod = "POST"
-                    http.doOutput = true
-                    http.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    http.outputStream.use { it.write(body.toString().encodeToByteArray()) }
-                }
-                val code = http.responseCode
-                if (code in listOf(301, 302, 303, 307, 308)) {
-                    val target = http.getHeaderField("Location") ?: throw IOException("Thiếu địa chỉ chuyển hướng")
-                    val next = uri.resolve(target)
-                    if (code in 301..303) body = null
-                    if (body != null && next.host != uri.host) throw IOException("Không thể gửi qua địa chỉ chuyển hướng")
-                    uri = next
-                } else {
-                    val response = if (code in 200..299) http.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } else ""
-                    return code to response
-                }
-            } finally {
-                http.disconnect()
-            }
+private fun exchange(first: URI, payload: JSONObject?): Pair<Int, String> {
+    var uri = first
+    var body = payload
+    repeat(5) {
+        require(uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
+            uri.host in listOf("script.google.com", "script.googleusercontent.com")) {
+            "Google Sheets chuyển hướng ngoài địa chỉ cho phép"
         }
-        throw IOException("Google Sheets chuyển hướng quá nhiều lần")
+        val http = uri.toURL().openConnection() as HttpsURLConnection
+        try {
+            http.instanceFollowRedirects = false
+            http.connectTimeout = 12_000
+            // A batch or a first pull keeps the script busy for longer than a single row.
+            http.readTimeout = 60_000
+            http.setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                http.requestMethod = "POST"
+                http.doOutput = true
+                http.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                http.outputStream.use { it.write(body.toString().encodeToByteArray()) }
+            }
+            val code = http.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val target = http.getHeaderField("Location") ?: throw IOException("Thiếu địa chỉ chuyển hướng")
+                val next = uri.resolve(target)
+                if (code in 301..303) body = null
+                if (body != null && next.host != uri.host) throw IOException("Không thể gửi qua địa chỉ chuyển hướng")
+                uri = next
+            } else {
+                val response = if (code in 200..299) http.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } else ""
+                return code to response
+            }
+        } finally {
+            http.disconnect()
+        }
     }
+    throw IOException("Google Sheets chuyển hướng quá nhiều lần")
 }
 
 private fun JSONArray.objects(): List<JSONObject> = List(length(), ::getJSONObject)
@@ -199,6 +233,10 @@ fun decodeEntry(record: JSONObject): Entry = with(record) {
     require(amount > 0) { "Số tiền giao dịch phải dương" }
     val share = if (isNull("my_share") || string("my_share").isBlank()) null else minor("my_share", unit)
     require(share == null || share in 0..amount)
+    // Worked out again when unreadable, so it is no reason to skip the row.
+    val charge = runCatching {
+        currencyCode(string("charged_currency")).let { minor("charged_amount", it) to it }
+    }.getOrNull()?.takeIf { it.first >= 0 }
     Entry(
         id = getString("id").also { require(it.isNotBlank()) },
         date = LocalDate.parse(getString("date")).toString(),
@@ -209,6 +247,7 @@ fun decodeEntry(record: JSONObject): Entry = with(record) {
         kind = kind.name, note = string("note"),
         split = optBoolean("is_split"), splitNote = string("split_note"), myShare = share,
         deleted = optBoolean("deleted"), refundOf = string("refund_of"), sync = SYNCED,
+        charged = charge?.first, chargedCurrency = charge?.second.orEmpty(),
     )
 }
 
@@ -246,6 +285,7 @@ fun Entry.json(): JSONObject = JSONObject()
     .put("tx_type", kind).put("note", note).put("is_split", split).put("split_note", splitNote)
     .put("my_share", myShare?.let { decimal(it, currency) } ?: JSONObject.NULL)
     .put("deleted", deleted).put("refund_of", refundOf).put("sync_status", SYNCED)
+    .put("charged_amount", charged?.let { decimal(it, chargedCurrency) } ?: JSONObject.NULL).put("charged_currency", chargedCurrency)
 
 fun WalletCard.json(): JSONObject = JSONObject()
     .put("card_id", id).put("card_name", name).put("aliases", JSONArray(aliasList))

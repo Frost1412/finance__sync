@@ -63,12 +63,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import vn.qltc.sokysu.data.NumberStyle
 
-private val AMOUNT = Regex("([−+≈-]*[\\s\\u00a0]?[\\d.]+?)((?:,\\d*|\\.000)?\\s?\\D{1,4})")
+private val AMOUNTS = NumberStyle.entries.associateWith { style ->
+    val (group, mark) = "\\${style.group}" to "\\${style.decimal}"
+    Regex("([−+≈-]*[\\s\\u00a0]?[\\d$group]+?)((?:$mark\\d*|${group}000)?[\\s\\u00a0]?\\D{1,4})")
+}
 
 /** "42,15 €" → "42" and ",15 €"; "1.250.000 ₫" → "1.250" and ".000 ₫". Anything else stays whole. */
 internal fun splitAmount(value: String): Pair<String, String> =
-    AMOUNT.matchEntire(value)?.let { it.groupValues[1] to it.groupValues[2] } ?: (value to "")
+    AMOUNTS.getValue(NumberStyle.current).matchEntire(value)?.let { it.groupValues[1] to it.groupValues[2] } ?: (value to "")
 
 /** Colours of a big number: on the page, gone over its limit, or standing on a yellow slab. */
 enum class EfNumberTone { Plain, Alarm, OnSlab }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,14 +47,18 @@ import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Insight
 import vn.qltc.sokysu.data.Overview
+import vn.qltc.sokysu.data.Saving
 import vn.qltc.sokysu.data.Streak
 import vn.qltc.sokysu.data.Tone
 import vn.qltc.sokysu.data.amountsText
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.moneyText
+import vn.qltc.sokysu.data.owed
 
 class TodayActions(
     val goals: () -> Unit, val closeDay: (LocalDate) -> Unit, val add: () -> Unit, val repeat: (Entry) -> Unit,
     val insight: (Insight) -> Unit, val analysis: () -> Unit, val journal: () -> Unit,
+    val savings: () -> Unit, val debts: () -> Unit,
     val entry: (String) -> Unit, val demo: () -> Unit, val guide: () -> Unit, val sync: SyncState,
 )
 
@@ -82,8 +87,22 @@ fun LazyListScope.todayPage(state: Snapshot, view: Overview, today: LocalDate, s
             view.insights.take(2).forEach { InsightRow(it) { act.insight(it) } }
         }
     }
+    item("plans") { PlansPanel(state, s, act) }
     item("recent") { Column { Section(s.recentEntries, s.tabJournal, act.journal) } }
-    items(state.activeEntries.take(4), key = { "recent-" + it.id }) { TransactionRow(it, state.cards, s) { act.entry(it.id) } }
+    items(state.activeEntries.take(4), key = { "recent-" + it.id }) { TransactionRow(it, state.cards, s, exchange = state.exchange) { act.entry(it.id) } }
+}
+
+/** Money that is neither spent nor in the account: put aside, or still owed by others. */
+@Composable
+private fun PlansPanel(state: Snapshot, s: AppStrings, act: TodayActions) = LedgerPanel(Modifier.metaphorEntrance("today-plans", delayMs = 150)) {
+    val people = remember(state.debts, state.index) { owed(state.debts, state.entries) }
+    val saved = state.savings.groupBy(Saving::currency).mapValues { (_, rows) -> rows.sumOf(Saving::saved) }
+    DataRow(s.pick("Để dành", "Savings"), if (state.savings.isEmpty()) s.pick("Đặt mục tiêu cho một món hay một chuyến đi", "Set a goal for a purchase or a trip")
+        else s.pick("${state.savings.size} mục tiêu", if (state.savings.size == 1) "1 goal" else "${state.savings.size} goals"),
+        if (state.savings.isEmpty()) "" else amountsText(saved), act.savings)
+    if (state.debts.isNotEmpty()) DataRow(s.pick("Ai còn nợ mình", "Who owes me"),
+        if (people.isEmpty()) s.pick("Mọi người đã trả xong", "Everyone has paid back") else people.map { it.person }.distinct().joinToString(),
+        if (people.isEmpty()) "" else owedText(people), act.debts)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -137,6 +156,9 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, s: AppStrin
             if (budget == null) {
                 Caption(s.pick("HÔM NAY ĐÃ CHI", "SPENT TODAY"), AntiqueBright)
                 Figure(moneyText(view.spentToday, view.currency))
+                dualMoneyText(view.spentToday, view.currency, view.exchange)?.let { alt ->
+                    Text(alt, color = AntiqueBright.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
                 val month = moneyText(view.spentMonth, view.currency)
                 Quiet(s.pick("Tháng này $month (phần mình chi)", "This month $month (my share)"))
                 otherSpending(view, s)?.let { Quiet(it) }
@@ -150,6 +172,15 @@ private fun Hero(view: Overview, today: LocalDate, canPlan: Boolean, s: AppStrin
                 }
                 Caption(label, if (budget.over || budget.leftToday < 0) Rose else JadeBright)
                 Figure(budget.text(amount))
+                dualMoneyText(amount, view.currency, view.exchange)?.let { alt ->
+                    Text(alt, color = AntiqueBright.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                if (!budget.over && budget.leftToday < 0) {
+                    Quiet(s.pick(
+                        "Đã chi ${budget.text(budget.spentToday)} · nhịp ${budget.text(budget.allowance)}/ngày",
+                        "Spent ${budget.text(budget.spentToday)} · ${budget.text(budget.allowance)}/day pace",
+                    ))
+                }
                 BudgetBar(budget, Modifier.padding(top = 4.dp))
                 Text(
                     "${budget.text(budget.spent)} / ${moneyText(budget.limit, view.currency)} · " +
@@ -179,7 +210,7 @@ private fun otherSpending(view: Overview, s: AppStrings): String? {
 @Composable
 fun BudgetBar(budget: BudgetStatus, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
-    val color = when { budget.over -> Rose; budget.tight -> Antique; else -> Jade }
+    val color = when { budget.over -> Rose; budget.tight || budget.leftToday < 0 -> AntiqueBright; else -> Jade }
     val used = (budget.used * 100).toInt()
     val elapsed = (budget.elapsed * 100).toInt()
     Canvas(modifier.fillMaxWidth().height(14.dp).semantics {

@@ -71,8 +71,8 @@ import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Question
 import vn.qltc.sokysu.data.Review
-import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.dateHeading
+import vn.qltc.sokysu.data.dualMoneyText
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.reviews
 import vn.qltc.sokysu.data.spendingValues
@@ -158,7 +158,7 @@ fun CloseDay(
         ) { page ->
             when (page) {
                 is Step.Ask -> if (page.review.question == Question.CATEGORY) {
-                    AskCategory(page.review.entry, today, state.activeEntries, { answer(page.review.key) }) { category ->
+                    AskCategory(page.review.entry, today, state.activeEntries, state.exchange, { answer(page.review.key) }) { category ->
                         answer(page.review.key) { model.edit { recategorize(page.review.entry.id, category) } }
                     }
                 } else {
@@ -185,7 +185,7 @@ fun CloseDay(
 }
 
 @Composable
-private fun Prompt(title: String, entry: Entry, today: LocalDate) {
+private fun Prompt(title: String, entry: Entry, today: LocalDate, exchange: Exchange) {
     val s = LocalStrings.current
     Headline(title, Modifier.padding(top = 10.dp), size = 27)
     LedgerPanel {
@@ -194,18 +194,23 @@ private fun Prompt(title: String, entry: Entry, today: LocalDate) {
                 Text(entry.merchant, color = Paper, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Quiet("${s.dateHeading(entry.date, today)} · ${entry.time}")
             }
-            Figure(moneyText(entry.amount, entry.currency), size = 22)
+            Column(horizontalAlignment = Alignment.End) {
+                Figure(moneyText(entry.amount, entry.currency), size = 22)
+                dualMoneyText(entry.amount, entry.currency, exchange)?.let { alt ->
+                    Text(alt, color = AntiqueBright, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AskCategory(entry: Entry, today: LocalDate, entries: List<Entry>, skip: () -> Unit, pick: (String) -> Unit) {
+private fun AskCategory(entry: Entry, today: LocalDate, entries: List<Entry>, exchange: Exchange, skip: () -> Unit, pick: (String) -> Unit) {
     val s = LocalStrings.current
     val guess = remember(entry.id) { suggestCategory(entry.merchant, entries).takeIf { it != OTHER } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Prompt(s.pick("Khoản này thuộc về đâu?", "Where does this belong?"), entry, today)
-        (listOfNotNull(guess) + categories.filter { it != guess }).chunked(2).forEach { pair ->
+        Prompt(s.pick("Khoản này thuộc về đâu?", "Where does this belong?"), entry, today, exchange)
+        (listOfNotNull(guess) + LocalCategories.current.options(income = false).filter { it != guess }).chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { category ->
                     AnswerTile(
@@ -224,13 +229,16 @@ private fun AskCategory(entry: Entry, today: LocalDate, entries: List<Entry>, sk
 private fun AskCard(entry: Entry, today: LocalDate, state: Snapshot, skip: () -> Unit, pick: (String) -> Unit) {
     val s = LocalStrings.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Prompt(s.pick("Bạn trả bằng thẻ nào?", "Which card did you use?"), entry, today)
+        Prompt(s.pick("Bạn trả bằng thẻ nào?", "Which card did you use?"), entry, today, state.exchange)
         if (entry.cardRaw.isNotBlank()) Quiet(s.pick(
             "Wallet gửi tên “${entry.cardRaw}”. Chọn một lần, sổ sẽ tự nhận ra ở những lần sau.",
             "Wallet calls it “${entry.cardRaw}”. Pick once and the ledger will recognize it from now on.",
         ))
-        state.cards.filter { it.currency == entry.currency }.forEach { card ->
-            AnswerTile(card.name, "cards", null, Modifier.fillMaxWidth(), cardColor(card)) { pick(card.id) }
+        state.cards.forEach { card ->
+            val hint = if (card.currency != entry.currency) {
+                s.pick("Tự quy đổi ${entry.currency} → ${card.currency}", "Auto-converts ${entry.currency} → ${card.currency}")
+            } else null
+            AnswerTile(card.name, "cards", hint, Modifier.fillMaxWidth(), cardColor(card)) { pick(card.id) }
         }
         Link(s.pick("Để sau", "Later"), skip, color = Muted)
     }

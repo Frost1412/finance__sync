@@ -16,7 +16,13 @@ class CardBook(val history: List<Entry>, val topups: List<Topup>, val figure: Lo
  * What the screens keep asking the ledger, answered once per change and away from the main thread. The figures
  * come from the same functions as everywhere else; only the repetition is gone. Never changes after it is built.
  */
-class LedgerIndex(val entries: List<Entry>, val cards: List<WalletCard>, val topups: List<Topup>, today: LocalDate) {
+class LedgerIndex(
+    val entries: List<Entry>,
+    val cards: List<WalletCard>,
+    val topups: List<Topup>,
+    today: LocalDate,
+    val exchange: Exchange = Exchange(),
+) {
     /** All that decides which card paid; a long ledger repeats a handful of these thousands of times. */
     private data class Payer(val cardId: String, val cardRaw: String, val cardName: String, val currency: String)
 
@@ -51,8 +57,8 @@ class LedgerIndex(val entries: List<Entry>, val cards: List<WalletCard>, val top
             card.id to CardBook(
                 history = rows.filter { !it.deleted },
                 topups = topups.filter { it.cardId == card.id && !it.voided && it.id !in ids },
-                figure = if (card.prepaid) balance(card, rows, topups)
-                else spending(rows.filter { it.date.startsWith(month) }, false)[card.currency] ?: 0,
+                figure = if (card.prepaid) balance(card, rows, topups, exchange)
+                else cardSpending(card, rows.filter { it.date.startsWith(month) }, exchange),
             )
         }
     }

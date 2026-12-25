@@ -78,6 +78,8 @@ import java.util.Currency
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.BACKSPACE
+import vn.qltc.sokysu.data.CardDueRule
+import vn.qltc.sokysu.data.CardResetRule
 import vn.qltc.sokysu.data.CardType
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.WalletCard
@@ -265,7 +267,10 @@ internal fun TypedFigure(amount: String, currency: String, label: String, size: 
 private val LABEL = efStyle(12, 19, FontWeight.Medium, .05.em)
 
 @Composable
-fun CardForm(model: LedgerModel, card: WalletCard?, close: () -> Unit) {
+fun CardForm(
+    model: LedgerModel, card: WalletCard?, resetRule: CardResetRule? = null, dueRule: CardDueRule? = null,
+    close: () -> Unit, deleted: () -> Unit = close,
+) {
     val s = LocalStrings.current
     val work = formWork()
     var name by rememberSaveable { mutableStateOf(card?.name.orEmpty()) }

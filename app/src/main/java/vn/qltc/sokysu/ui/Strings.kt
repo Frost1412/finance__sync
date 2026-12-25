@@ -202,12 +202,22 @@ data class AppStrings(
 
     fun days(count: Int): String = pick("$count ngày", if (count == 1) "1 day" else "$count days")
 
+    /** "hôm nay", "ngày mai", "trong 3 ngày", for the middle of a sentence. */
+    fun whenDue(date: LocalDate, today: LocalDate): String = when (val left = (date.toEpochDay() - today.toEpochDay()).toInt()) {
+        0 -> pick("hôm nay", "today")
+        1 -> pick("ngày mai", "tomorrow")
+        else -> pick("trong $left ngày", "in $left days")
+    }
+
     fun shortWeekday(day: DayOfWeek): String =
         pick(if (day == DayOfWeek.SUNDAY) "CN" else "T${day.value + 1}", day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH))
 
-    /** Repository messages are written in Vietnamese, so English falls back to a general one. */
-    fun saveError(failure: Exception): String =
-        failure.message?.takeIf { lang == AppLang.VI && it.any { char -> char in 'À'..'ỹ' } } ?: genericSaveError
+    /** Repository messages are written in Vietnamese; map known messages clearly in English. */
+    fun saveError(failure: Exception): String {
+        val msg = failure.message ?: return genericSaveError
+        if (lang == AppLang.VI && msg.any { char -> char in 'À'..'ỹ' }) return msg
+        return englishValidation[msg] ?: msg.takeIf { it.isNotBlank() && it.none { char -> char in 'À'..'ỹ' } } ?: genericSaveError
+    }
 
     fun formatCoverDate(today: LocalDate): String {
         val pattern = if (lang == AppLang.VI) "EEEE, dd.MM.yyyy" else "EEEE, MMM dd, yyyy"
@@ -612,3 +622,40 @@ val viStrings = AppStrings(
 )
 
 fun stringsFor(lang: AppLang): AppStrings = if (lang == AppLang.VI) viStrings else enStrings
+
+private val englishValidation = mapOf(
+    "Tệp không phải bản sao lưu Sổ Ký Sự hoặc đã bị hỏng" to "This is not a Chronicle backup, or the file is damaged.",
+    "Nhập API token có ít nhất 16 ký tự" to "Enter an API token with at least 16 characters.",
+    "Số tiền phải lớn hơn 0" to "Amount must be greater than 0.",
+    "Giao dịch đã bị hủy hoặc xóa" to "This entry was voided or deleted.",
+    "Tiền tệ giao dịch phải khớp với thẻ" to "Entry currency must match the selected card.",
+    "Giao dịch đã có hoàn tiền liên kết" to "This entry already has linked refunds.",
+    "Giá trị hoàn tiền vượt quá giao dịch gốc hoặc phương thức thanh toán đã thay đổi" to "Refund exceeds original entry or payment method changed.",
+    "Chọn thẻ trả trước để nạp tiền" to "Choose a prepaid card to record a top-up.",
+    "Hủy các giao dịch hoàn tiền liên kết trước" to "Void linked refunds first.",
+    "Không tìm thấy giao dịch" to "Entry not found.",
+    "Số tiền hoàn vượt quá phần có thể hoàn" to "Refund amount exceeds what can still be refunded.",
+    "Nhập tên thẻ hợp lệ" to "Enter a valid card name.",
+    "Tên hoặc bí danh đã được dùng cho một thẻ cùng tiền tệ" to "That name or alias is already used by another card in this currency.",
+    "Không thể đổi tiền tệ của thẻ đã có lịch sử" to "Cannot change the currency of a card that already has history.",
+    "Không thể xóa thẻ đã có giao dịch hoặc lịch sử nạp tiền" to "Cannot delete a card that already has entries or top-ups.",
+    "Ngày reset phải từ 1 đến 31" to "Reset day must be between 1 and 31.",
+    "Chỉ reset được thẻ trả trước" to "Only prepaid cards can be reset.",
+    "Hạn mức phải lớn hơn 0" to "Limit must be greater than 0.",
+    "Chỉ chốt được hôm nay hoặc hôm qua" to "Only today or yesterday can be closed.",
+    "Không tìm thấy thẻ" to "Card not found.",
+    "Chọn thẻ trả trước và nhập số tiền dương" to "Choose a prepaid card and enter a positive amount.",
+    "Giao dịch đã biến mất" to "Entry no longer exists.",
+    "Chọn hóa đơn chi tiêu cùng ngày và tiền tệ" to "Choose expense entries from the same day and currency.",
+    "Tổng các phần phải bằng tổng hóa đơn" to "Shares must add up to the bill total.",
+    "Tỷ giá phải lớn hơn 0" to "Exchange rate must be greater than 0.",
+    "Ngày phải từ 1 đến 31" to "The day must be between 1 and 31.",
+    "Tên người dài quá 60 ký tự" to "A name can have at most 60 characters.",
+    "Số tiền trả phải lớn hơn 0 và không quá số còn nợ" to "Enter more than 0 and at most what is still owed.",
+    "Nhập tên danh mục từ 1 đến 40 ký tự" to "Enter a category name of 1 to 40 characters.",
+    "Danh mục này đã có" to "This category already exists.",
+    "Không thể ẩn danh mục này" to "This category cannot be hidden.",
+    "Đặt tên cho mục tiêu tiết kiệm" to "Give the savings goal a name.",
+    "Không thể rút quá số đã để dành" to "You cannot take out more than you have saved.",
+    "Không đọc được ảnh này" to "This picture could not be read.",
+)

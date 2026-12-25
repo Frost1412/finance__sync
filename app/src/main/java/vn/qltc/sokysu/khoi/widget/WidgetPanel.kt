@@ -24,6 +24,7 @@ import vn.qltc.sokysu.khoi.ef.EfType
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.widget.LedgerWidget
+import vn.qltc.sokysu.widget.WidgetKind
 
 internal fun addByHand(s: AppStrings) = s.pick("Nhấn giữ một chỗ trống trên màn hình chính, chọn Widget (Tiện ích) rồi tìm Sổ Ký Sự.",
     "Touch and hold an empty spot on the home screen, choose Widgets and look for this app.")
@@ -43,7 +44,7 @@ fun WidgetPanel(modifier: Modifier = Modifier) {
             ControlBar(amounts) {
                 EfSegmented(listOf(s.pick("Hiện", "Show"), s.pick("Ẩn", "Hide")), if (hidden) 1 else 0, { LedgerWidget.hide(context, it == 1); hidden = it == 1 }, amounts)
             }
-            if (!byHand) EfBar(s.pick("Thêm widget", "Add widget"), tail = EfIcons.ChevronRight, onClick = { byHand = !manager.requestPinAppWidget(LedgerWidget.component(context), null, null) })
+            if (!byHand) EfBar(s.pick("Thêm widget", "Add widget"), tail = EfIcons.ChevronRight, onClick = { byHand = !manager.requestPinAppWidget(WidgetKind.DAY.component(context), null, null) })
             else Text(s.pick("Để thêm widget: ", "To add the widget: ") + addByHand(s).replaceFirstChar(Char::lowercase), Modifier.padding(top = 5.dp), color = Ef.colors.textMuted, style = EfType.ui)
         }
     }

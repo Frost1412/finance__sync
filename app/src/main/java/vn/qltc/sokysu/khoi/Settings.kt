@@ -56,8 +56,10 @@ import vn.qltc.sokysu.Reminder
 import vn.qltc.sokysu.Skin
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
+import vn.qltc.sokysu.data.Backup
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.FAILED
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.SyncLog
 import vn.qltc.sokysu.data.currencyChoices
@@ -104,6 +106,9 @@ class SettingsActions(
     val report: (String) -> Unit,
     /** Opens the form for the rate of one currency. */
     val rate: (String) -> Unit,
+    val numbers: NumberStyle = NumberStyle.DOTS, val setNumbers: (NumberStyle) -> Unit = {}, val categories: () -> Unit = {},
+    /** Adds what the ledger is missing from a backup and says how many entries that were. */
+    val restore: suspend (Backup) -> Int = { 0 },
 )
 
 private enum class Topic { GENERAL, MONEY, SYNC, LEDGER }

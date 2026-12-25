@@ -115,6 +115,10 @@ class CardActions(
     val entry: (String) -> Unit, val settings: () -> Unit,
     /** The journal showing only what still needs an answer. */
     val loose: () -> Unit,
+    /** Puts a prepaid card back to its base amount, by its id. */
+    val reset: (String) -> Unit = {},
+    /** The bill of this period is settled. */
+    val paid: (String) -> Unit = {},
 )
 
 fun cardColor(card: WalletCard): Color = cardColor(card.color)

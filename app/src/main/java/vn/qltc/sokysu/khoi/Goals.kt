@@ -56,6 +56,7 @@ import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
+import vn.qltc.sokysu.data.Saving
 import vn.qltc.sokysu.data.allOrOwn
 import vn.qltc.sokysu.data.amountsText
 import vn.qltc.sokysu.data.categories
@@ -102,7 +103,10 @@ import vn.qltc.sokysu.ui.formWork
 
 /** What is left of the month on top, then one bar and one gauge for each category that has a limit, the fullest first. */
 @Composable
-fun GoalsScreen(view: Overview, rate: (String) -> Unit, edit: (Goal) -> Unit, back: () -> Unit) {
+fun GoalsScreen(
+    view: Overview, savings: List<Saving>, today: LocalDate, rate: (String) -> Unit, edit: (Goal) -> Unit,
+    editSaving: (Saving?) -> Unit, moveSaving: (Saving) -> Unit, back: () -> Unit,
+) {
     val s = LocalStrings.current
     var help by rememberSaveable { mutableStateOf(false) }
     val explain = s.pick("Hạn mức tính thế nào", "How limits are counted")

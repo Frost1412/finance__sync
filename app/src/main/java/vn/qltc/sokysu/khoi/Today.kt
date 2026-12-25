@@ -84,6 +84,7 @@ class TodayActions(
     val insight: (Insight) -> Unit, val analysis: () -> Unit, val journal: () -> Unit,
     val entry: (String) -> Unit, val demo: () -> Unit, val guide: () -> Unit, val sync: SyncState,
     val settings: () -> Unit, val syncNow: () -> Unit,
+    val savings: () -> Unit = {}, val debts: () -> Unit = {},
 )
 
 /** One screen, one question: how is today going, and what is the next small step? */

@@ -112,6 +112,9 @@ private val placeholders = (categories + listOf(
     "Dining", "Groceries", "Transit", "Shopping", "Bills", "Leisure", "Housing", "Health", "Learning", "Other",
 )).mapTo(HashSet(), ::merchantKey)
 
+/** A name that was typed, not the label of the category standing in for one; that holds for custom categories too. */
+private fun named(entry: Entry): Boolean = merchantKey(entry.merchant).let { it !in placeholders && it != merchantKey(entry.category) }
+
 /** Groups "REWE City 0412" with "Rewe City 77": branch numbers and punctuation are not identity. */
 fun merchantKey(merchant: String): String {
     val plain = searchText(merchant)
@@ -155,7 +158,7 @@ fun analyze(
         previousPace = if (window.range == DashboardRange.MONTH && comparable) {
             YearMonth.from(window.start).minusMonths(1).let { runningTotals(ledger, it, it.atEndOfMonth()) }
         } else emptyList(),
-        merchants = expenses.groupBy { merchantKey(it.entry.merchant) }.filterKeys { it !in placeholders }.values
+        merchants = expenses.filter { named(it.entry) }.groupBy { merchantKey(it.entry.merchant) }.values
             .map { group ->
                 MerchantSpending(group.maxBy { it.entry.date + it.entry.time }.entry.merchant,
                     group.sumOf(SpendingValue::amount), group.size)
@@ -216,8 +219,8 @@ fun median(values: List<Long>): Long = if (values.isEmpty()) 0 else values.sorte
  * intervals or for changing amounts is a habit, not a bill, and stays out.
  */
 fun recurring(ledger: List<SpendingValue>, today: LocalDate): List<Recurring> =
-    ledger.filter(SpendingValue::isExpense).groupBy { merchantKey(it.entry.merchant) }
-        .filterKeys { it !in placeholders }.values.mapNotNull { group ->
+    ledger.filter { it.isExpense && named(it.entry) }.groupBy { merchantKey(it.entry.merchant) }
+        .values.mapNotNull { group ->
             val charges = group.groupBy { it.entry.date }.toSortedMap().entries.toList().takeLast(6)
                 .map { (date, values) -> LocalDate.parse(date) to values.sumOf(SpendingValue::amount) }
             if (charges.size < 3) return@mapNotNull null

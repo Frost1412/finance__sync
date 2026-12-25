@@ -41,7 +41,6 @@ import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.allOrOwn
 import vn.qltc.sokysu.data.amountsText
-import vn.qltc.sokysu.data.categories
 import vn.qltc.sokysu.data.challenges
 import vn.qltc.sokysu.data.currencyChoices
 import vn.qltc.sokysu.data.displayDate
@@ -83,7 +82,10 @@ fun LazyListScope.goalsPage(view: Overview, s: AppStrings, rate: (String) -> Uni
             BudgetSummary(budget)
         }
     }
-    item("by-category") { Column { Section(s.byCategory, s.pick("Thêm", "Add")) { edit(Goal(view.currency, firstFree(view), 0)) } } }
+    item("by-category") {
+        val offered = LocalCategories.current.options(income = false)
+        Column { Section(s.byCategory, s.pick("Thêm", "Add")) { edit(Goal(view.currency, firstFree(view, offered), 0)) } }
+    }
     if (view.categoryBudgets.isEmpty()) item("none") { Quiet(s.pick("Chọn một danh mục hay chi quá tay và đặt hạn mức riêng cho nó.", "Pick a category that tends to run over and give it its own limit.")) }
     items(view.categoryBudgets, key = { it.goal.currency + it.goal.category }) { budget ->
         LedgerPanel(Modifier.tactileClickable(role = Role.Button, pressedScale = .98f) { edit(budget.goal) }) {
@@ -102,8 +104,8 @@ fun LazyListScope.goalsPage(view: Overview, s: AppStrings, rate: (String) -> Uni
     }
 }
 
-private fun firstFree(view: Overview): String =
-    categories.first { it == OTHER || view.categoryBudgets.none { budget -> budget.goal.category == it && budget.goal.currency == view.currency } }
+private fun firstFree(view: Overview, offered: List<String>): String =
+    offered.first { it == OTHER || view.categoryBudgets.none { budget -> budget.goal.category == it && budget.goal.currency == view.currency } }
 
 /** What the limit adds from other currencies, or what it cannot add yet and why. */
 fun firstMonthNote(budget: BudgetStatus, s: AppStrings): String? = budget.since?.let {

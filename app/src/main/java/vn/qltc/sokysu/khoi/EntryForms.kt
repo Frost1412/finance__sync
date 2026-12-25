@@ -608,7 +608,7 @@ private val PERSON = Regex("(Phần mình|Người \\d+) — .+")
 // ---------- Split and refund ----------
 
 @Composable
-fun SplitForm(model: LedgerModel, entries: List<Entry>, close: () -> Unit, notice: (String) -> Unit) {
+fun SplitForm(model: LedgerModel, state: Snapshot, entries: List<Entry>, close: () -> Unit, notice: (String) -> Unit) {
     if (entries.isEmpty()) return
     val s = LocalStrings.current
     val context = LocalContext.current

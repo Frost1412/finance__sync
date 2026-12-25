@@ -1,10 +1,10 @@
 # Sổ Ký Sự
 
-**© 2026 Frost1412 · Bảo lưu mọi quyền.** [Thông báo bản quyền](LICENSE)
+**© 2026 Frost1412 · Bảo lưu mọi quyền.** [Thông báo bản quyền](LICENSE) · Thực hiện bởi **Frost1412** & **Duo**
 
 Sổ chi tiêu cá nhân chạy trên Android, viết bằng Kotlin, Jetpack Compose, Material 3 và Room. App hoạt động tốt ngay cả khi ngoại tuyến: bạn có thể ghi tay mọi khoản chi, theo dõi nhiều thẻ trả trước và trả sau, chia hóa đơn cùng bạn bè và xem nhịp chi tiêu theo ngày hoặc tháng. Nếu dùng iPhone để quẹt Apple Pay, bạn có thể nối thẳng giao dịch từ **Phím tắt** (*Shortcuts*) về Google Sheets để app Android tự kéo về.
 
-**[Tải APK chính thức (v1.2.0)](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Hướng dẫn Apple Pay](#kết-nối-apple-pay-trên-iphone-với-sổ-android) · [Google Sheets & Apps Script](#1-tạo-google-sheet-và-mã-nhận-giao-dịch) · [Build từ mã nguồn](#build-và-ký-apk)
+**[Tải APK chính thức (v1.6.0)](https://github.com/Frost1412/finance__sync/releases/latest/download/so-ky-su.apk)** · [Trang phát hành](https://github.com/Frost1412/finance__sync/releases/latest) · [Hướng dẫn Apple Pay](#kết-nối-apple-pay-trên-iphone-với-sổ-android) · [Google Sheets & Apps Script](#1-tạo-google-sheet-và-mã-nhận-giao-dịch) · [Build từ mã nguồn](#build-và-kiểm-thử-từ-mã-nguồn)
 
 <p align="center">
   <img src="docs/tong-quan.webp" alt="Màn Hôm nay: số tiền còn chi được, chuỗi chốt sổ và khoản quen" width="250" />
@@ -14,13 +14,13 @@ Sổ chi tiêu cá nhân chạy trên Android, viết bằng Kotlin, Jetpack Com
   <img src="docs/bieu-do.webp" alt="Phân tích tháng này so với tháng trước và hạn mức" width="250" />
 </p>
 
-*(Ảnh dựng từ mã nguồn hiện tại ở chế độ **Sổ mẫu**, toàn bộ số liệu là dữ liệu minh họa. Bản APK phát hành có thể cũ hơn.)*
+*(Ảnh dựng từ chế độ **Sổ mẫu**, toàn bộ số liệu là dữ liệu minh họa. Xem chi tiết từng bản phát hành ở [Releases](https://github.com/Frost1412/finance__sync/releases).)*
 
 ---
 
 ## Vì sao làm sổ này?
 
-Mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, không phải gửi dữ liệu tài chính cá nhân cho máy chủ lạ. Toàn bộ giao dịch nằm ngay trên điện thoại và trong Google Sheet thuộc quyền sở hữu của chính bạn. Khi dùng song song **iPhone (Apple Pay)** và **Android**, chỉ cần một Web App Google Apps Script vài trăm dòng là hai máy nói chuyện được với nhau mà không cần thuê server.
+Tụi mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, không phải gửi dữ liệu tài chính cá nhân cho máy chủ lạ. Toàn bộ giao dịch nằm ngay trên điện thoại và trong Google Sheet thuộc quyền sở hữu của chính bạn. Khi dùng song song **iPhone (Apple Pay)** và **Android**, chỉ cần một Web App Google Apps Script vài trăm dòng là hai máy nói chuyện được với nhau mà không cần thuê server.
 
 ---
 
@@ -30,15 +30,34 @@ Mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, khôn
 - **Hôm nay:** Một con số chính là số tiền hôm nay còn chi được, tính từ hạn mức tháng chia đều cho những ngày còn lại. Bên dưới là chuỗi chốt sổ, các khoản quen để ghi lại bằng một chạm và hai điều đáng chú ý nhất.
 - **Ghi nhanh:** Bàn phím số lớn, chạm danh mục, lưu. Thời gian mặc định là **Bây giờ**, đổi sang hôm qua hoặc giờ khác ngay dưới số tiền; nút cạnh số tiền đổi loại tiền tệ. Cách trả nằm sát nút Lưu: thẻ của bạn, tiền mặt, chuyển khoản, ví điện tử hoặc thẻ ngân hàng. App đoán sẵn cách trả và danh mục từ những lần trước, có nút hoàn tác ngay sau khi lưu. Tiền Việt có phím `000`.
 - **Tiền ra và tiền vào:** Chọn ngay đầu màn ghi nhanh. Thu nhập có danh mục riêng (lương, thưởng, kinh doanh, được tặng), được tính riêng với chi tiêu và không làm tăng hạn mức. Hoàn tiền và nạp thẻ không phải thu nhập. Phân tích cho biết vào bao nhiêu, ra bao nhiêu và còn lại bao nhiêu trong kỳ, đặt cạnh cùng kỳ trước.
-- **Nhiều loại tiền trong một sổ:** Mỗi loại tiền luôn có con số riêng, không bao giờ cộng thẳng vào nhau. Muốn xem gộp thì nhập tỷ giá trong **Cài đặt → Tiền tệ và tỷ giá** theo câu "1 EUR = 27.500 ₫" (không cần mạng) và chọn **đồng tiền báo cáo**. Khi đó Phân tích có thêm nút **Tất cả ≈ VND**, Nhật ký và Chốt sổ có thêm dòng cộng lại, hạn mức tính cả phần quy đổi. Mọi con số quy đổi đều mang dấu **≈** và ghi ngày nhập tỷ giá. Loại nào chưa có tỷ giá thì app nêu tên, số tiền đang để ngoài và nút nhập.
+- **Nhiều loại tiền trong một sổ & hiển thị song song `EUR ↔ VND`:** Mặc định ưu tiên cặp **`EUR` và `VND`** (không để `USD` gây rối ở danh sách chọn nhanh). App tự lấy tỷ giá tham khảo cho **mọi loại tiền đang dùng** mỗi ngày lúc **~03:30 sáng** qua `open.er-api.com` (không cần API key) và làm mới khi mở app nếu đã cũ; tắt được trong **Cài đặt**. Mỗi tỷ giá ghi rõ là *nhập tay* hay *tham khảo*; tỷ giá bạn tự nhập trong **Cài đặt → Tiền tệ và tỷ giá** được giữ nguyên, muốn quay lại tự động thì bấm **Lấy tỷ giá tham khảo** rồi lưu. Mọi màn chính (*Hôm nay*, *Nhật ký*, *Thẻ*, *Ghi nhanh*, *Chi tiết*, *Chốt sổ*) đều hiện số tiền quy đổi song song mang dấu **≈** (ví dụ `50,00 €` kèm `≈ 1.390.650 ₫`). Các loại tiền khác vẫn nhập riêng và quy đổi được khi đặt tỷ giá.
+- **Sao lưu & xuất dữ liệu cục bộ:** Trong **Cài đặt → Sao lưu & xuất dữ liệu**, xuất bảng **CSV** (UTF-8 BOM mở chuẩn trên Excel, chống formula injection) hoặc bản sao lưu **JSON** đầy đủ toàn bộ bảng qua Android SAF mà không cần quyền bộ nhớ. **Báo cáo PDF** khổ A4 cho từng tháng cũng nằm ở đây. **Khôi phục từ tệp JSON** thêm lại những gì sổ còn thiếu và không ghi đè dữ liệu đang có; nếu đã nối Google Sheets, bản trên Sheet được ưu tiên hơn bản trong tệp.
+- **Nhắc chốt sổ & hóa đơn định kỳ:** Thông báo buổi tối (mặc định tắt, không hiện số tiền trên màn hình khóa) nhắc khi bạn chưa chốt sổ hôm nay, có hóa đơn định kỳ sắp đến hạn trong 0–2 ngày, hoặc thẻ trả sau sắp chốt sao kê hay đến hạn trả trong 3 ngày. Đặt hai ngày đó trong **Sửa thẻ**; bấm **Đã trả kỳ này** thì thôi nhắc.
 - **Chốt sổ mỗi ngày:** Chừng một phút, mỗi màn một câu hỏi (khoản này thuộc danh mục nào, trả bằng thẻ nào), rồi xác nhận sổ đã đủ. Chuỗi ngày chỉ tính việc **chốt sổ**: ngày không chi vẫn được tính như ngày chi nhiều, và giao dịch Apple Pay tự đổ về không tự kéo dài chuỗi. Quên hôm qua thì chốt bù được trong hôm nay. Có thể bật thông báo nhắc buổi tối (mặc định tắt, không hiện số tiền).
+- **Ai còn nợ mình:** Khi chia hóa đơn, đặt tên cho từng người là app theo dõi phần của họ. Nhận tiền từng phần được, khoản cũ được trừ trước. Tiền được trả lại không tính là thu nhập. Sổ nợ chỉ nằm trên máy; tên bạn đặt cũng có trong ghi chú chia tiền gửi lên Google Sheets.
+- **Để dành:** Mục tiêu cho một món hay một chuyến đi, tách khỏi hạn mức tháng. Đặt hạn thì app tính mỗi tháng cần để dành bao nhiêu.
+- **Danh mục của riêng bạn:** Thêm, đổi tên, chọn biểu tượng, ẩn những danh mục không dùng. Đổi tên thì các khoản cũ đổi theo; xóa thì khoản cũ vẫn giữ tên. Giao dịch Apple Pay ở nơi đã từng ghi được xếp vào đúng danh mục bạn chọn lần trước (cần `Code.gs` bản mới).
+- **Ảnh hóa đơn:** Chụp hoặc chọn ảnh trong chi tiết giao dịch. Ảnh được thu nhỏ, bỏ thông tin vị trí và **chỉ lưu trên máy này**: không lên Google Sheets, không nằm trong bản sao lưu JSON, và bị xóa cùng giao dịch.
+- **Khóa ứng dụng:** Mặc định tắt. Khi bật, app hỏi vân tay, khuôn mặt hoặc mã khóa của máy lúc mở và khi quay lại sau một phút, đồng thời ẩn nội dung ở màn ứng dụng gần đây. Widget nằm ngoài khóa, nên hãy ẩn số tiền trên widget nếu cần.
 - **Mục tiêu tháng:** Hạn mức cho cả tháng và cho từng danh mục, với ba mức gợi ý lấy từ chính các tháng trước của bạn.
-- **Phân tích:** Xem theo 7 ngày, tháng hoặc năm và lùi về kỳ cũ. Gồm so sánh với **cùng kỳ** (tháng đang dở chỉ so với đúng số ngày đó của tháng trước), đường tổng dồn so với hạn mức, dự báo cuối tháng, lịch chi tiêu, danh mục tăng giảm, nơi chi nhiều nhất, thứ tốn nhất trong tuần, khoản định kỳ tự nhận ra và khoản lớn khác thường. Chạm vào danh mục hay nơi chi để mở đúng các giao dịch phía sau con số. Có thể chuyển giữa **Phần mình chi** và **Tổng hóa đơn**.
+- **Phân tích:** Xem theo 7 ngày, tháng hoặc năm và lùi về kỳ cũ. Gồm so sánh với **cùng kỳ** (tháng đang dở chỉ so với đúng số ngày đó của tháng trước), đường tổng dồn so với hạn mức, dự báo cuối tháng, lịch chi tiêu, danh mục tăng giảm, nơi chi nhiều nhất, thứ tốn nhất trong tuần, khoản định kỳ tự nhận ra và khoản lớn khác thường. Chạm vào danh mục hay nơi chi để mở đúng các giao dịch phía sau con số. Có thể chuyển giữa **Phần mình chi** và **Tổng hóa đơn**, lọc theo thẻ hay cách trả, hoặc bỏ một danh mục ra khỏi phép tính.
 - **Nhật ký giao dịch:** Tìm theo nơi chi, ghi chú, thẻ (không cần gõ dấu), lọc theo danh mục hoặc các khoản **Cần xử lý**. Sửa, ghi nhận hoàn tiền (có kiểm tra số dư còn có thể hoàn), hủy hoặc xóa mềm giao dịch. Chia đều hoặc chia tùy chỉnh cho một hóa đơn hay cả ngày (cùng tiền tệ), kèm nút copy tóm tắt để gửi cho bạn bè.
-- **Widget màn hình chính:** Số tiền hôm nay còn chi được và nút **+** mở thẳng màn ghi nhanh. Kéo rộng ra thì có thêm thanh hạn mức, chuỗi chốt sổ và hai nút **Tiền ra**, **Tiền vào**. Thêm widget và chọn hiện hay ẩn số tiền trong **Cài đặt**. Widget chỉ vẽ lại khi dữ liệu đổi và khi sang ngày mới, không đánh thức máy.
-- **Hai ngôn ngữ:** Đổi giữa Tiếng Việt và English trong **Cài đặt**, áp dụng cho mọi màn, nhận xét phân tích và thông báo nhắc.
-- **Ví & thẻ:** Phân biệt thẻ **trả trước** (có nạp tiền, đối soát khớp số dư, thanh năng lượng 10 vạch hiển thị số dư còn lại so với số dư ban đầu) và thẻ **trả sau** (hiển thị chi ròng tháng hiện tại). Mỗi thẻ lưu **bí danh Wallet** để tự nhận diện giao dịch gửi từ Apple Pay.
-- **Đồng bộ hai chiều qua Google Sheets:** App tự gửi vài giây sau mỗi lần ghi và kéo giao dịch mới về khi mở hoặc quay lại màn hình. Một dòng sửa tay bị sai định dạng trên Sheets chỉ bị bỏ qua và báo lại, không chặn các dòng khác. **Nhật ký đồng bộ** trong **Cài đặt** ghi rõ thời điểm, chiều `PUSH`/`PULL` và trạng thái thành công hay lỗi. Trên Sheets, tiền tệ luôn được tổng hợp tách biệt (`EUR`, `VND`, `USD`...); tỷ giá chỉ nằm trong app.
+- **Chín kiểu widget:** Đặt bao nhiêu cái cũng được, thêm từ **Cài đặt → Widget màn hình chính** hoặc từ danh sách widget của máy. Bạn chọn hiện hay ẩn số tiền cho mọi widget. Widget chỉ vẽ lại khi dữ liệu đổi và khi sang ngày mới, không đánh thức máy.
+
+  | Widget | Hiện gì |
+  | --- | --- |
+  | Hôm nay còn chi được | Số tiền còn chi được, thanh hạn mức, chuỗi chốt sổ, nút **Tiền ra** và **Tiền vào** |
+  | Ghi nhanh | Ba nút **Tiền ra**, **Tiền vào**, **Chốt sổ** và các danh mục hay dùng, chạm là mở sẵn danh mục đó |
+  | Tháng này | Tổng đã chi, tiền vào và biểu đồ cột từng ngày |
+  | Tiền đi đâu | Tháng này tiền đi vào những danh mục nào |
+  | Số dư thẻ | Số dư thẻ trả trước, số đã chi của thẻ trả sau |
+  | Chuỗi chốt sổ | Chuỗi ngày, bảy ngày gần nhất và nút **Chốt sổ** |
+  | Khoản gần đây | Những khoản mới ghi |
+  | Sắp đến hạn | Hóa đơn định kỳ, ngày chốt sao kê và hạn trả thẻ |
+  | Để dành | Tiến độ từng mục tiêu tiết kiệm |
+- **Hai ngôn ngữ, hai cách viết số:** Đổi giữa Tiếng Việt và English, giữa `1.234,56` và `1,234.56` trong **Cài đặt**, áp dụng cho mọi màn, widget và thông báo nhắc.
+- **Ví & thẻ (hỗ trợ thẻ VNĐ trả EUR, xóa thẻ & reset chu kỳ):** Phân biệt thẻ **trả trước** (nạp tiền, đối soát khớp số dư, thanh năng lượng 10 vạch) và thẻ **trả sau** (chi ròng tháng hiện tại). Mỗi thẻ lưu **bí danh Wallet** để tự nhận diện giao dịch gửi từ Apple Pay. Nếu bạn dùng thẻ **`VND`** (ví dụ `54.000.000 ₫`) để thanh toán **`EUR`** ở châu Âu, chỉ cần gắn giao dịch `EUR` vào thẻ `VND` — app tự quy đổi **`EUR → VND`** để trừ vào số dư theo tỷ giá lúc ghi. Số đã trừ được lưu cùng giao dịch, nên tỷ giá đổi về sau không làm số dư đổi theo. Thẻ trả trước còn hỗ trợ **đặt ngày reset hằng tháng (1–31)** với chế độ **Tự động đúng ngày** hoặc **Thủ công** kèm nút **Reset số dư** 2 bước chạm ngay trong màn chi tiết thẻ (tạo một mốc reset đồng bộ về Sheets, giữ nguyên lịch sử giao dịch cũ). Chế độ tự động tính từ đúng ngày của chu kỳ dù bạn mở app muộn vài hôm, và khoản của kỳ cũ về muộn không trừ vào kỳ mới. Thẻ thêm nhầm chưa có lịch sử có thể **xóa an toàn 2 chạm** (đồng bộ xóa trên Sheets qua `delete_card`).
+- **Đồng bộ hai chiều qua Google Sheets:** App tự gửi vài giây sau mỗi lần ghi và kéo giao dịch mới về khi mở hoặc quay lại màn hình. Nhiều bản ghi được gửi chung một lần. Sửa tay hoặc thêm dòng ngay trên Sheet cũng về điện thoại ở lần đồng bộ sau; muốn xóa thì đặt `deleted` thành `TRUE` thay vì xóa hẳn dòng. Một dòng sửa tay bị sai định dạng trên Sheets chỉ bị bỏ qua và báo lại, không chặn các dòng khác. Giao dịch đã hủy (`VOID` / `deleted=TRUE`) được **giữ 5 ngày** trên Sheets rồi tự động dọn sạch; danh sách `purged_ids` được gửi về để điện thoại xóa theo (không bao giờ đụng tới giao dịch đang hoạt động). **Nhật ký đồng bộ** trong **Cài đặt** ghi rõ thời điểm, chiều `PUSH`/`PULL` và trạng thái thành công hay lỗi. Tab **`Tổng quan`** của Google Sheets tổng hợp chi, hoàn tiền, thu nhập và dòng tiền trong tháng theo từng loại tiền (`EUR`, `VND`, `USD`), kèm 15 giao dịch gần nhất.
 - **Sổ mẫu độc lập:** Bấm **Xem sổ mẫu** ngay ở màn chính hoặc trong **Cài đặt** để thử toàn bộ biểu đồ, chia hóa đơn và thẻ trên cơ sở dữ liệu riêng trong bộ nhớ, không đụng vào sổ thật.
 
 ---
@@ -55,9 +74,9 @@ Mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo, khôn
 | Hạn mức khi có nhiều loại tiền | đủ tỷ giá của mọi loại đã chi trong tháng thì tính cả phần quy đổi, thiếu một loại thì chỉ tính đúng loại tiền của hạn mức. Loại tiền có hạn mức riêng chỉ tính ở hạn mức đó |
 | Khoản lớn khác thường | lớn hơn 3 lần trung vị của danh mục và vượt xa nhóm 25% cao nhất, khi danh mục có từ 8 khoản trong 180 ngày |
 
-Khi sổ chưa đủ dài để so sánh hay dự báo, app nói rõ điều đó thay vì đưa ra một con số. Hạn mức, tỷ giá và chuỗi chốt sổ **chỉ lưu trên máy**, chưa đồng bộ qua Sheets, nên gỡ app là mất.
+Khi sổ chưa đủ dài để so sánh hay dự báo, app nói rõ điều đó thay vì đưa ra một con số. Hạn mức, tỷ giá, chuỗi chốt sổ, ngày của thẻ, danh mục riêng, sổ nợ và mục tiêu để dành **chỉ lưu trên máy**, chưa đồng bộ qua Sheets. Tất cả đều có trong bản sao lưu JSON, trừ ảnh hóa đơn. Hãy **Sao lưu JSON** trước khi gỡ app hoặc đổi máy.
 
-**Giới hạn của tỷ giá:** mỗi loại tiền có một tỷ giá hiện hành, dùng cho mọi ngày kể cả giao dịch cũ. App chưa lưu tỷ giá theo từng ngày, nên sửa tỷ giá là các con số ≈ của tháng trước cũng đổi theo. Số tiền gốc trong sổ không đổi.
+**Giới hạn của tỷ giá:** mỗi loại tiền có một tỷ giá hiện hành, dùng cho mọi ngày kể cả giao dịch cũ. App chưa lưu tỷ giá theo từng ngày, nên sửa tỷ giá là các con số ≈ của tháng trước cũng đổi theo. Số tiền gốc và số đã trừ vào thẻ khác loại tiền không đổi. Giao dịch có từ trước khi app lưu số đã trừ được chốt một lần theo tỷ giá đang có lúc cập nhật.
 
 ---
 
@@ -120,7 +139,7 @@ Bạn cần một thẻ đã thêm vào Apple Wallet, một Google Sheet trống
 
 4. Quay lại **Editor**, chọn hàm `setupLedger` ở thanh công cụ rồi bấm **Run**. Cấp quyền khi Google hỏi. Hàm này sẽ tự tạo ba tab dữ liệu (`Transactions`, `Cards`, `CardTopups`), áp sẵn định dạng tiêu đề tối – chữ vàng đồng, bật bộ lọc, định dạng có điều kiện, xóa `Sheet1` trống và dựng thêm tab **`Tổng quan`** có công thức tự động.
 5. Bấm **Deploy → New deployment → Web app**. Chọn **Execute as → Me** và **Who has access → Anyone**, rồi bấm **Deploy**. Chép lại **Web app URL** kết thúc bằng `/exec` (không dùng *Deployment ID* ở dòng trên).
-   *(Lưu ý: về sau khi cập nhật `Code.gs`, hãy vào **Deploy → Manage deployments** → sửa bản triển khai hiện tại sang **New version** để giữ nguyên URL đã dán trên iPhone và Android. [Tài liệu Web Apps của Google](https://developers.google.com/apps-script/guides/web))*
+   *(Lưu ý: về sau khi cập nhật `Code.gs`, hãy vào **Deploy → Manage deployments** → sửa bản triển khai hiện tại sang **New version** để giữ nguyên URL đã dán trên iPhone và Android. Hai cột mới `charged_amount` và `charged_currency` được tự thêm vào cuối tab `Transactions`. App mới vẫn chạy với `Code.gs` cũ, nhưng chậm hơn, token còn nằm trong URL khi kéo dữ liệu, và sửa tay trên Sheet chưa về điện thoại. [Tài liệu Web Apps của Google](https://developers.google.com/apps-script/guides/web))*
 
 ### 2. Chạy thử một giao dịch từ iPhone (tùy chọn)
 
@@ -189,23 +208,39 @@ app/                Ứng dụng Android (Kotlin, Jetpack Compose, Material 3, R
   src/main/java/vn/qltc/sokysu/
     data/           Room database, repository, đồng bộ Sheets
       Analysis.kt   So sánh kỳ, dự báo, khoản định kỳ, bất thường, nhận xét
+      CardDue.kt    Ngày chốt sao kê, hạn trả thẻ và những gì sắp đến
+      CardReset.kt  Chu kỳ reset ngày 1–31 & reset thủ công/tự động cho thẻ trả trước
+      Categories.kt Danh mục tự đặt, ẩn, đổi tên
+      Debts.kt      Ai còn nợ mình sau khi chia hóa đơn
+      Export.kt     Xuất CSV (UTF-8 BOM), sao lưu và đọc lại JSON qua SAF
       Habit.kt      Chuỗi chốt sổ, hạn mức, gợi ý từ thói quen
       Onboarding.kt Luồng hướng dẫn lần đầu: màn nào hiện, thứ tự, khôi phục bước
-      Rates.kt      Tỷ giá người dùng nhập và phép quy đổi
+      Report.kt     Số liệu của báo cáo tháng
+      Savings.kt    Mục tiêu để dành
+      Rates.kt      Tỷ giá, hiển thị song song và phép quy đổi chính xác
     ui/             Hệ thống thiết kế Fantasy HUD (Design.kt), màn hình, biểu đồ, form
-    Reminder.kt     Thông báo nhắc chốt sổ
+    widget/         Chín kiểu widget (WidgetKind.kt liệt kê, WidgetData.kt tính, MoreViews.kt vẽ)
+    AppLock.kt      Khóa bằng vân tay, khuôn mặt hoặc mã khóa của máy
+    RateSync.kt     Cập nhật tỷ giá tham khảo ngầm mỗi ngày lúc ~03:30 sáng
+    Receipts.kt     Ảnh hóa đơn lưu riêng trong máy
+    Reminder.kt     Thông báo nhắc chốt sổ, hóa đơn định kỳ và hạn thẻ
+    ReportPdf.kt    Vẽ báo cáo tháng ra PDF
   src/test/         Unit test cho tính toán, thói quen, nâng cấp database và nhắc nhở
 apps-script/
-  Code.gs           Web App Google Apps Script (doGet, doPost, setupLedger, styleLedger)
+  Code.gs           Web App Google Apps Script (doPost, doGet, onEdit, setupLedger)
   Code.test.cjs     Unit test chạy bằng Node.js cho chuẩn hóa dữ liệu và bảo mật token
 ios/
   So-Ky-Su-Apple-Pay.cherri   Mã nguồn phím tắt mẫu (không chứa cấu hình cá nhân)
+scripts/
+  bump-version.sh   Tăng versionName và versionCode, dùng khi phát hành
 docs/               Ảnh chụp màn hình chế độ Sổ mẫu dùng trong README
 ```
 
 ---
 
 ## Build và kiểm thử từ mã nguồn
+
+Mỗi lần đẩy mã, [GitHub Actions](.github/workflows/ci.yml) chạy toàn bộ test, lint và build release.
 
 Yêu cầu **JDK 21**, **Android SDK 35** và **Android Build Tools 35.0.0** (và Node.js để chạy test Apps Script).
 
@@ -215,7 +250,18 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 node --test apps-script/Code.test.cjs
 ```
 
-Lệnh build tạo `app/build/outputs/apk/release/app-release-unsigned.apk`, đã qua R8; giữ lại `app/build/outputs/mapping/release/mapping.txt` của từng bản phát hành để đọc được báo cáo lỗi. Ký bằng `apksigner` với keystore riêng của bạn để các bản cập nhật về sau cài đè được lên nhau (giữ keystore và mật khẩu ngoài kho mã công khai). Nếu chỉ cần bản chạy thử cục bộ, dùng `:app:assembleDebug` để tạo `app-debug.apk`. ([Tài liệu apksigner](https://developer.android.com/tools/apksigner))
+Lệnh build tạo `app/build/outputs/apk/release/app-release-unsigned.apk`, đã qua R8; giữ lại `app/build/outputs/mapping/release/mapping.txt` của từng bản phát hành để đọc được báo cáo lỗi. Ký bằng `apksigner` với keystore riêng của bạn để các bản cập nhật về sau cài đè được lên nhau (giữ keystore và mật khẩu ngoài kho mã công khai). Nếu chỉ cần bản chạy thử cục bộ, dùng `:app:assembleDebug` để tạo `app-debug.apk`; bản này có mã `vn.qltc.sokysu.debug` nên cài song song, không đụng tới sổ thật. ([Tài liệu apksigner](https://developer.android.com/tools/apksigner))
+
+### Phát hành tự động
+
+Workflow [Release](.github/workflows/release.yml) chạy tay từ nhánh `main` (**Actions → Release → Run workflow**, nhập số phiên bản). Nó tăng phiên bản, chạy test và lint, build, ký APK, so khóa ký với bản phát hành trước, gắn tag và tạo Release kèm SHA-256 và `mapping.txt.gz`. Cần đặt trước hai secret trong environment `release` (**Settings → Environments**, chỉ cho phép nhánh `main`): `RELEASE_KEYSTORE_BASE64` (tệp keystore `.p12` mã hóa base64) và `RELEASE_KEYSTORE_PASSWORD`. Khóa chỉ có mặt ở bước ký, tách khỏi máy chạy Gradle.
+
+---
+
+## Nhóm thực hiện
+
+- **Frost1412** — Chủ dự án, phát triển và chủ sở hữu bản quyền.
+- **Duo** — Cộng tác phát triển dự án.
 
 ---
 
@@ -223,7 +269,7 @@ Lệnh build tạo `app/build/outputs/apk/release/app-release-unsigned.apk`, đ�
 
 Kho mã này chỉ chứa mã nguồn và tài sản giao diện chung. URL Apps Script, `API_TOKEN`, ID Google Sheet, khóa ký Android và toàn bộ dữ liệu giao dịch đều được lưu cục bộ ngoài GitHub. Bạn tự kiểm soát bảng tính Google và tài khoản của mình.
 
-Các thư viện và font bên thứ ba giữ nguyên giấy phép gốc. Kho công khai cho phép xem và fork theo điều khoản của GitHub; mọi việc sao chép, chỉnh sửa hoặc phân phối lại phần mã, tranh minh họa và tài nguyên gốc của **Sổ Ký Sự** cần tuân theo [thông báo bản quyền](LICENSE). ([Tài liệu GitHub về giấy phép kho mã](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository))
+Bản quyền toàn bộ mã nguồn, tranh minh họa, tài liệu và bản dựng gốc của **Sổ Ký Sự** thuộc về **Frost1412** (**© 2026 Frost1412 · Bảo lưu mọi quyền**). Các thư viện và font bên thứ ba giữ nguyên giấy phép gốc. Kho công khai cho phép xem và fork theo điều khoản của GitHub; mọi việc sao chép, chỉnh sửa hoặc phân phối lại phần tài nguyên gốc cần tuân theo [thông báo bản quyền](LICENSE). ([Tài liệu GitHub về giấy phép kho mã](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository))
 
 ---
 

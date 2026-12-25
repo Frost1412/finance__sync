@@ -45,12 +45,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 import vn.qltc.sokysu.LedgerModel
+import vn.qltc.sokysu.data.CustomCategory
 import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.Insight
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.NextMove
+import vn.qltc.sokysu.data.Owed
+import vn.qltc.sokysu.data.Repository
+import vn.qltc.sokysu.data.Saving
 import vn.qltc.sokysu.data.WalletCard
+import vn.qltc.sokysu.data.defaultCurrency
+import vn.qltc.sokysu.data.hideCategory
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.newId
 import vn.qltc.sokysu.data.reportIn
@@ -71,6 +77,7 @@ import vn.qltc.sokysu.khoi.ef.EfType
 import vn.qltc.sokysu.khoi.ef.efHatch
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.AppStrings
+import vn.qltc.sokysu.ui.LocalCategories
 import vn.qltc.sokysu.ui.LocalStrings
 import vn.qltc.sokysu.ui.stringsFor
 import vn.qltc.sokysu.widget.WidgetAction
@@ -94,21 +101,28 @@ private sealed interface Sheet {
     data class Fund(val cardId: String, val reconcile: Boolean) : Sheet
     data class Refund(val entryId: String) : Sheet
     data object Connection : Sheet
+    data class Receive(val who: Owed) : Sheet
+    data class Save(val saving: Saving? = null) : Sheet
+    data class MoveSaving(val saving: Saving) : Sheet
+    data class Category(val category: CustomCategory?, val income: Boolean) : Sheet
 }
 
-private data class QuickRequest(val date: String, val template: Entry? = null, val kind: Kind = Kind.EXPENSE, val serial: String = newId())
+private data class QuickRequest(val date: String, val template: Entry? = null, val kind: Kind = Kind.EXPENSE, val category: String = "", val serial: String = newId())
 
 private const val DAY = "day:"
 private const val CARD = "card:"
 private const val GOALS = "goals"
 private const val SETTINGS = "settings"
+private const val DEBTS = "debts"
+private const val CATEGORIES = "categories"
 
 @Composable
 fun LedgerApp(model: LedgerModel) {
     val lang by model.language.collectAsStateWithLifecycle()
     val s = remember(lang) { stringsFor(lang) }
+    val state by model.snapshot.collectAsStateWithLifecycle()
     EfTheme(isSystemInDarkTheme(), if (lang == AppLang.EN) EfStrings.English else EfStrings.Vietnamese) {
-        CompositionLocalProvider(LocalStrings provides s) { LedgerContent(model, lang, s) }
+        CompositionLocalProvider(LocalStrings provides s, LocalCategories provides state.categories) { LedgerContent(model, lang, s) }
     }
 }
 
@@ -122,6 +136,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     val sync by model.sync.collectAsStateWithLifecycle()
     val connection by model.connection.collectAsStateWithLifecycle()
     val asked by model.request.collectAsStateWithLifecycle()
+    val numbers by model.numbers.collectAsStateWithLifecycle()
     val toasts = remember { EfToasts() }
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
@@ -141,6 +156,12 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     fun push(page: String) { if (stack.lastOrNull() != page) stack = stack + page }
     fun back() { if (stack.isNotEmpty()) stack = stack.dropLast(1) else tab = Tab.TODAY }
     fun notice(message: String) { scope.launch { toasts.show(message, EfMood.Success) } }
+    /** For the few edits that are made without a form to show what went wrong. */
+    fun change(done: String, action: suspend Repository.() -> Unit) {
+        scope.launch {
+            runCatching { model.edit(action) }.onSuccess { notice(done) }.onFailure { if (it is Exception) toasts.show(s.saveError(it), EfMood.Danger) else throw it }
+        }
+    }
     fun openDay(value: String) = push(DAY + value)
     fun openJournal(value: JournalFilter) { filter = value; go(Tab.JOURNAL) }
     fun add(date: String = today.toString(), template: Entry? = null) { quick = QuickRequest(date, template) }
@@ -178,7 +199,8 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
 
     LaunchedEffect(asked, state.loaded, state.demo, overview == null) {
-        val action = asked ?: return@LaunchedEffect
+        val request = asked ?: return@LaunchedEffect
+        val action = request.action
         // Quick entry guesses from earlier entries, so it has to wait for them.
         if (!state.loaded || overview == null) return@LaunchedEffect
         // The widget shows the real ledger, so that is where its buttons write.
@@ -190,9 +212,16 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         rate = null
         closing = day.takeIf { action == WidgetAction.CLOSE_DAY }
         quick = when (action) {
-            WidgetAction.ADD_EXPENSE -> QuickRequest(day.toString())
+            WidgetAction.ADD_EXPENSE -> QuickRequest(day.toString(), category = request.category.takeIf { it in state.categories.options(income = false) }.orEmpty())
             WidgetAction.ADD_INCOME -> QuickRequest(day.toString(), kind = Kind.INCOME)
-            WidgetAction.CLOSE_DAY -> null
+            else -> null
+        }
+        when (action) {
+            WidgetAction.JOURNAL -> openJournal(JournalFilter())
+            WidgetAction.ANALYSIS -> go(Tab.ANALYSIS)
+            WidgetAction.CARDS -> go(Tab.CARDS)
+            WidgetAction.GOALS -> { go(Tab.TODAY); push(GOALS) }
+            else -> Unit
         }
     }
     BackHandler(enabled = stack.isNotEmpty() || tab != Tab.TODAY) { back() }
@@ -203,6 +232,8 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     val cards = CardActions(
         { modal = Sheet.Card() }, { push(CARD + it) }, { modal = Sheet.Card(it) }, { card, reconcile -> modal = Sheet.Fund(card.id, reconcile) },
         { modal = Sheet.Detail(it) }, { push(SETTINGS) }, { openJournal(JournalFilter(open = true)) },
+        reset = { change(s.pick("Đã đưa số dư thẻ về số dư gốc.", "Card balance is back at its base amount.")) { resetCard(it, today) } },
+        paid = { change(s.pick("Đã đánh dấu trả xong kỳ này.", "Marked as paid.")) { markCardPaid(it, today) } },
     )
     val tabs = Tab.entries.map { EfTab(it.label(s), it.icon) }
     EfScreen(
@@ -218,7 +249,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         },
     ) {
         val view = overview
-        val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString(), lang.code).joinToString("/")
+        val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString(), lang.code, numbers.name).joinToString("/")
         val pageState = rememberSaveableStateHolder()
         Box(Modifier.fillMaxSize().statusBarsPadding().displayCutoutPadding(), contentAlignment = Alignment.TopCenter) {
             if (state.loaded && view != null && guide == null) AnimatedContent(
@@ -233,10 +264,16 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                     when {
                         top.startsWith(DAY) -> DayScreen(state, view, today, top.removePrefix(DAY), own, journal, ::back)
                         card != null -> CardScreen(state, card, today, cards, ::back)
-                        top == GOALS -> GoalsScreen(view, { rate = it }, { limit = it }, ::back)
+                        top == GOALS -> GoalsScreen(view, state.savings, today, { rate = it }, { limit = it }, { modal = Sheet.Save(it) }, { modal = Sheet.MoveSaving(it) }, ::back)
+                        top == DEBTS -> DebtsScreen(state, { modal = Sheet.Receive(it) }, { modal = Sheet.Detail(it) }, ::back)
+                        top == CATEGORIES -> CategoriesScreen(
+                            state.categories, { name, hide -> scope.launch { model.edit { hideCategory(name, hide) } } },
+                            { category, income -> modal = Sheet.Category(category, income) }, ::back,
+                        )
                         top == SETTINGS -> SettingsScreen(state, view, sync, connection, lang, SettingsActions(
                             model::setLanguage, model::setSkin, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, { go(Tab.CARDS) },
                             { scope.launch { model.edit { reportIn(it) } } }, { rate = it },
+                            numbers, model::setNumbers, { push(CATEGORIES) }, { model.edit { restore(it) } },
                         ), ::back)
                         tabName == Tab.JOURNAL.name -> JournalScreen(state, view, today, own, filter, journal)
                         tabName == Tab.ANALYSIS.name -> AnalysisScreen(
@@ -250,6 +287,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                             analysis = { go(Tab.ANALYSIS) }, journal = { openJournal(JournalFilter()) },
                             entry = { modal = Sheet.Detail(it) }, demo = ::showDemo, guide = ::showGuide, sync = sync,
                             settings = { push(SETTINGS) }, syncNow = { if (sync.connected) model.syncNow() else modal = Sheet.Connection },
+                            savings = { push(GOALS) }, debts = { push(DEBTS) },
                         ))
                     }
                 }
@@ -273,7 +311,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     }
     Rising(quick) { request ->
         key(request.serial) {
-            QuickAdd(model, state, request.date, today, request.template, { modal = Sheet.Card() }, { quick = null }, { quick = null; modal = Sheet.Edit(it) }, ::saved, startKind = request.kind, guided = guide != null)
+            QuickAdd(model, state, request.date, today, request.template, { modal = Sheet.Card() }, { quick = null }, { quick = null; modal = Sheet.Edit(it) }, ::saved, startKind = request.kind, guided = guide != null, startCategory = request.category)
         }
     }
 
@@ -286,8 +324,18 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                 EntryDetail(model, state, entry, ::close, { modal = Sheet.Edit(entry) },
                     { modal = Sheet.Split(listOf(entry.id)) }, { modal = Sheet.Refund(entry.id) }, ::notice)
             }
-            is Sheet.Split -> SplitForm(model, state.activeEntries.filter { it.id in sheet.ids }, ::close, ::notice)
-            is Sheet.Card -> CardForm(model, sheet.card, ::close)
+            is Sheet.Split -> SplitForm(model, state, state.activeEntries.filter { it.id in sheet.ids }, ::close, ::notice)
+            is Sheet.Card -> CardForm(
+                model, sheet.card, sheet.card?.let { state.resetRules[it.id] }, sheet.card?.let { state.dueRules[it.id] }, ::close,
+                deleted = {
+                    close()
+                    if (stack.lastOrNull() == CARD + sheet.card?.id) stack = stack.dropLast(1)
+                },
+            )
+            is Sheet.Receive -> ReceiveForm(model, sheet.who, ::close)
+            is Sheet.Save -> SavingForm(model, sheet.saving, overview?.currency ?: defaultCurrency, ::close)
+            is Sheet.MoveSaving -> SavingMoveForm(model, sheet.saving, ::close)
+            is Sheet.Category -> CategoryForm(model, sheet.category, sheet.income, ::close)
             is Sheet.Refund -> state.activeEntries.find { it.id == sheet.entryId }?.let { RefundForm(model, state, it) { modal = Sheet.Detail(it.id) } }
             Sheet.Connection -> ConnectionForm(model, connection, ::close)
             is Sheet.Fund -> Unit
