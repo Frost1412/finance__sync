@@ -28,8 +28,18 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    // Widget tests inflate the real layouts.
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    // Widget tests inflate the real layouts; use Google's Maven Central mirror
+    // so Robolectric does not hit repo1.maven.org HTTP 429 rate limits on CI.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                System.getProperty("robolectric.dependency.repo.url")
+                    ?: "https://maven-central.storage-download.googleapis.com/maven2",
+            )
+        }
+    }
 }
 
 kotlin {
