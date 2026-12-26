@@ -13,6 +13,8 @@ internal const val MASK = "•••••"
 data class WidgetFace(
     val title: String, val shortTitle: String, val alarm: Boolean, val figure: String, val detail: String,
     val budget: BudgetStatus?, val streak: Streak, val hidden: Boolean,
+    /** What [figure] says, for a block of one cell, which may have to write it shorter. */
+    val amount: Long = 0,
 )
 
 fun widgetFace(view: Overview, hidden: Boolean, s: AppStrings): WidgetFace {
@@ -20,7 +22,7 @@ fun widgetFace(view: Overview, hidden: Boolean, s: AppStrings): WidgetFace {
     // Marked as an estimate exactly when Today marks it.
     fun money(amount: Long) = if (hidden) MASK else budget?.text(amount) ?: moneyText(amount, view.currency)
     fun face(title: String, shortTitle: String, alarm: Boolean, amount: Long, detail: String) =
-        WidgetFace(title, shortTitle, alarm, money(amount), detail, budget, view.streak, hidden)
+        WidgetFace(title, shortTitle, alarm, money(amount), detail, budget, view.streak, hidden, amount)
     if (budget == null) return face(
         s.pick("HÔM NAY ĐÃ CHI", "SPENT TODAY"), s.pick("ĐÃ CHI", "SPENT TODAY"), false, view.spentToday,
         if (hidden) s.pick("Đang ẩn số tiền", "Amounts are hidden")

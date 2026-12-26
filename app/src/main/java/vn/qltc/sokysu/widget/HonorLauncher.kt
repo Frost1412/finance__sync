@@ -9,7 +9,9 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Bundle
 import android.os.LocaleList
+import android.util.SizeF
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
@@ -41,6 +43,28 @@ import vn.qltc.sokysu.ui.AppStrings
  * nothing in this file runs there.
  */
 internal val honorLauncher: Boolean get() = Build.MANUFACTURER.equals("HONOR", ignoreCase = true)
+
+// ——— How large a widget is ———
+
+/** The margin around a widget is part of its cells but not of its size. */
+private const val MARGIN = 16
+private const val WIDER = 1.078f
+private const val LOWER = .99f
+
+/**
+ * Their launcher leaves out the list of sizes that Android 12 asks for and only fills in the least and the most, as before. What it
+ * says is not quite what it does either: measured on MagicOS 10, a cell is 86 dp wide where it reports 80, and a hair lower. Android
+ * takes the largest one that fits, so the reported size stays in the list for phones that do as they say.
+ */
+internal fun honorSizes(options: Bundle): List<SizeF> {
+    if (!honorLauncher) return emptyList()
+    fun dp(name: String) = options.getInt(name).toFloat()
+    val (narrow, wide) = dp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) to dp(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
+    val (low, high) = dp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) to dp(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+    if (minOf(narrow, wide, low, high) <= 0) return emptyList()
+    val upright = SizeF(((narrow + MARGIN) * WIDER - MARGIN).toInt().toFloat(), ((high + MARGIN) * LOWER - MARGIN).toInt().toFloat())
+    return listOf(upright, SizeF(narrow, high), SizeF(wide, low))
+}
 
 // ——— Saying that it worked ———
 

@@ -11,6 +11,7 @@ import vn.qltc.sokysu.data.Exchange
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.LedgerIndex
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.OTHER
 import vn.qltc.sokysu.data.Preference
 import vn.qltc.sokysu.data.Saving
@@ -22,6 +23,7 @@ import vn.qltc.sokysu.data.allOrOwn
 import vn.qltc.sokysu.data.compactMoney
 import vn.qltc.sokysu.data.dashboardCharts
 import vn.qltc.sokysu.data.dashboardPeriods
+import vn.qltc.sokysu.data.decimal
 import vn.qltc.sokysu.data.decodeCategories
 import vn.qltc.sokysu.data.decodeDueRule
 import vn.qltc.sokysu.data.displayDate
@@ -39,6 +41,9 @@ import vn.qltc.sokysu.ui.Muted
 import vn.qltc.sokysu.ui.Paper
 import vn.qltc.sokysu.ui.Rose
 import vn.qltc.sokysu.ui.cardColor
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.NumberFormat
 import java.time.LocalDate
 
 /** The ledger as read for one redraw. Each part is only worked out when a placed widget asks for it. */
@@ -79,7 +84,8 @@ internal class WidgetData(
     }
 
     fun money(amount: Long, currency: String, sign: String = ""): Amount =
-        if (hidden) Amount(MASK, MASK) else Amount(sign + moneyText(amount, currency), "$sign${compactMoney(amount, currency)} $currency".replace(' ', '\u00a0'))
+        if (hidden) Amount(MASK, MASK)
+        else Amount(sign + moneyText(amount, currency), "$sign${compactMoney(amount, currency)} $currency".replace(' ', '\u00a0'), sign + briefMoney(amount, currency))
 
     companion object {
         const val LINES = 8
@@ -88,8 +94,16 @@ internal class WidgetData(
     }
 }
 
-/** [short] is for columns too narrow for every digit. */
-internal data class Amount(val full: String, val short: String = full)
+/** [short] is for columns too narrow for every digit; [brief] is the same in the block skin, which keeps the sign of the currency. */
+internal data class Amount(val full: String, val short: String = full, val brief: String = short)
+
+/** "1,8 tỷ ₫", and below ten thousand without cents: "96 €". */
+private fun briefMoney(amount: Long, currency: String): String {
+    val major = decimal(amount, currency)
+    val number = if (major.abs() >= BigDecimal(10_000)) compactMoney(amount, currency) else NumberFormat.getNumberInstance(NumberStyle.current.locale)
+        .apply { maximumFractionDigits = 0; roundingMode = RoundingMode.HALF_UP }.format(major)
+    return "$number ${moneyText(amount, currency).takeLastWhile { it != ' ' && it != '\u00a0' }}".replace(' ', '\u00a0')
+}
 
 internal data class RowFace(
     val label: String, val value: Amount, val lead: String = "", val color: Color = Paper, val dot: Color? = null, val progress: Float? = null,

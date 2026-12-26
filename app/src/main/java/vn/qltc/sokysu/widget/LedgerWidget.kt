@@ -144,7 +144,7 @@ internal val usualSizes = listOf(SizeF(110f, 110f), SizeF(250f, 110f), SizeF(250
 internal fun everySize(options: Bundle, usual: List<SizeF> = usualSizes, draw: (SizeF) -> RemoteViews): RemoteViews {
     if (Build.VERSION.SDK_INT >= 31) {
         val sizes = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java).orEmpty()
-            .ifEmpty { usual }
+            .ifEmpty { honorSizes(options) }.ifEmpty { usual }
         // Android refuses more than 16 variants.
         return RemoteViews(sizes.distinct().take(16).associateWith(draw))
     }

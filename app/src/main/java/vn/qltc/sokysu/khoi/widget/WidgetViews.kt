@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
+import android.text.TextPaint
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
@@ -14,6 +16,7 @@ import kotlin.math.roundToInt
 import vn.qltc.sokysu.R
 import vn.qltc.sokysu.data.BudgetStatus
 import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.khoi.ef.splitAmount
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.widget.WidgetAction
@@ -24,6 +27,10 @@ private const val SIDE = 14f
 private const val BUTTONS = 44f
 /** Less than this and the number stops being the first thing seen. */
 private const val LEAST_TOP = 62f
+/** Labels get smaller before anything is left out of them, but not smaller than this. */
+internal const val LEAST_PRINT = 9f
+/** The launcher's own font may run a little wider than the one measured here. */
+internal const val WIDER = 1.04f
 
 /**
  * One widget at one exact size, in dp. Rows that do not fit are left out rather than squeezed.
@@ -52,13 +59,17 @@ private fun medium(context: Context, face: WidgetFace, size: SizeF, s: AppString
     val detail = top - line - (if (bar) 0 else 5) >= LEAST_TOP
     if (detail) top -= line + if (bar) 0 else 5
 
-    val slab = minOf(top, 104f)
+    // No wider than leaves the number and its label their half of a narrow widget.
+    val slab = minOf(top, 104f, size.width * .55f * 84 / 138)
     val across = slab * 138 / 84
-    setViewPadding(R.id.widget_top, 0, 0, 0, ((top - slab) * density).toInt())
+    // What a tall widget has left goes above the buttons, so that the bar stays with the number it belongs to.
+    val spare = ((top - slab) * density).toInt()
+    val lines = bar || detail
+    setViewPadding(R.id.widget_top, 0, 0, 0, if (lines) 0 else spare)
     headline(context, face, slab, if (slab > 92) 60f else 50f, s, long = true) { y -> size.width - SIDE - across * (.62f + .38f * y / slab) - 8 }
 
-    setViewVisibility(R.id.widget_lines, if (bar || detail) View.VISIBLE else View.GONE)
-    setViewPadding(R.id.widget_lines, (SIDE * density).roundToInt(), ((if (bar) 5 else 2) * density).roundToInt(), (SIDE * density).roundToInt(), ((if (detail) 8 else 3) * density).roundToInt())
+    setViewVisibility(R.id.widget_lines, if (lines) View.VISIBLE else View.GONE)
+    setViewPadding(R.id.widget_lines, (SIDE * density).roundToInt(), ((if (bar) 5 else 2) * density).roundToInt(), (SIDE * density).roundToInt(), ((if (detail) 8 else 3) * density).roundToInt() + spare)
     setViewVisibility(R.id.widget_bar, if (bar) View.VISIBLE else View.GONE)
     if (bar) budgetBar(face.budget!!, (size.width - 2 * SIDE) * density, density)
     setViewVisibility(R.id.widget_detail, if (detail) View.VISIBLE else View.GONE)
@@ -98,11 +109,11 @@ private fun RemoteViews.headline(context: Context, face: WidgetFace, height: Flo
     val gap = if (roomy) (height - top - digits * .8f - tag - 1).coerceIn(10f, maxOf(10f, 50 - digits * .8f)) else 4f
     val foot = top + digits * .8f + gap + tag
     val number = figure(context, face.figure, digits * density, room(top + digits * .8f) * density)
-    setImageViewBitmap(R.id.widget_figure, number)
+    setImageViewBitmap(R.id.widget_figure, number.image)
     setContentDescription(R.id.widget_figure, if (face.hidden) s.pick("Đang ẩn số tiền", "Amount hidden") else face.figure)
     // An amount that had to shrink leaves its height empty, so that the label stays where it always is.
-    val spare = px(digits * .8f) - number.height
-    setViewPadding(R.id.widget_figure, 0, spare / 2, 0, px(gap) + spare - spare / 2)
+    val spare = px(digits * .8f) - number.tall
+    setViewPadding(R.id.widget_figure, 0, spare / 2, 0, (px(gap) + spare - spare / 2 - number.below).coerceAtLeast(0))
     setViewVisibility(R.id.widget_grid, if (roomy) View.VISIBLE else View.GONE)
     setViewPadding(R.id.widget_head, px(SIDE), px(top), 0, px((height - foot).coerceAtLeast(0f)))
 
@@ -120,30 +131,65 @@ private fun RemoteViews.headline(context: Context, face: WidgetFace, height: Flo
 /** The text setting, as far as a widget can follow it before labels push the number out. */
 internal fun grown(context: Context) = context.resources.configuration.fontScale.coerceIn(.85f, 1.3f)
 
-/** The size, at most [most], at which a bold [text] is no wider than [room]. The launcher's own font may run a little wider. */
+/** The size, at most [most], at which a bold [text] is no wider than [room]. */
 internal fun fitted(text: String, most: Float, room: Float): Float {
-    val width = Paint().apply { typeface = Typeface.DEFAULT_BOLD; textSize = 100f }.measureText(text) * 1.04f / 100
-    return minOf(most, room / width)
+    return minOf(most, room / (launcherPaint(10f, bold = true).measureText(text) * WIDER / 100))
 }
+
+/** The font of the launcher, ten times as large as [size] and with letters of their exact width: at the real size they are rounded to whole pixels. */
+internal fun launcherPaint(size: Float, bold: Boolean = false) = TextPaint(Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG)
+    .apply { typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT; textSize = size * 10 }
+
+/**
+ * [name] and behind it what its number means, such as a date or a share, on one line of [room] as [paint] measures it. Too long, the
+ * name is cut and the [tail] stays; it stands alone where less than three letters of the name would be left.
+ */
+internal fun withTail(name: String, tail: String, paint: TextPaint, room: Float): String {
+    val end = if (tail.isEmpty()) "" else " · $tail"
+    // What was made to fit exactly must not fail for the last fraction of a pixel.
+    if (paint.measureText(name + end) <= room * 1.005f) return name + end
+    var stop = name.length
+    fun cut() = name.take(stop).trimEnd() + "…"
+    val left = room - paint.measureText(end)
+    while (stop > 0 && paint.measureText(cut()) > left) stop = name.offsetByCodePoints(stop, -1)
+    return if (tail.isNotEmpty() && name.take(stop).trimEnd().length < 3) tail else cut() + end
+}
+
+/** A picture of a number, whose digits are [tall]. What hangs below them, such as a comma, comes on top of that. In pixels. */
+internal class Figure(val image: Bitmap, val tall: Int) { val below get() = image.height - tall }
 
 /**
  * An amount in the kit's heavy digits, which no launcher has, set like EfNumber: cents and the currency small and raised.
  * Only its shape: the layout tints it, so it follows the launcher into dark mode.
  */
-internal fun figure(context: Context, text: String, size: Float, room: Float): Bitmap {
-    if (text == MASK) return dots(context, minOf(size, room / 2))
-    val (whole, tail) = splitAmount(text).let { (whole, tail) -> whole to tail.trimStart() }
+internal fun figure(context: Context, text: String, size: Float, room: Float): Figure {
+    if (text == MASK) return dots(context, minOf(size, room / 2)).let { Figure(it, it.height) }
+    val (whole, tail) = splitAmount(text).takeIf { (_, tail) -> tail.isNotEmpty() } ?: splitBrief(text)
+    return number(context, whole, tail, size, room)
+}
+
+/** "1,8 tỷ ₫" → "1" and ",8 tỷ ₫". Anything that ends in a digit, such as a date, stays whole. */
+internal fun splitBrief(text: String): Pair<String, String> {
+    val end = text.indexOfLast(Char::isDigit) + 1
+    if (end == 0 || end == text.length) return text to ""
+    return text.take(end).substringBefore(NumberStyle.current.decimal).let { it to text.drop(it.length) }
+}
+
+/** [whole] in full size with a small raised [end]. */
+internal fun number(context: Context, whole: String, end: String, size: Float, room: Float): Figure {
+    val tail = end.trimStart(' ', '\u00a0')
     val heavy = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { typeface = context.resources.getFont(R.font.harmonyos_sans_black); fontFeatureSettings = "tnum" }
     fun main(px: Float) = heavy.apply { textSize = px; letterSpacing = -.05f }
     fun rest(px: Float) = heavy.apply { textSize = px * .42f; letterSpacing = -.02f }
     fun width(px: Float) = main(px).measureText(whole) + if (tail.isEmpty()) 0f else rest(px).measureText(tail) + px * .03f
     val px = minOf(size, size * room / width(size) * .99f)
-    return shape(context, width(px), px * .8f) {
+    val hang = Rect().also { main(px).getTextBounds(whole, 0, whole.length, it) }.bottom
+    return Figure(shape(context, width(px), maxOf(px * .8f, px * .7925f + hang + 1)) {
         // Android puts half of the letter spacing in front of the first digit.
         drawText(whole, px * .025f, px * .7925f, main(px))
         val start = main(px).measureText(whole) + px * .03f
         if (tail.isNotEmpty()) drawText(tail, start, px * .42f * .8925f, rest(px))
-    }
+    }, ceil(px * .8f).toInt())
 }
 
 /** One dot for each sign of [MASK], closer together than the font would set them. */

@@ -42,7 +42,7 @@
         <TextView
             android:id="@+id/widget_close"
             android:layout_width="match_parent"
-            android:layout_height="42dp"
+            android:layout_height="44dp"
             android:background="@drawable/khoi_foot"
             android:gravity="center"
             android:includeFontPadding="false"

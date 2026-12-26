@@ -9,12 +9,14 @@ import vn.qltc.sokysu.R
 import vn.qltc.sokysu.Skin
 import vn.qltc.sokysu.khoi.widget.blockCards
 import vn.qltc.sokysu.khoi.widget.blockCategories
+import vn.qltc.sokysu.khoi.widget.blockCell
 import vn.qltc.sokysu.khoi.widget.blockMonth
 import vn.qltc.sokysu.khoi.widget.blockQuick
 import vn.qltc.sokysu.khoi.widget.blockRecent
 import vn.qltc.sokysu.khoi.widget.blockSavings
 import vn.qltc.sokysu.khoi.widget.blockStreak
 import vn.qltc.sokysu.khoi.widget.blockUpcoming
+import vn.qltc.sokysu.khoi.widget.nearSquare
 import vn.qltc.sokysu.khoi.widget.widgetFace as blockFace
 import vn.qltc.sokysu.khoi.widget.widgetViews as blockViews
 import vn.qltc.sokysu.ui.AppStrings
@@ -45,7 +47,11 @@ internal enum class WidgetKind(
         { context, data, size -> listViews(context, savingsFace(data), size, data.s) }, ::blockSavings);
 
     /** In the look the app has right now. */
-    fun draw(context: Context, data: WidgetData, size: SizeF): RemoteViews = (if (Skin.saved(context) == Skin.BLOCK) block else classic)(context, data, size)
+    fun draw(context: Context, data: WidgetData, size: SizeF): RemoteViews = when {
+        Skin.saved(context) != Skin.BLOCK -> classic(context, data, size)
+        honorLauncher -> blockCell(context, this, data, size) ?: block(context, data, size).nearSquare(data)
+        else -> block(context, data, size)
+    }
     fun component(context: Context) = ComponentName(context, provider)
     fun title(s: AppStrings) = s.pick(vi, en)
 

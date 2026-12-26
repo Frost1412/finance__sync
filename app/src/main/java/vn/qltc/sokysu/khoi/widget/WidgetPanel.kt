@@ -93,7 +93,8 @@ internal fun WidgetPanel(amounts: Group, fit: GroupFit, modifier: Modifier = Mod
         }
         Text(
             (if (byHand) addByHand(s) + " " else "") + s.pick("Đặt bao nhiêu cái cũng được. Widget luôn dùng sổ thật, không dùng sổ mẫu.",
-                "Place as many as you like. Widgets always use your real ledger, never the sample."),
+                "Place as many as you like. Widgets always use your real ledger, never the sample.") +
+                if (honorLauncher) s.pick(" Thu nhỏ còn một ô thì widget chỉ giữ con số chính.", " Shrunk to a single cell, a widget keeps its main number.") else "",
             Modifier.padding(top = 12.dp), color = Ef.colors.textMuted, style = EfType.ui,
         )
     }
