@@ -42,6 +42,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/ledger_widget" />
+            <meta-data android:name="vn.qltc.sokysu.widget.BLOCK" android:resource="@xml/khoi_day" />
         </receiver>
         <!-- The first widget hears about reboots and clock changes and redraws the others too. -->
         <receiver android:name=".widget.QuickWidget" android:exported="false" android:label="@string/widget_quick_name">
@@ -49,48 +50,56 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick" />
+            <meta-data android:name="vn.qltc.sokysu.widget.BLOCK" android:resource="@xml/khoi_quick" />
         </receiver>
         <receiver android:name=".widget.MonthWidget" android:exported="false" android:label="@string/widget_month_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month" />
+            <meta-data android:name="vn.qltc.sokysu.widget.BLOCK" android:resource="@xml/khoi_month" />
         </receiver>
         <receiver android:name=".widget.CategoriesWidget" android:exported="false" android:label="@string/widget_categories_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_categories" />
+            <meta-data android:name="vn.qltc.sokysu.widget.BLOCK" android:resource="@xml/khoi_categories" />
         </receiver>
         <receiver android:name=".widget.CardsWidget" android:exported="false" android:label="@string/widget_cards_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cards" />
+            <meta-data android:name="vn.qltc.sokysu.widget.BLOCK" android:resource="@xml/khoi_cards" />
         </receiver>
         <receiver android:name=".widget.StreakWidget" android:exported="false" android:label="@string/widget_streak_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_streak" />
+            <meta-data android:name="vn.qltc.sokysu.widget.BLOCK" android:resource="@xml/khoi_streak" />
         </receiver>
         <receiver android:name=".widget.RecentWidget" android:exported="false" android:label="@string/widget_recent_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_recent" />
+            <meta-data android:name="vn.qltc.sokysu.widget.BLOCK" android:resource="@xml/khoi_recent" />
         </receiver>
         <receiver android:name=".widget.UpcomingWidget" android:exported="false" android:label="@string/widget_upcoming_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_upcoming" />
+            <meta-data android:name="vn.qltc.sokysu.widget.BLOCK" android:resource="@xml/khoi_upcoming" />
         </receiver>
         <receiver android:name=".widget.SavingsWidget" android:exported="false" android:label="@string/widget_savings_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_savings" />
+            <meta-data android:name="vn.qltc.sokysu.widget.BLOCK" android:resource="@xml/khoi_savings" />
         </receiver>
         <!-- Only lends the camera app one file to write the next receipt into. -->
         <provider

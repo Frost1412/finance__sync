@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -88,6 +89,7 @@ class LedgerWidget : DeskWidget() {
             }
             val ledger = database.invalidationTrackerFlow("Transactions", "Cards", "Goals", "DayChecks", "Rates", "Preferences", "CardTopups", "Savings").map {}
             watching = scope.launch {
+                if (honorLauncher) launch { settings.onStart { emit(Unit) }.collect { dressPreviews(app) } }
                 merge(ledger, settings).conflate().collect {
                     refresh(app)
                     // The first change shows at once; a sync that touches many rows is drawn a few times, not hundreds.

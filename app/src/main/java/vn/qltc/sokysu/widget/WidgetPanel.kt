@@ -52,6 +52,7 @@ fun WidgetPanel(modifier: Modifier = Modifier) {
     var hidden by remember { mutableStateOf(LedgerWidget.hidden(context)) }
     /** Many launchers cannot be asked, and some say yes and then refuse. */
     var byHand by remember { mutableStateOf(manager?.isRequestPinAppWidgetSupported != true) }
+    val placed = rememberPlacedNotice(s)
     LedgerPanel(modifier, accent = Jade) {
         Headline(s.pick("Widget màn hình chính", "Home screen widgets"), size = 22)
         Quiet(s.pick("Chín kiểu widget, đặt bao nhiêu cái cũng được. Widget luôn dùng sổ thật, không dùng sổ mẫu.",
@@ -67,7 +68,7 @@ fun WidgetPanel(modifier: Modifier = Modifier) {
                         else Image(painterResource(kind.preview), null, Modifier.fillMaxSize())
                     }
                     Text(kind.title(s), color = Paper, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    if (!byHand) Action(s.pick("Thêm", "Add"), primary = false) { byHand = !manager.requestPinAppWidget(kind.component(context), null, null) }
+                    if (!byHand) Action(s.pick("Thêm", "Add"), primary = false) { byHand = !manager.requestPinAppWidget(kind.component(context), null, placed) }
                 }
             }
         }
