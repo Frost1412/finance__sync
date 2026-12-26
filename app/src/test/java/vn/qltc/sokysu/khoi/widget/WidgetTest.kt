@@ -18,7 +18,6 @@ import android.os.Bundle
 import android.os.Looper
 import android.text.TextPaint
 import android.util.SizeF
-import android.view.LayoutInflater
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -144,7 +143,7 @@ class WidgetTest {
                 val said = root.all().filter { it.seen() }.flatMap { listOfNotNull((it as? TextView)?.text?.toString(), it.contentDescription?.toString()) }
                 val allowed = said.map { it.replace("22 ngày", "").replace("22 days", "").replace("0 ngày", "") }
                 assertTrue("Lộ số: $said", allowed.none { text -> text.any(Char::isDigit) })
-                assertTrue(root.findViewById<View>(R.id.widget_out).hasOnClickListeners())
+                assertTrue((if (size == SMALL) root.findViewById(R.id.widget_out) else button(root, "Tiền ra")).hasOnClickListeners())
             }
         }
     }
@@ -152,8 +151,8 @@ class WidgetTest {
     @Test
     fun everyTapOpensExactlyItsOwnScreen() {
         val open = show(face(noLimit, 25_000), MEDIUM, vi)
-        assertEquals(WidgetAction.ADD_EXPENSE, tap(open, R.id.widget_out))
-        assertEquals(WidgetAction.ADD_INCOME, tap(open, R.id.widget_in))
+        assertEquals(WidgetAction.ADD_EXPENSE, tap(button(open, "Tiền ra")))
+        assertEquals(WidgetAction.ADD_INCOME, tap(button(open, "Tiền vào")))
         assertEquals(WidgetAction.CLOSE_DAY, tap(open, R.id.widget_streak))
         assertNull(tap(open, android.R.id.background))
         val closed = show(face(noLimit, 25_000, checks = listOf(today.toString())), MEDIUM, vi)
@@ -166,8 +165,11 @@ class WidgetTest {
         assertEquals("Mỗi nút một PendingIntent riêng", WidgetAction.entries.size + 1, (WidgetAction.entries + null).map { openApp(app, it) }.distinct().size)
     }
 
-    private fun tap(root: View, id: Int): WidgetAction? {
-        assertTrue(root.findViewById<View>(id).performClick())
+    private fun button(root: View, name: String) = root.all().single { it.id == R.id.widget_command && it.contentDescription == name }
+
+    private fun tap(root: View, id: Int) = tap(root.findViewById(id))
+    private fun tap(view: View): WidgetAction? {
+        assertTrue(view.performClick())
         val intent = shadowOf(app).nextStartedActivity
         assertEquals(MainActivity::class.java.name, intent.component!!.className)
         val needed = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -439,14 +441,10 @@ class WidgetTest {
                 face(listOf(spent(1_234_567_890, currency = "VND")), 9_876_543_210, lang = lang),
             )
             val views = faces.flatMap { face -> listOf(SizeF(358f, 176f), SizeF(172f, 172f), SizeF(230f, 110f), SizeF(110f, 110f)).map { show(face, it, s) } } +
-                sample() + show(faces[1], SizeF(400f, 320f), s)
+                show(faces[1], SizeF(400f, 320f), s)
             sheet("widget-${lang.code}-$mode", views, if (mode == "night") 0xFF33393C.toInt() else 0xFFA9B2B6.toInt())
-            picture("widget_preview-${lang.code}-$mode", sample())
         }
     }
-
-    /** What the widget picker shows. */
-    private fun sample() = frame(LayoutInflater.from(app).inflate(R.layout.khoi_medium, null), MEDIUM)
 
     private fun sheet(name: String, views: List<View>, back: Int) = save(name, 2_260, 5_000) { canvas ->
         canvas.drawColor(back)

@@ -15,11 +15,14 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 import vn.qltc.sokysu.R
 import vn.qltc.sokysu.data.BudgetStatus
-import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.NumberStyle
+import vn.qltc.sokysu.khoi.ef.EfIcons
 import vn.qltc.sokysu.khoi.ef.splitAmount
 import vn.qltc.sokysu.ui.AppStrings
+import vn.qltc.sokysu.widget.Part
 import vn.qltc.sokysu.widget.WidgetAction
+import vn.qltc.sokysu.widget.WidgetSetup
+import vn.qltc.sokysu.widget.honorLauncher
 import vn.qltc.sokysu.widget.openApp
 
 private const val MEDIUM_WIDTH = 230f
@@ -36,32 +39,59 @@ internal const val WIDER = 1.04f
  * One widget at one exact size, in dp. Rows that do not fit are left out rather than squeezed.
  * Colours come from resources only, never from here: the launcher then switches between light and dark without the app.
  */
-internal fun widgetViews(context: Context, face: WidgetFace, size: SizeF, s: AppStrings): RemoteViews =
-    (if (size.width < MEDIUM_WIDTH) small(context, face, size, s) else medium(context, face, size, s)).apply {
+internal fun widgetViews(context: Context, face: WidgetFace, size: SizeF, s: AppStrings, setup: WidgetSetup = WidgetSetup(), shown: MutableSet<Any> = mutableSetOf()): RemoteViews =
+    (if (size.width < MEDIUM_WIDTH) small(context, face, size, s, setup, shown) else medium(context, face, size, s, setup, shown)).apply {
         setOnClickPendingIntent(android.R.id.background, openApp(context, null))
-        setOnClickPendingIntent(R.id.widget_out, openApp(context, WidgetAction.ADD_EXPENSE))
     }
 
-private fun small(context: Context, face: WidgetFace, size: SizeF, s: AppStrings) = RemoteViews(context.packageName, R.layout.khoi_small).apply {
+/** Its corner has room for one button. */
+private fun small(context: Context, face: WidgetFace, size: SizeF, s: AppStrings, setup: WidgetSetup, shown: MutableSet<Any>) = RemoteViews(context.packageName, R.layout.khoi_small).apply {
     // The button keeps a size a thumb can hit; the number gets the rest.
     val button = (size.height - 74f).coerceIn(46f, 72f)
     headline(context, face, size.height - button, 46f, s, long = false) { size.width - 2 * SIDE }
-    setContentDescription(R.id.widget_out, s.addTransactionCd)
+    val action = (setup.buttons ?: USUAL).firstOrNull()
+    setViewVisibility(R.id.widget_out, if (action == null) View.GONE else View.VISIBLE)
+    if (action == null) return@apply
+    shown += action
+    val command = commandOf(action, s, face.streak.closedToday)
+    // A plus for the usual one, and its own sign for any other.
+    if (action == WidgetAction.ADD_EXPENSE) { if (honorLauncher) setImageViewResource(R.id.widget_out, R.drawable.khoi_add_square) }
+    else setImageViewBitmap(R.id.widget_out, picture(context, button * 112 / 72, button) { paint ->
+        val (w, h) = width.toFloat() to height.toFloat()
+        slab(context, quad(w * 38 / 112, 0f, w, 0f, w, h, 0f, h), paint)
+        translate(w * 47 / 112, h * 16 / 72)
+        sign(command.icon, h * 40 / 72, paint)
+    })
+    setContentDescription(R.id.widget_out, if (action == WidgetAction.ADD_EXPENSE) s.addTransactionCd else command.name)
+    setOnClickPendingIntent(R.id.widget_out, openApp(context, command.open))
 }
 
-private fun medium(context: Context, face: WidgetFace, size: SizeF, s: AppStrings) = RemoteViews(context.packageName, R.layout.khoi_medium).apply {
+private fun medium(context: Context, face: WidgetFace, size: SizeF, s: AppStrings, setup: WidgetSetup, shown: MutableSet<Any>) = RemoteViews(context.packageName, R.layout.khoi_medium).apply {
     val density = context.resources.displayMetrics.density
     val line = 18 * context.resources.configuration.fontScale + 8
+    val buttons = setup.buttons ?: USUAL
     // The number and the buttons come first; the bar and the small print share what is left.
-    var top = size.height - BUTTONS
-    val bar = face.budget != null && top - 22 >= LEAST_TOP
-    if (bar) top -= 22
-    val detail = top - line - (if (bar) 0 else 5) >= LEAST_TOP
-    if (detail) top -= line + if (bar) 0 else 5
+    var top = size.height - if (buttons.isEmpty()) 0f else BUTTONS
+    val bar = face.budget != null && Part.BAR in setup && top - 22 >= LEAST_TOP
+    if (bar) { top -= 22; shown += Part.BAR }
+    val detail = Part.DETAIL in setup && top - line - (if (bar) 0 else 5) >= LEAST_TOP
+    if (detail) { top -= line + if (bar) 0 else 5; shown += Part.DETAIL }
 
-    // No wider than leaves the number and its label their half of a narrow widget.
-    val slab = minOf(top, 104f, size.width * .55f * 84 / 138)
-    val across = slab * 138 / 84
+    // No wider than leaves the number and its label their half of a narrow widget. Without buttons it may grow down to where they would be.
+    val usual = minOf(top, 104f, size.width * .55f * 84 / 138)
+    val slab = if (buttons.isEmpty()) maxOf(usual, minOf(top, if (bar || detail) size.height * .78f else top)) else usual
+    val across = if (slab > usual) minOf(slab * 1.5f, size.width * .42f) else slab * 138 / 84
+    val streak = Part.STREAK in setup
+    if (streak) shown += Part.STREAK
+    // The usual slab is a shape the launcher draws by itself; one of another size or with a sign of its own is a picture.
+    if (slab > usual || !streak) setImageViewBitmap(R.id.widget_slab, picture(context, across, slab) { paint ->
+        val (w, h) = width.toFloat() to height.toFloat()
+        slab(context, quad(w * .38f, 0f, w, 0f, w, h, 0f, h), paint)
+        if (streak) return@picture
+        val side = minOf(slab * .5f, across * .42f) * density
+        translate(w - side - 16 * density, (h - side) / 2)
+        sign(EfIcons.Target, side, paint)
+    }) else if (honorLauncher) setImageViewResource(R.id.widget_slab, R.drawable.khoi_slab_square)
     // What a tall widget has left goes above the buttons, so that the bar stays with the number it belongs to.
     val spare = ((top - slab) * density).toInt()
     val lines = bar || detail
@@ -78,23 +108,22 @@ private fun medium(context: Context, face: WidgetFace, size: SizeF, s: AppString
     val closed = face.streak.closedToday
     val days = face.streak.current
     val close = if (closed) s.pick("Đã chốt", "Closed") else s.pick("Chốt sổ", "Close day")
+    setViewVisibility(R.id.widget_flame, if (streak) View.VISIBLE else View.GONE)
+    setViewVisibility(R.id.widget_close, if (streak) View.VISIBLE else View.GONE)
     setImageViewResource(R.id.widget_flame, if (closed) R.drawable.khoi_closed else R.drawable.khoi_flame)
-    setViewVisibility(R.id.widget_days, if (days > 0) View.VISIBLE else View.GONE)
+    setViewVisibility(R.id.widget_days, if (streak && days > 0) View.VISIBLE else View.GONE)
     setTextViewText(R.id.widget_days, days.toString())
     setTextViewTextSize(R.id.widget_days, TypedValue.COMPLEX_UNIT_DIP, slab * (if (days > 99) .3f else .43f))
     setTextViewText(R.id.widget_close, close)
     setTextViewTextSize(R.id.widget_close, TypedValue.COMPLEX_UNIT_DIP, fitted(close, 13 * grown(context), across * .8f - 12))
-    setContentDescription(R.id.widget_streak, s.pick("Chuỗi ${s.days(days)}", "Streak: ${s.days(days)}") + ". " +
+    setContentDescription(R.id.widget_streak, if (!streak) s.pick("Mở Sổ Ký Sự", "Open the app") else s.pick("Chuỗi ${s.days(days)}", "Streak: ${s.days(days)}") + ". " +
         if (closed) s.pick("Hôm nay đã chốt", "Today is closed") else s.pick("Chốt sổ hôm nay", "Close today"))
-    setOnClickPendingIntent(R.id.widget_streak, openApp(context, WidgetAction.CLOSE_DAY.takeUnless { closed }))
-
-    // The same signs as in the journal.
-    listOf(Triple(R.id.widget_out, "−", s.pick("Tiền ra", "Money out")), Triple(R.id.widget_in, "+", s.kindTitle(Kind.INCOME))).forEach { (id, sign, label) ->
-        setTextViewText(id, "$sign\u00a0$label")
-        setContentDescription(id, label)
-    }
-    setOnClickPendingIntent(R.id.widget_in, openApp(context, WidgetAction.ADD_INCOME))
+    setOnClickPendingIntent(R.id.widget_streak, openApp(context, WidgetAction.CLOSE_DAY.takeUnless { closed || !streak }))
+    feet(context, buttons, size.width, s, closed, shown, 15f)
 }
+
+/** The buttons of this widget unless others were chosen. */
+internal val USUAL = listOf(WidgetAction.ADD_EXPENSE, WidgetAction.ADD_INCOME)
 
 /** The number and its label within [height] dp, the number at most [most] tall. [room] is the width that is free down to a given depth. */
 private fun RemoteViews.headline(context: Context, face: WidgetFace, height: Float, most: Float, s: AppStrings, long: Boolean, room: (Float) -> Float) {

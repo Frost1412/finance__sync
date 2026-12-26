@@ -56,7 +56,7 @@ Tụi mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo,
 - **Mục tiêu tháng:** Hạn mức cho cả tháng và cho từng danh mục, với ba mức gợi ý lấy từ chính các tháng trước của bạn.
 - **Phân tích:** Xem theo 7 ngày, tháng hoặc năm và lùi về kỳ cũ. Gồm so sánh với **cùng kỳ** (tháng đang dở chỉ so với đúng số ngày đó của tháng trước), đường tổng dồn so với hạn mức, dự báo cuối tháng, lịch chi tiêu, danh mục tăng giảm, nơi chi nhiều nhất, thứ tốn nhất trong tuần, khoản định kỳ tự nhận ra và khoản lớn khác thường. Chạm vào danh mục hay nơi chi để mở đúng các giao dịch phía sau con số. Có thể chuyển giữa **Phần mình chi** và **Tổng hóa đơn**, lọc theo thẻ hay cách trả, hoặc bỏ một danh mục ra khỏi phép tính.
 - **Nhật ký giao dịch:** Tìm theo nơi chi, ghi chú, thẻ (không cần gõ dấu), lọc theo danh mục hoặc các khoản **Cần xử lý**. Sửa, ghi nhận hoàn tiền (có kiểm tra số dư còn có thể hoàn), hủy hoặc xóa mềm giao dịch. Chia đều hoặc chia tùy chỉnh cho một hóa đơn hay cả ngày (cùng tiền tệ), kèm nút copy tóm tắt để gửi cho bạn bè.
-- **Chín kiểu widget:** Đặt bao nhiêu cái cũng được, thêm từ **Cài đặt → Widget màn hình chính** hoặc từ danh sách widget của máy. Bạn chọn hiện hay ẩn số tiền cho mọi widget. Widget chỉ vẽ lại khi dữ liệu đổi và khi sang ngày mới, không đánh thức máy.
+- **Chín kiểu widget:** Đặt bao nhiêu cái cũng được, thêm từ **Cài đặt → Widget màn hình chính** hoặc từ danh sách widget của máy. Bạn chọn hiện hay ẩn số tiền cho mọi widget. Ở kiểu **Khối**, mỗi widget còn có cài đặt riêng trong **Cài đặt → Sửa widget đang đặt**: hiện con số nào, bật tắt từng phần, chọn và kéo để xếp thẻ, khoản để dành hay danh mục, chọn nút ở chân. Widget chỉ vẽ lại khi dữ liệu đổi và khi sang ngày mới, không đánh thức máy.
 
   | Widget | Hiện gì |
   | --- | --- |
@@ -235,7 +235,7 @@ app/                Ứng dụng Android (Kotlin, Jetpack Compose, Material 3, R
     ui/             Kiểu Cổ điển: hệ thống thiết kế Fantasy HUD (Design.kt), màn hình, biểu đồ, form
     khoi/           Kiểu Khối: màn hình và widget riêng, component trong khoi/ef
     Skin.kt         Khai báo các kiểu giao diện
-    widget/         Chín kiểu widget (WidgetKind.kt liệt kê, WidgetData.kt tính, MoreViews.kt vẽ)
+    widget/         Chín kiểu widget (WidgetKind.kt liệt kê, WidgetData.kt tính, WidgetSetup.kt giữ cài đặt của từng cái, MoreViews.kt vẽ)
     AppLock.kt      Khóa bằng vân tay, khuôn mặt hoặc mã khóa của máy
     Moments.kt      Số chạy, tiền trừ, vạch vỡ và ngọn lửa, dùng chung cho hai kiểu
     Opening.kt      Nhịp của màn mở app và lời chào theo buổi

@@ -17,17 +17,25 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.math.ceil
 import vn.qltc.sokysu.R
-import vn.qltc.sokysu.data.Kind
+import vn.qltc.sokysu.data.CATEGORY_PREF
 import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.Saving
 import vn.qltc.sokysu.data.SavingStatus
 import vn.qltc.sokysu.data.WalletCard
 import vn.qltc.sokysu.data.compactMoney
+import vn.qltc.sokysu.data.decodeCategories
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.khoi.FLAME
 import vn.qltc.sokysu.khoi.cardColor
 import vn.qltc.sokysu.khoi.ef.EfIcons
+import vn.qltc.sokysu.khoi.ef.efCategoryIcon
 import vn.qltc.sokysu.khoi.ef.splitAmount
+import vn.qltc.sokysu.widget.COMMANDS
+import vn.qltc.sokysu.widget.DayNumber
+import vn.qltc.sokysu.widget.GoalValue
+import vn.qltc.sokysu.widget.MonthLine
+import vn.qltc.sokysu.widget.MonthNumber
+import vn.qltc.sokysu.widget.Part
 import vn.qltc.sokysu.widget.WidgetAction
 import vn.qltc.sokysu.widget.WidgetData
 import vn.qltc.sokysu.widget.WidgetKind
@@ -50,22 +58,13 @@ private const val PAPER = 0xFFFFFDFD.toInt()
 private const val RED = 0xFFA32A2C.toInt()
 
 /** Corners as the kit has them on a card. Launchers since Android 12 leave a widget alone that cuts its own. */
-internal fun RemoteViews.nearSquare(data: WidgetData) = apply {
-    setInt(android.R.id.background, "setBackgroundResource", R.drawable.khoi_card)
-    when (layoutId) {
-        R.layout.khoi_small -> setImageViewResource(R.id.widget_out, R.drawable.khoi_add_square)
-        R.layout.khoi_medium -> {
-            setImageViewResource(R.id.widget_slab, R.drawable.khoi_slab_square)
-            setInt(R.id.widget_out, "setBackgroundResource", R.drawable.khoi_command)
-            setInt(R.id.widget_in, "setBackgroundResource", R.drawable.khoi_command_second)
-        }
-        R.layout.khoi_list -> setInt(R.id.widget_out, "setBackgroundResource", R.drawable.khoi_command)
-        R.layout.khoi_streak -> setInt(R.id.widget_close, "setBackgroundResource", if (data.view.streak.closedToday) R.drawable.khoi_command_quiet else R.drawable.khoi_command)
-    }
-}
+internal fun RemoteViews.nearSquare() = apply { setInt(android.R.id.background, "setBackgroundResource", R.drawable.khoi_card) }
 
 /** What a tap does: [open] anywhere, unless there is a [second] half or a slab at the [end]. [said] is for a screen reader. */
-private class Press(val said: String, val open: WidgetAction?, val second: Pair<String, WidgetAction>? = null, val end: Pair<String, WidgetAction>? = null)
+private class Press(
+    val said: String, val open: WidgetAction?, val second: Pair<String, WidgetAction>? = null, val end: Pair<String, WidgetAction>? = null,
+    val category: String = "", val secondCategory: String = "",
+)
 
 /** Null when the widget is larger than that, or a list, which says nothing with one line left. */
 internal fun blockCell(context: Context, kind: WidgetKind, data: WidgetData, size: SizeF): RemoteViews? {
@@ -83,13 +82,13 @@ internal fun blockCell(context: Context, kind: WidgetKind, data: WidgetData, siz
     }
     return RemoteViews(context.packageName, if (tall) R.layout.khoi_cell_tall else R.layout.khoi_cell).apply {
         cell.show(this)
-        listOf(android.R.id.background, R.id.cell_main).forEach { setOnClickPendingIntent(it, openApp(context, press.open)) }
+        listOf(android.R.id.background, R.id.cell_main).forEach { setOnClickPendingIntent(it, openApp(context, press.open, press.category)) }
         setContentDescription(R.id.cell_main, press.said)
-        listOf(R.id.cell_second to press.second, R.id.cell_end to press.end).forEach { (id, part) ->
+        listOf(Triple(R.id.cell_second, press.second, press.secondCategory), Triple(R.id.cell_end, press.end, "")).forEach { (id, part, category) ->
             setViewVisibility(id, if (part == null) View.GONE else View.VISIBLE)
             if (part == null) return@forEach
             setContentDescription(id, part.first)
-            setOnClickPendingIntent(id, openApp(context, part.second))
+            setOnClickPendingIntent(id, openApp(context, part.second, category))
         }
     }
 }
@@ -116,6 +115,7 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
     private val low = height < LOW
     private val left = if (tall || small) 7f else 11f
     private val unit = data.view.currency
+    private val setup = data.setup
     private val rail = Layer(context, size, Bitmap.Config.ALPHA_8)
     private val bar = Layer(context, size, Bitmap.Config.ALPHA_8)
     private val art = Layer(context, size, Bitmap.Config.ARGB_8888)
@@ -237,13 +237,19 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
     // ——— Today ———
 
     fun day(): Press {
-        val face = widgetFace(data.view, data.hidden, s)
+        val face = widgetFace(data.view, data.hidden, s, setup.day)
         val budget = face.budget
+        val bar = budget != null && Part.BAR in setup
+        val detail = Part.DETAIL in setup
+        val command = (setup.buttons ?: USUAL).firstOrNull()?.takeUnless { small }?.let { data.shown += it; commandOf(it, s, data.view.streak.closedToday) }
+        // A plus for the usual one, and its own sign for any other.
+        val sign = if (command?.action == WidgetAction.ADD_EXPENSE) EfIcons.Plus else command?.icon
         val money = money(face.figure, face.amount)
         val brief = tall || small
         val label = when {
-            budget == null -> s.pick("ĐÃ CHI", "SPENT")
+            budget == null || setup.day == DayNumber.SPENT -> s.pick("ĐÃ CHI", "SPENT")
             budget.over -> if (brief) s.pick("VƯỢT", "OVER") else s.pick("VƯỢT HẠN MỨC", "OVER LIMIT")
+            setup.day == DayNumber.MONTH -> if (brief) s.pick("CẢ THÁNG", "MONTH") else s.pick("THÁNG NÀY CÒN", "LEFT THIS MONTH")
             budget.leftToday < 0 -> s.pick("QUÁ NHỊP", if (brief) "OVER" else "OVER PACE")
             else -> if (brief) s.pick("CÒN LẠI", "LEFT") else s.pick("CÒN CHI ĐƯỢC", "LEFT TO SPEND")
         }
@@ -252,41 +258,52 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
             grid(6f, 21f, width, 26f)
             number(money, left, 21f, 29f, width - 12)
             label(label, left, 51f, width - 12, face.alarm)
-            val top = height - 48
-            slab(field(0f, top + 14, width, top, width, height, 0f, height))
-            sign(art, EfIcons.Plus, width / 2 - 11, height - 32, 22f)
+            val top = if (sign == null) height else height - 48
+            if (sign != null) {
+                slab(field(0f, top + 14, width, top, width, height, 0f, height))
+                sign(art, sign, width / 2 - 11, height - 32, 22f)
+            }
             if (budget == null) {
-                if (top > 122) {
+                if (detail && top > 122) {
+                    data.shown += Part.DETAIL
                     text(soft, s.pick("Tháng này", "This month"), left, 92f, 9f, width - 12, medium)
                     number(money(if (data.hidden) MASK else moneyText(data.view.spentMonth, unit), data.view.spentMonth), left, 97f, 21f, width - 14)
                 }
-            } else if (top > 122) gauge(budget.used, budget.elapsed, 80f, top - 88, budget.daysLeft)
+            } else if (bar && top > 122) gauge(budget.used, budget.elapsed, 80f, top - 88, budget.daysLeft, detail)
         } else {
-            number(money, left, if (low) 16f else 20f, if (low) 26f else if (small) 29f else 33f, if (small) width - 12 else width - 63 - if (width >= 220) 92 else 0)
-            if (!low) label(label, left, if (small) 48f else 53f, if (small) width - 12 else width - 67, face.alarm)
+            val slab = if (sign == null) 0f else 51f
+            // A longer block has room for what the limit is made of.
+            val more = width >= 220 && budget != null && !data.hidden && detail
+            number(money, left, if (low) 16f else 20f, if (low) 26f else if (small) 29f else 33f, if (small) width - 12 else width - 12 - slab - if (width >= 220) 92 else 0)
+            if (!low) label(label, left, if (small) 48f else 53f, if (small) width - 12 else width - 16 - slab, face.alarm)
             if (!small) {
-                val end = height - if (budget == null) 0f else if (low) 6f else 8f
-                if (!low) grid(8f, 20f, width - 62 - if (width >= 220) 92 else 0, 27f)
-                slab(field(width - 33, 0f, width, 0f, width, end, width - 55, end))
-                sign(art, EfIcons.Plus, width - 35, end / 2 - 12, 25f)
-                // A longer block has room for what the limit is made of.
-                if (width >= 220 && budget != null && !data.hidden) {
-                    text(ink, data.money(budget.spent, unit).brief, width - 62, if (low) 25f else 34f, 12f, 88f, align = Paint.Align.RIGHT)
-                    text(soft, "/ ${data.money(budget.limit, unit).brief} · ${s.days(budget.daysLeft)}", width - 62, if (low) 38f else 47f, 9.5f, 88f, medium, Paint.Align.RIGHT)
+                val end = height - if (!bar) 0f else if (low) 6f else 8f
+                if (!low) grid(8f, 20f, width - 11 - slab - if (width >= 220) 92 else 0, 27f)
+                if (sign != null) {
+                    slab(field(width - 33, 0f, width, 0f, width, end, width - 55, end))
+                    sign(art, sign, width - 35, end / 2 - 12, 25f)
+                }
+                if (more) budget?.let {
+                    data.shown += Part.DETAIL
+                    text(ink, data.money(it.spent, unit).brief, width - 11 - slab, if (low) 25f else 34f, 12f, 88f, align = Paint.Align.RIGHT)
+                    text(soft, "/ ${data.money(it.limit, unit).brief} · ${s.days(it.daysLeft)}", width - 11 - slab, if (low) 38f else 47f, 9.5f, 88f, medium, Paint.Align.RIGHT)
                 }
             }
-            budget?.let { foot(it.used, it.elapsed) }
+            if (bar) budget?.let { data.shown += Part.BAR; foot(it.used, it.elapsed) }
         }
-        val add = (s.pick("Ghi khoản chi", "Log an expense") to WidgetAction.ADD_EXPENSE).takeUnless { small }
-        return Press(said(face.title, face.figure), null, end = add)
+        val end = command?.open?.let { (if (it == WidgetAction.ADD_EXPENSE) s.pick("Ghi khoản chi", "Log an expense") else command.name) to it }
+        return Press(said(face.title, face.figure), null, end = end)
     }
 
     /** The limit as a column, filled as far as it is used. */
-    private fun gauge(used: Float, elapsed: Float, y: Float, h: Float, days: Int) {
+    private fun gauge(used: Float, elapsed: Float, y: Float, h: Float, days: Int, words: Boolean) {
+        data.shown += Part.BAR
         rect(rail, 8f, y, 16f, h)
         val part = used.coerceIn(0f, 1f)
         rect(art, 8f, y + h * (1 - part), 16f, h * part, if (used > 1) RED else YELLOW)
         mark(5f, y + h * (1 - elapsed) - 1, 22f, 2f, 0f, 1.5f)
+        if (!words) return
+        data.shown += Part.DETAIL
         val room = width - 35
         text(ink, "${(used * 100).toInt()}%", 31f, y + 12, 14f, room, black)
         text(soft, s.pick("đã dùng", "used"), 31f, y + 22, 9f, room, medium)
@@ -298,16 +315,18 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
 
     fun month(): Press {
         val face = monthFace(data)
-        val money = money(face.figure.full, data.charts.net)
-        val spent = s.pick("ĐÃ CHI", "SPENT")
-        val over = data.view.budget?.over == true
+        val money = money(face.figure.full, face.amount)
+        val spent = when (setup.month) { MonthNumber.SPENT -> s.pick("ĐÃ CHI", "SPENT"); MonthNumber.INCOME -> s.pick("TIỀN VÀO", "MONEY IN"); MonthNumber.LEFT -> s.pick("CÒN LẠI", "LEFT") }
+        val over = if (setup.month == MonthNumber.SPENT) data.view.budget?.over == true else face.alarm
+        val charted = Part.CHART in setup
+        if (charted) data.shown += Part.CHART
         name(s.pick("THÁNG ${data.today.monthValue}", if (tall || small) "MONTH" else "THIS MONTH"))
         if (tall) {
             grid(6f, 21f, width, 26f)
             number(money, left, 21f, 27f, width - 12)
             label(spent, left, 49f, width - 12, over)
             // The last days one below the other, as many as there is room for.
-            val rows = ((height - 84) / 14).toInt().coerceIn(0, 14)
+            val rows = if (charted) ((height - 84) / 14).toInt().coerceIn(0, 14) else 0
             val first = maxOf(1, face.today - rows + 1)
             val shown = (first until first + rows).filter { it <= face.days.size }
             val most = shown.maxOfOrNull { face.days[it - 1] }?.coerceAtLeast(1) ?: 1
@@ -323,13 +342,16 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
             if (over && !low) label(spent, left, 42f, width - 12, bad = true) else if (!low) text(soft, spent.lowercase(), left, 51f, 9f, width - 12, medium)
             val first = maxOf(1, face.today - 9)
             val high = if (low) 12f else if (over) 14f else 20f
-            chart(face.days, first until first + 10, face.today, left, height - 7 - high + if (low) 2 else 0, width - 14, high)
+            if (charted) chart(face.days, first until first + 10, face.today, left, height - 7 - high + if (low) 2 else 0, width - 14, high)
         } else {
             val day = data.charts.net / data.today.dayOfMonth
-            if (!data.hidden) text(soft, data.money(day, unit).brief + s.pick("/ngày", "/day"), width - 10, 15f, 9f, width - 90, medium, Paint.Align.RIGHT)
+            if (setup.line != MonthLine.NONE) data.shown += Part.DETAIL
+            if (!data.hidden && setup.line != MonthLine.NONE) text(soft, data.money(day, unit).brief + s.pick("/ngày", "/day"), width - 10, 15f, 9f, width - 90, medium, Paint.Align.RIGHT)
             number(money, left, if (low) 16f else 19f, if (low) 26f else 31f, width - 66)
-            if (!low) label(spent, width - 10, 24f, 44f, over, align = Paint.Align.RIGHT)
-            chart(face.days, 1..face.days.size, face.today, left, if (low) 41f else 50f, width - 22, height - if (low) 46f else 57f)
+            // Beside the number there is room for one word only.
+            val word = when (setup.month) { MonthNumber.SPENT -> spent; MonthNumber.INCOME -> s.pick("VÀO", "IN"); MonthNumber.LEFT -> s.pick("CÒN", "LEFT") }
+            if (!low) label(word, width - 10, 24f, 44f, over, align = Paint.Align.RIGHT)
+            if (charted) chart(face.days, 1..face.days.size, face.today, left, if (low) 41f else 50f, width - 22, height - if (low) 46f else 57f)
         }
         return Press(said(face.title, face.figure.full), WidgetAction.ANALYSIS)
     }
@@ -349,6 +371,8 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
     fun streak(): Press {
         val streak = data.view.streak
         val days = streak.week.map { it.second }
+        val button = (setup.buttons ?: listOf(WidgetAction.CLOSE_DAY)).firstOrNull()?.let { data.shown += it; commandOf(it, s, streak.closedToday) }
+        val week = Part.WEEK in setup
         if (tall) {
             // What a longer block has over goes to the flame.
             val more = (height - 182).coerceAtLeast(0f)
@@ -356,25 +380,29 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
             flame(streak.current, width / 2, 5 + more * .3f, 77f)
             if (height >= 175) {
                 name(s.pick("CHUỖI", "STREAK"), y = 102 + more * .7f)
-                listOf(days.take(4), days.drop(4)).forEachIndexed { row, part -> week(part, 8f, 109 + more * .7f + row * 16, 14f) }
+                if (week) listOf(days.take(4), days.drop(4)).forEachIndexed { row, part -> week(part, 8f, 109 + more * .7f + row * 16, 14f) }
             }
-            close(0f, height - 35, 35f, streak.closedToday)
+            button?.let { close(0f, height - 35, 35f, it) }
         } else if (small) {
-            val foot = if (low) 22f else 25f
+            val foot = if (button == null) 0f else if (low) 22f else 25f
             slab(field(0f, 0f, width, 0f, width, height - foot - 6, 0f, height - foot))
             flame(streak.current, width / 2, 1f, height - foot - 2)
-            close(0f, height - foot, foot, streak.closedToday)
+            button?.let { close(0f, height - foot, foot, it) }
         } else {
             slab(field(0f, 0f, 66f, 0f, 54f, height, 0f, height))
             flame(streak.current, 30f, if (low) 2f else 4f, if (low) 54f else 72f)
             name(if (width >= 180) s.pick("CHUỖI CHỐT SỔ", "CLOSING STREAK") else s.pick("CHUỖI NGÀY", "STREAK"), width - 7, room = width - 77, align = Paint.Align.RIGHT)
             val step = minOf(14f, (width - 77) / 7)
-            week(days, width - 5 - 7 * step, if (low) 19f else 22f, step)
+            if (week) week(days, width - 5 - 7 * step, if (low) 19f else 22f, step)
             if (!low) text(ink, s.pick("ngày liên tiếp", if (streak.current == 1) "day in a row" else "days in a row"), width - 7, 47f, 9.5f, width - 77, medium, Paint.Align.RIGHT)
-            close(62f, height - if (low) 24f else 27f, if (low) 24f else 27f, streak.closedToday)
+            button?.let { close(62f, height - if (low) 24f else 27f, if (low) 24f else 27f, it) }
         }
-        val done = if (streak.closedToday) s.pick("Hôm nay đã chốt", "Today is closed") else s.pick("Chốt sổ hôm nay", "Close today")
-        return Press(s.pick("Chuỗi ${s.days(streak.current)}", "Streak: ${s.days(streak.current)}") + ". $done", WidgetAction.CLOSE_DAY.takeUnless { streak.closedToday })
+        val does = when {
+            streak.closedToday -> s.pick("Hôm nay đã chốt", "Today is closed")
+            button?.action == WidgetAction.CLOSE_DAY -> s.pick("Chốt sổ hôm nay", "Close today")
+            else -> button?.name
+        }
+        return Press(s.pick("Chuỗi ${s.days(streak.current)}", "Streak: ${s.days(streak.current)}") + does?.let { ". $it" }.orEmpty(), button?.open)
     }
 
     /** The flame of the closing page with the number in it. */
@@ -386,14 +414,16 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
     }
 
     private fun week(days: List<Boolean>, x: Float, y: Float, step: Float) = days.forEachIndexed { at, closed ->
+        data.shown += Part.WEEK
         val side = step - 2
         rect(if (closed) ink else rail, x + at * step, y, side, side)
         if (closed) sign(ink, EfIcons.Check, x + at * step + side * .15f, y + side * .15f, side * .7f, cut = true)
     }
 
-    private fun close(x: Float, y: Float, h: Float, closed: Boolean) {
+    private fun close(x: Float, y: Float, h: Float, button: Command) {
+        val closed = button.open == null
         rect(if (closed) bar else ink, x, y, width - x, h)
-        text(ink, if (closed) s.pick("Đã chốt", "Closed") else s.pick("Chốt sổ", "Close day"), (x + width) / 2, y + h / 2 + 4, 11f, width - x - 8, align = Paint.Align.CENTER, cut = !closed)
+        text(ink, button.name, (x + width) / 2, y + h / 2 + 4, 11f, width - x - 8, align = Paint.Align.CENTER, cut = !closed)
     }
 
     // ——— Cards ———
@@ -406,8 +436,10 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
 
     fun cards(): Press {
         val name = s.pick("SỐ DƯ THẺ", "CARDS")
-        if (data.cards.isEmpty()) return nothing(name, s.pick("Chưa có thẻ", "No cards yet"), s.pick("Thêm thẻ", "Add a card"), WidgetAction.CARDS)
+        if (data.cards.isEmpty()) return nothing(name, if (data.allCards.isEmpty()) s.pick("Chưa có thẻ", "No cards yet") else s.pick("Chưa chọn thẻ", "No card chosen"), s.pick("Thêm thẻ", "Add a card"), WidgetAction.CARDS, data.allCards.isNotEmpty())
         val shown = data.cards.take(if (small) 1 else if (tall && height >= 260) 3 else 2)
+        data.shown.addAll(shown.map(WalletCard::id))
+        if (shown.size == 1) data.shown += Part.FIRST
         val first = shown.first()
         fun Money(card: WalletCard) = money(data.money(card.figure, card.currency).full, card.figure, card.currency)
         fun tint(card: WalletCard) = cardColor(card).toArgb()
@@ -474,8 +506,10 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
 
     fun savings(): Press {
         val name = s.pick("ĐỂ DÀNH", "SAVINGS")
-        val goal = data.savings.firstOrNull() ?: return nothing(name, s.pick("Chưa có mục tiêu", "No goal yet"), s.pick("Đặt mục tiêu", "Set a goal"), WidgetAction.GOALS)
-        if (data.savings.size > 1) return goals(name)
+        val goal = data.savings.firstOrNull() ?: return nothing(name, if (data.allSavings.isEmpty()) s.pick("Chưa có mục tiêu", "No goal yet") else s.pick("Chưa chọn khoản", "No goal chosen"), s.pick("Đặt mục tiêu", "Set a goal"), WidgetAction.GOALS, data.allSavings.isNotEmpty())
+        // A single cell has room for one number: the sum of all, else the first of them.
+        if (data.savings.size > 1 && (!small || Part.TOTAL in setup)) return goals(name)
+        data.shown += goal.id
         val part = SavingStatus(goal, data.today).progress
         // Cut, not rounded, as on its page: 100 % is for a goal that is reached.
         val share = Money("${(part * 100).toInt()}" to "%")
@@ -537,7 +571,9 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
         fun of(goal: Saving) = data.ofTarget(goal).brief
         fun line(x: Float, y: Float, w: Float, h: Float, goal: Saving) { rect(rail, x, y, w, h); rect(art, x, y, w * part(goal), h, YELLOW) }
         val count = s.pick("${all.size} khoản", "${all.size} goals")
-        val total = data.savedInAll
+        val total = data.savedInAll.takeIf { small || Part.TOTAL in setup }
+        val says = setup.goal
+        fun missing(goal: Saving) = data.money(SavingStatus(goal, data.today).left, goal.currency).brief
         val sum = all.sumOf(Saving::saved)
         val target = data.targetInAll?.takeUnless { data.hidden }?.let { "/ ${it.brief}" }
         name(name, if (small) left else 7f)
@@ -546,25 +582,28 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
             val room = width - 13
             val rows = ((height - 24) / 36).toInt().coerceIn(1, all.size)
             val h = ((height - 24) / rows).coerceIn(36f, 58f)
-            val roomy = h >= 48 && !data.hidden
+            val roomy = h >= 48 && !data.hidden && says != GoalValue.SHARE
             val shown = all.take(rows)
             // One short line has room for both amounts only while they are small; then all say it that way.
-            val words = !data.hidden && shown.all { wide(of(it), LEAST_PRINT, bold) <= room }
+            val words = !data.hidden && says != GoalValue.SHARE && shown.all { wide(if (says == GoalValue.MISSING) missing(it) else of(it), LEAST_PRINT, bold) <= room }
+            data.shown.addAll(shown.map(Saving::id))
             shown.forEachIndexed { at, goal ->
                 val y = 24 + at * h
                 text(ink, goal.name, left, y + 9, 10.5f, room, medium)
                 if (roomy) {
-                    text(ink, data.money(goal.saved, goal.currency).brief, left, y + 25, 15f, room, black)
-                    text(soft, "/ ${data.money(goal.target, goal.currency).brief}", left, y + 37, 9.5f, room, medium)
-                } else if (words) text(ink, of(goal), left, y + 22, 11f, room) else text(ink, share(goal), left, y + 23, 13.5f, room, black)
+                    text(ink, if (says == GoalValue.MISSING) missing(goal) else data.money(goal.saved, goal.currency).brief, left, y + 25, 15f, room, black)
+                    text(soft, if (says == GoalValue.MISSING) s.pick("còn thiếu", "to go") else "/ ${data.money(goal.target, goal.currency).brief}", left, y + 37, 9.5f, room, medium)
+                } else if (words) text(ink, if (says == GoalValue.MISSING) missing(goal) else of(goal), left, y + 22, 11f, room) else text(ink, share(goal), left, y + 23, 13.5f, room, black)
                 line(left, y + if (roomy) 41 else 27, room, 4f, goal)
             }
             if (total != null && height - 24 - rows * h >= 54) {
+                data.shown += Part.TOTAL
                 text(soft, s.pick("Tất cả", "In all"), left, height - 46, 9f, room, medium)
                 number(money(total.full, sum, all.first().currency), left, height - 42, 27f, width - 12)
                 target?.let { text(soft, it, left, height - 8, 9.5f, room, medium) }
             }
         } else if (small) {
+            data.shown += Part.TOTAL
             val (y, size) = if (low) 16f to 26f else 20f to 29f
             number(if (total == null) Money("${all.size}" to "") else money(total.full, sum, all.first().currency), left, y, size, width - 12)
             if (!low) {
@@ -577,7 +616,9 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
             val h = (height - top - if (low) 6 else 7) / 2
             val shown = all.take(2)
             // Both amounts as long as each name keeps its first letters, else how far it is.
-            val words = !data.hidden && shown.all { width - 34 - wide(of(it), 11.5f, bold) >= minOf(wide(it.name, LEAST_PRINT, medium), wide("Abcde…", LEAST_PRINT, medium)) }
+            fun value(goal: Saving) = if (says == GoalValue.MISSING) missing(goal) else of(goal)
+            data.shown.addAll(shown.map(Saving::id))
+            val words = !data.hidden && says != GoalValue.SHARE && shown.all { width - 34 - wide(value(it), 11.5f, bold) >= minOf(wide(it.name, LEAST_PRINT, medium), wide("Abcde…", LEAST_PRINT, medium)) }
             if (all.size > 2 || width >= 220) text(soft, count, width - 8, if (low) 12.5f else 15f, 9f, width - 80, medium, Paint.Align.RIGHT)
             shown.forEachIndexed { at, goal ->
                 val y = top + at * (h + 3)
@@ -586,8 +627,8 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
                 val end = width - 13
                 val used = if (width >= 220) {
                     text(ink, share(goal), end, base, 12.5f, 44f, align = Paint.Align.RIGHT)
-                    42 + if (data.hidden) 0f else text(soft, of(goal), end - 42, base, 10.5f, width - 130, medium, Paint.Align.RIGHT)
-                } else text(ink, if (words) of(goal) else share(goal), end, base, if (words) 11.5f / grown(context) else 12.5f, width - 60, align = Paint.Align.RIGHT)
+                    42 + if (data.hidden || says == GoalValue.SHARE) 0f else text(soft, value(goal), end - 42, base, 10.5f, width - 130, medium, Paint.Align.RIGHT)
+                } else text(ink, if (words) value(goal) else share(goal), end, base, if (words) 11.5f / grown(context) else 12.5f, width - 60, align = Paint.Align.RIGHT)
                 text(ink, goal.name, 13f, base, 11.5f, end - 13 - 8 - used, medium)
                 line(6f, y + h - 4, width - 12, 4f, goal)
             }
@@ -595,11 +636,11 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
         return Press(all.joinToString(". ") { "${it.name}: ${share(it)}" + if (data.hidden) "" else ", ${of(it)}" }, WidgetAction.GOALS)
     }
 
-    /** Nothing to show yet, so the block is there to begin. */
-    private fun nothing(name: String, says: String, does: String, action: WidgetAction): Press {
+    /** Nothing to show yet, so the block is there to begin; or everything was left out, and there is something to choose. */
+    private fun nothing(name: String, says: String, does: String, action: WidgetAction, leftOut: Boolean): Press {
         name(name)
         if (tall || small) {
-            if (!low) text(ink, s.pick("Chưa có", "None yet"), left, 33f, 12f, width - 12, medium)
+            if (!low) text(ink, if (leftOut) s.pick("Chưa chọn", "None chosen") else s.pick("Chưa có", "None yet"), left, 33f, 12f, width - 12, medium)
             val h = if (tall) height / 2 else if (low) 32f else 38f
             val size = if (tall) 32f else 20f
             slab(field(0f, height - h + 9, width, height - h, width, height, 0f, height))
@@ -614,29 +655,36 @@ private class Cell(private val context: Context, size: SizeF, private val tall: 
 
     // ——— Quick entry ———
 
-    /** Nothing but two commands, so they share the block: money out on the slab, money in on the rest. At one cell there is only the first. */
+    /** Nothing but commands, so two of them share the block: the first on the slab, the second on the rest. At one cell there is only the first. */
     fun quick(): Press {
-        val (out, income) = s.pick("Tiền ra", "Money out") to s.kindTitle(Kind.INCOME)
+        class Tile(val name: String, val icon: ImageVector, val action: WidgetAction, val category: String = "")
+        val book = decodeCategories(data.prefs.firstOrNull { it.name == CATEGORY_PREF }?.value)
+        val commands = (setup.buttons ?: COMMANDS).map { action -> commandOf(action, s).let { Tile(it.name, it.icon, action) } }
+        val tiles = (commands + data.shortcuts.map { Tile(s.categoryLabel(it), efCategoryIcon(it, book), WidgetAction.ADD_EXPENSE, it) })
+            .ifEmpty { listOf(commandOf(WidgetAction.ADD_EXPENSE, s).let { Tile(it.name, it.icon, it.action) }) }.take(if (small) 1 else 2)
+        data.shown.addAll(tiles.map { it.category.ifEmpty { it.action } })
+        val first = tiles.first()
+        val second = tiles.getOrNull(1)
         val size = if (low) 26f else 34f
         val centre = Paint.Align.CENTER
+        fun half(layer: Layer, tile: Tile, y: Float) { sign(layer, tile.icon, width / 2 - 17, y - 34, 34f); text(layer, tile.name, width / 2, y + 22, 12.5f, width - 10, align = centre) }
         if (tall) {
-            val (upper, lower) = height * .485f to height * .57f
+            val (upper, lower) = if (second == null) height to height else height * .485f to height * .57f
             slab(field(0f, 0f, width, 0f, width, upper, 0f, lower))
-            fun half(layer: Layer, icon: ImageVector, text: String, y: Float) { sign(layer, icon, width / 2 - 17, y - 34, 34f); text(layer, text, width / 2, y + 22, 12.5f, width - 10, align = centre) }
-            half(art, EfIcons.ArrowUp, out, height * .285f)
-            half(ink, EfIcons.ArrowDown, income, height * .775f)
-        } else if (small) {
+            half(art, first, height * if (second == null) .53f else .285f)
+            second?.let { half(ink, it, height * .775f) }
+        } else if (second == null) {
             slab(field(0f, 0f, width, 0f, width, height, 0f, height))
-            sign(art, EfIcons.ArrowUp, width / 2 - size / 2, if (low) 6f else 13f, size)
-            text(art, out, width / 2, height - if (low) 9 else 15, 12.5f, width - 10, align = centre)
+            sign(art, first.icon, width / 2 - size / 2, if (low) 6f else 13f, size)
+            text(art, first.name, width / 2, height - if (low) 9 else 15, 12.5f, width - 10, align = centre)
         } else {
             slab(field(0f, 0f, width * .573f, 0f, width * .446f, height, 0f, height))
             val line = height - if (low) 9 else 13
-            sign(art, EfIcons.ArrowUp, 9f, if (low) 5f else 11f, size)
-            text(art, out, 12f, line, 13f, width * .47f - 18)
-            sign(ink, EfIcons.ArrowDown, width - 10 - size, if (low) 5f else 11f, size)
-            text(ink, income, width - 12, line, 13f, width * .53f - 20, align = Paint.Align.RIGHT)
+            sign(art, first.icon, 9f, if (low) 5f else 11f, size)
+            text(art, first.name, 12f, line, 13f, width * .47f - 18)
+            sign(ink, second.icon, width - 10 - size, if (low) 5f else 11f, size)
+            text(ink, second.name, width - 12, line, 13f, width * .53f - 20, align = Paint.Align.RIGHT)
         }
-        return Press(out, WidgetAction.ADD_EXPENSE, second = (income to WidgetAction.ADD_INCOME).takeUnless { small })
+        return Press(first.name, first.action, second = second?.let { it.name to it.action }, category = first.category, secondCategory = second?.category.orEmpty())
     }
 }

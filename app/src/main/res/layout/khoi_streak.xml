@@ -39,16 +39,6 @@
             </LinearLayout>
         </FrameLayout>
 
-        <TextView
-            android:id="@+id/widget_close"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:background="@drawable/khoi_foot"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/khoi_panel"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+        <include layout="@layout/khoi_feet" />
     </LinearLayout>
 </FrameLayout>

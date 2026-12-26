@@ -41,7 +41,10 @@ abstract class DeskWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         LedgerWidget.scope.launch {
-            try { LedgerWidget.refresh(context.applicationContext, WidgetKind.of(this@DeskWidget)) } finally { pending?.finish() }
+            try {
+                WidgetSetups.follow(context, intent)
+                LedgerWidget.refresh(context.applicationContext, WidgetKind.of(this@DeskWidget))
+            } finally { pending?.finish() }
         }
     }
 }
@@ -105,17 +108,21 @@ class LedgerWidget : DeskWidget() {
             scheduleNewDay(context, placed.isNotEmpty())
             val wanted = placed.filterKeys { only == null || it == only }
             if (wanted.isEmpty()) return@withLock
-            // The app may not have been opened since the phone started.
-            NumberStyle.current = NumberStyle.of(prefs(context).getString(NumberStyle.KEY, null))
             val data = widgetData(context)
             wanted.forEach { (kind, ids) ->
                 ids.forEach { id ->
-                    manager.updateAppWidget(id, everySize(manager.getAppWidgetOptions(id), kind.sizes) { kind.draw(context, data, it) })
+                    val own = data.with(WidgetSetups.load(context, id))
+                    manager.updateAppWidget(id, everySize(manager.getAppWidgetOptions(id), kind.sizes) { kind.draw(context, own, it) })
                 }
             }
         }
 
-        private suspend fun widgetData(context: Context): WidgetData {
+        /** After its settings were changed. Goes on when the page that asked for it is gone. */
+        internal fun redraw(context: Context, kind: WidgetKind) { scope.launch { refresh(context, kind) } }
+
+        internal suspend fun widgetData(context: Context): WidgetData {
+            // The app may not have been opened since the phone started.
+            NumberStyle.current = NumberStyle.of(prefs(context).getString(NumberStyle.KEY, null))
             val dao = LedgerDatabase.open(context).ledger()
             // The same queries, in the same order, as the snapshot behind Today.
             return WidgetData(
@@ -143,15 +150,22 @@ internal val usualSizes = listOf(SizeF(110f, 110f), SizeF(250f, 110f), SizeF(250
 /** Draws each size the launcher may show: portrait, landscape, and both halves of a foldable. */
 internal fun everySize(options: Bundle, usual: List<SizeF> = usualSizes, draw: (SizeF) -> RemoteViews): RemoteViews {
     if (Build.VERSION.SDK_INT >= 31) {
-        val sizes = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java).orEmpty()
-            .ifEmpty { honorSizes(options) }.ifEmpty { usual }
         // Android refuses more than 16 variants.
-        return RemoteViews(sizes.distinct().take(16).associateWith(draw))
+        return RemoteViews(reported(options, usual).distinct().take(16).associateWith(draw))
     }
-    fun size(width: String, height: String) =
-        SizeF(options.getInt(width).toFloat().takeIf { it > 0 } ?: usual[1].width, options.getInt(height).toFloat().takeIf { it > 0 } ?: usual[1].height)
     return RemoteViews(
-        draw(size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)),
-        draw(size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)),
+        draw(size(options, usual, AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)),
+        draw(size(options, usual, AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)),
     )
 }
+
+private fun reported(options: Bundle, usual: List<SizeF>) = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java).orEmpty()
+    .ifEmpty { honorSizes(options) }.ifEmpty { usual }
+
+private fun size(options: Bundle, usual: List<SizeF>, width: String, height: String) =
+    SizeF(options.getInt(width).toFloat().takeIf { it > 0 } ?: usual[1].width, options.getInt(height).toFloat().takeIf { it > 0 } ?: usual[1].height)
+
+/** As large as the launcher shows it while the phone stands upright, which is the narrowest it gets. */
+internal fun shownSize(options: Bundle, usual: List<SizeF>): SizeF =
+    if (Build.VERSION.SDK_INT < 31) size(options, usual, AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+    else reported(options, usual).let { sizes -> if (sizes == usual) usual[1] else sizes.minBy(SizeF::getWidth) }

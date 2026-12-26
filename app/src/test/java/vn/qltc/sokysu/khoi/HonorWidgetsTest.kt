@@ -48,6 +48,7 @@ import vn.qltc.sokysu.widget.BLOCK_INFO
 import vn.qltc.sokysu.widget.WidgetAction
 import vn.qltc.sokysu.widget.WidgetData
 import vn.qltc.sokysu.widget.WidgetKind
+import vn.qltc.sokysu.widget.WidgetSetupActivity
 import vn.qltc.sokysu.widget.blockPreview
 import vn.qltc.sokysu.widget.honorLauncher
 import vn.qltc.sokysu.widget.honorSizes
@@ -103,7 +104,7 @@ class HonorWidgetsTest : AppShots() {
         fail("Không thấy ảnh widget kiểu Khối trong bảng Thêm widget")
     }
 
-    /** The second description may differ from the first in nothing but its picture, or a widget would change its size with the skin. */
+    /** The second description may differ from the first in nothing but its picture and its settings, or a widget would change its size with the skin. */
     @Test fun bothDescriptionsAgree() {
         fun read(id: Int) = app.resources.getXml(id).run {
             while (eventType != XmlPullParser.START_TAG) next()
@@ -115,8 +116,9 @@ class HonorWidgetsTest : AppShots() {
             val block = read(data.getInt(BLOCK_INFO))
             assertEquals("$kind", "@${kind.preview}", usual["previewImage"])
             assertEquals("$kind", "@${kind.blockPreview}", block["previewImage"])
+            assertNull("Kiểu Cổ điển chưa có cài đặt", usual["configure"]); assertEquals(WidgetSetupActivity::class.java.name, block["configure"])
             // A single cell is what the usual description does not allow.
-            val apart = setOf("previewImage", "previewLayout") + if (kind in CELLS) setOf("minResizeWidth", "minResizeHeight") else emptySet()
+            val apart = setOf("previewImage", "previewLayout", "configure", "widgetFeatures") + if (kind in CELLS) setOf("minResizeWidth", "minResizeHeight") else emptySet()
             assertEquals("$kind", usual - apart, block - apart)
             if (kind in CELLS) assertTrue("$kind phải thu nhỏ được còn một ô", block["minResizeWidth"] == "40.0dip" && block["minResizeHeight"] == "40.0dip")
         }

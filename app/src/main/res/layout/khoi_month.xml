@@ -45,5 +45,7 @@
                 android:scaleType="fitXY"
                 android:tint="@color/khoi_yellow" />
         </FrameLayout>
+
+        <include layout="@layout/khoi_feet" />
     </LinearLayout>
 </FrameLayout>

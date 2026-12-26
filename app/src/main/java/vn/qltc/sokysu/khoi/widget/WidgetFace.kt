@@ -5,6 +5,7 @@ import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.Streak
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.ui.AppStrings
+import vn.qltc.sokysu.widget.DayNumber
 
 /** The same length for every amount, or the dots would still tell how large it is. */
 internal const val MASK = "•••••"
@@ -17,7 +18,8 @@ data class WidgetFace(
     val amount: Long = 0,
 )
 
-fun widgetFace(view: Overview, hidden: Boolean, s: AppStrings): WidgetFace {
+/** Without a limit there is nothing left to count, so [number] only matters with one. A month that is over its limit says so in either way of counting. */
+internal fun widgetFace(view: Overview, hidden: Boolean, s: AppStrings, number: DayNumber = DayNumber.LEFT): WidgetFace {
     val budget = view.budget
     // Marked as an estimate exactly when Today marks it.
     fun money(amount: Long) = if (hidden) MASK else budget?.text(amount) ?: moneyText(amount, view.currency)
@@ -31,7 +33,9 @@ fun widgetFace(view: Overview, hidden: Boolean, s: AppStrings): WidgetFace {
     val left = s.pick("còn ${s.days(budget.daysLeft)}", "${s.days(budget.daysLeft)} left")
     val detail = (if (hidden) s.pick("Đang ẩn số tiền", "Amounts are hidden") else "${budget.text(budget.spent)} / ${moneyText(budget.limit, view.currency)}") + " · $left"
     return when {
+        number == DayNumber.SPENT -> face(s.pick("HÔM NAY ĐÃ CHI", "SPENT TODAY"), s.pick("ĐÃ CHI", "SPENT TODAY"), false, budget.spentToday, detail)
         budget.over -> face(s.pick("ĐÃ VƯỢT HẠN MỨC THÁNG", "OVER THE MONTHLY LIMIT"), s.pick("VƯỢT HẠN MỨC", "OVER LIMIT"), true, -budget.remaining, detail)
+        number == DayNumber.MONTH -> face(s.pick("THÁNG NÀY CÒN", "LEFT THIS MONTH"), s.pick("THÁNG CÒN", "LEFT OF MONTH"), false, budget.remaining, detail)
         budget.leftToday < 0 -> face(s.pick("HÔM NAY CHI QUÁ NHỊP", "OVER TODAY'S PACE"), s.pick("QUÁ NHỊP", "OVER PACE"), true, -budget.leftToday, detail)
         else -> face(s.pick("HÔM NAY CÒN CHI ĐƯỢC", "LEFT TO SPEND TODAY"), s.pick("CÒN HÔM NAY", "LEFT TODAY"), false, budget.leftToday, detail)
     }

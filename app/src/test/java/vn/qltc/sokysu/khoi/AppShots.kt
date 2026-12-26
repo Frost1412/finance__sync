@@ -2,6 +2,7 @@ package vn.qltc.sokysu.khoi
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.HardwareRenderer
 import android.graphics.PixelFormat
@@ -105,6 +106,15 @@ abstract class AppShots {
         activity.currentFocus?.clearFocus()
         settle(32)
         return activity
+    }
+
+    /** Opens [type] as another app would. */
+    protected fun <T : ComponentActivity> launch(type: Class<T>, intent: Intent): T {
+        screen?.pause()?.stop()?.destroy()
+        val opened = Robolectric.buildActivity(type, intent)
+        @Suppress("UNCHECKED_CAST")
+        screen = opened as ActivityController<ComponentActivity>
+        return opened.setup().get().also { settle() }
     }
 
     /** The whole app on the sample ledger (its last day is the real today). Dark or light follows the qualifier "night". */

@@ -64,6 +64,9 @@ class Gate(private val activity: ComponentActivity) {
         unlock()
     }
 
+    /** Another page of the app opens before this one has stopped, and must not find it locked. */
+    fun paused() { if (!locked) left = SystemClock.elapsedRealtime() }
+
     fun stopped() {
         if (!locked) left = SystemClock.elapsedRealtime()
         // Asking for the PIN can itself cover the app; that is not a new visit.

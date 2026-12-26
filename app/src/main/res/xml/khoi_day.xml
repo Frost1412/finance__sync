@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ledger_widget.xml with the picture of the block skin; see widget/HonorLauncher.kt. -->
+<!-- ledger_widget.xml with the picture and the settings of the block skin; see widget/HonorLauncher.kt. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="250dp"
     android:minHeight="110dp"
@@ -12,4 +12,6 @@
     android:initialLayout="@layout/widget_loading"
     android:previewImage="@drawable/khoi_preview_day"
     android:description="@string/widget_description"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:configure="vn.qltc.sokysu.widget.WidgetSetupActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" />
