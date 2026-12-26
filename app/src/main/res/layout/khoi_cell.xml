@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One cell high. The app draws every part as a mask that is tinted here, so a launcher can turn dark without it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/KhoiRoot"
+    android:background="@drawable/khoi_card">
+
+    <ImageView
+        android:id="@+id/cell_rail"
+        style="@style/KhoiFill"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:tint="@color/khoi_rail" />
+
+    <ImageView
+        android:id="@+id/cell_bar"
+        style="@style/KhoiFill"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:tint="@color/khoi_bar" />
+
+    <ImageView
+        android:id="@+id/cell_art"
+        style="@style/KhoiFill"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <ImageView
+        android:id="@+id/cell_ink"
+        style="@style/KhoiFill"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:tint="@color/khoi_text" />
+
+    <ImageView
+        android:id="@+id/cell_soft"
+        style="@style/KhoiFill"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:tint="@color/khoi_muted" />
+
+    <!-- What can be pressed: the block, the second half of quick entry, the slab at the end. -->
+    <LinearLayout
+        style="@style/KhoiFill"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:id="@+id/cell_main"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:foreground="@drawable/khoi_press" />
+
+        <FrameLayout
+            android:id="@+id/cell_second"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:foreground="@drawable/khoi_press"
+            android:visibility="gone" />
+
+        <FrameLayout
+            android:id="@+id/cell_end"
+            android:layout_width="56dp"
+            android:layout_height="match_parent"
+            android:foreground="@drawable/khoi_press" />
+    </LinearLayout>
+</FrameLayout>

@@ -169,6 +169,8 @@ private fun Topic.explained(s: AppStrings): List<Pair<String, String>> = when (t
             "See what you can still spend today and log an entry with one tap. The widget always uses your real ledger, never the sample."),
         s.pick("Ẩn số tiền", "Hiding amounts") to s.pick("Số tiền được che lại, các nút vẫn dùng được.", "Amounts are masked; the buttons still work."),
         s.pick("Thêm widget bằng tay", "Adding the widget by hand") to addByHand(s),
+        s.pick("Sửa widget", "Changing a widget") to s.pick("Chọn widget hiện gì, xếp danh sách và chọn nút. Mỗi widget có cài đặt riêng. Tùy máy, nhấn giữ widget trên màn hình chính cũng mở được.",
+            "Choose what it shows, arrange its list and pick its buttons. Each widget has its own settings. On some phones, touching and holding the widget opens them too."),
     )
     Topic.MONEY -> listOf(
         s.pick("Tỷ giá", "Rates") to s.pick("Tỷ giá nhập tay hoặc tham khảo dùng cho mọi ngày và chỉ lưu trên máy này.",

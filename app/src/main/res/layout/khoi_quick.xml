@@ -3,7 +3,7 @@
     android:id="@android:id/background"
     style="@style/KhoiRoot"
     android:orientation="vertical"
-    android:padding="7dp">
+    android:padding="6dp">
 
     <LinearLayout
         android:id="@+id/widget_quick_main"

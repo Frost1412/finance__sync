@@ -5,6 +5,17 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
+    <!-- Below the slab, which it reaches in a narrow widget. -->
+    <ImageView
+        android:id="@+id/widget_grid"
+        android:layout_width="160dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="12dp"
+        android:importantForAccessibility="no"
+        android:scaleType="matrix"
+        android:src="@drawable/khoi_grid" />
+
     <ImageView
         android:id="@+id/widget_slab"
         android:layout_width="match_parent"
@@ -16,15 +27,6 @@
         android:id="@+id/widget_head"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content">
-
-        <ImageView
-            android:id="@+id/widget_grid"
-            android:layout_width="160dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="-4dp"
-            android:importantForAccessibility="no"
-            android:scaleType="matrix"
-            android:src="@drawable/khoi_grid" />
 
         <LinearLayout
             android:layout_width="wrap_content"

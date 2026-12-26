@@ -131,6 +131,11 @@ class MainActivity : ComponentActivity() {
         gate.started()
     }
 
+    override fun onPause() {
+        super.onPause()
+        gate.paused()
+    }
+
     override fun onStop() {
         super.onStop()
         gate.stopped()

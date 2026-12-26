@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The kit knows two shapes: pills are pressed, near-square blocks hold data. Nothing is rounded by 6 to 16. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="4dp" />
+    <solid android:color="@color/khoi_panel" />
+</shape>

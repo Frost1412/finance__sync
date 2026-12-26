@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="138dp" android:height="84dp"
+    android:viewportWidth="138" android:viewportHeight="84">
+    <path android:fillColor="@color/khoi_slab" android:pathData="M52.4,0H138V84H0Z" />
+    <path android:strokeColor="#1F000000" android:strokeWidth="1" android:pathData="M51.35,1.68L53.03,0M39.62,20.48L60.1,0M27.9,39.28L67.18,0M16.17,58.07L74.25,0M4.45,76.87L81.32,0M4.39,84L88.39,0M11.46,84L95.46,0M18.53,84L102.53,0M25.6,84L109.6,0M32.67,84L116.67,0M39.74,84L123.74,0M46.81,84L130.81,0M53.89,84L137.89,0M60.96,84L138,6.96M68.03,84L138,14.03M75.1,84L138,21.1M82.17,84L138,28.17M89.24,84L138,35.24M96.31,84L138,42.31M103.38,84L138,49.38M110.45,84L138,56.45M117.53,84L138,63.53M124.6,84L138,70.6M131.67,84L138,77.67" />
+</vector>

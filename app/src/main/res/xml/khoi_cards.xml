@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- widget_cards.xml with the picture and the settings of the block skin; see widget/HonorLauncher.kt. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="40dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_loading"
+    android:previewImage="@drawable/khoi_preview_cards"
+    android:description="@string/widget_cards_description"
+    android:widgetCategory="home_screen"
+    android:configure="vn.qltc.sokysu.widget.WidgetSetupActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

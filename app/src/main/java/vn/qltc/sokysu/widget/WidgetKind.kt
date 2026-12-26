@@ -9,12 +9,14 @@ import vn.qltc.sokysu.R
 import vn.qltc.sokysu.Skin
 import vn.qltc.sokysu.khoi.widget.blockCards
 import vn.qltc.sokysu.khoi.widget.blockCategories
+import vn.qltc.sokysu.khoi.widget.blockCell
 import vn.qltc.sokysu.khoi.widget.blockMonth
 import vn.qltc.sokysu.khoi.widget.blockQuick
 import vn.qltc.sokysu.khoi.widget.blockRecent
 import vn.qltc.sokysu.khoi.widget.blockSavings
 import vn.qltc.sokysu.khoi.widget.blockStreak
 import vn.qltc.sokysu.khoi.widget.blockUpcoming
+import vn.qltc.sokysu.khoi.widget.nearSquare
 import vn.qltc.sokysu.khoi.widget.widgetFace as blockFace
 import vn.qltc.sokysu.khoi.widget.widgetViews as blockViews
 import vn.qltc.sokysu.ui.AppStrings
@@ -26,7 +28,7 @@ internal enum class WidgetKind(
 ) {
     DAY(LedgerWidget::class.java, R.drawable.widget_preview, "Hôm nay còn chi được", "Left to spend today",
         { context, data, size -> widgetViews(context, widgetFace(data.view, data.hidden, data.s), size, data.s) },
-        { context, data, size -> blockViews(context, blockFace(data.view, data.hidden, data.s), size, data.s) }),
+        { context, data, size -> blockViews(context, blockFace(data.view, data.hidden, data.s, data.setup.day), size, data.s, data.setup, data.shown) }),
     QUICK(QuickWidget::class.java, R.drawable.widget_preview_quick, "Ghi nhanh", "Quick entry",
         { context, data, size -> quickViews(context, data.shortcuts, size, data.s) }, ::blockQuick, listOf(SizeF(110f, 50f), SizeF(250f, 50f), SizeF(250f, 110f))),
     MONTH(MonthWidget::class.java, R.drawable.widget_preview_month, "Tháng này", "This month",
@@ -44,8 +46,12 @@ internal enum class WidgetKind(
     SAVINGS(SavingsWidget::class.java, R.drawable.widget_preview_savings, "Để dành", "Savings",
         { context, data, size -> listViews(context, savingsFace(data), size, data.s) }, ::blockSavings);
 
-    /** In the look the app has right now. */
-    fun draw(context: Context, data: WidgetData, size: SizeF): RemoteViews = (if (Skin.saved(context) == Skin.BLOCK) block else classic)(context, data, size)
+    /** In the look the app has right now. The classic one has no settings yet, but an amount that was hidden stays hidden in it. */
+    fun draw(context: Context, data: WidgetData, size: SizeF): RemoteViews = when {
+        Skin.saved(context) != Skin.BLOCK -> classic(context, if (data.setup.amounts == Amounts.HIDE) data.with(WidgetSetup(amounts = Amounts.HIDE)) else data.with(WidgetSetup()), size)
+        honorLauncher -> blockCell(context, this, data, size) ?: block(context, data, size).nearSquare()
+        else -> block(context, data, size)
+    }
     fun component(context: Context) = ComponentName(context, provider)
     fun title(s: AppStrings) = s.pick(vi, en)
 

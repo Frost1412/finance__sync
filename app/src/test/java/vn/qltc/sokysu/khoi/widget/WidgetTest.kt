@@ -16,8 +16,8 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.os.Bundle
 import android.os.Looper
+import android.text.TextPaint
 import android.util.SizeF
-import android.view.LayoutInflater
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -53,6 +53,7 @@ import vn.qltc.sokysu.data.Entry
 import vn.qltc.sokysu.data.Goal
 import vn.qltc.sokysu.data.Kind
 import vn.qltc.sokysu.data.LedgerDatabase
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.defaultCurrency
 import vn.qltc.sokysu.data.moneyText
 import vn.qltc.sokysu.data.overviewOf
@@ -64,7 +65,9 @@ import vn.qltc.sokysu.widget.WidgetAction
 import vn.qltc.sokysu.widget.WidgetKind
 import vn.qltc.sokysu.widget.WidgetData
 import vn.qltc.sokysu.data.Exchange
+import vn.qltc.sokysu.widget.checkLayout
 import vn.qltc.sokysu.widget.everySize
+import vn.qltc.sokysu.widget.onScreen
 import vn.qltc.sokysu.widget.openApp
 
 @RunWith(RobolectricTestRunner::class)
@@ -85,6 +88,7 @@ class WidgetTest {
         field(LedgerWidget::class.java, "watched").set(null, null)
         field(LedgerDatabase::class.java, "shared").set(null, null)
         Skin.save(app, Skin.BLOCK)
+        NumberStyle.current = NumberStyle.DOTS
     }
 
     private fun spent(amount: Long, date: LocalDate = today, currency: String = "EUR", kind: Kind = Kind.EXPENSE) =
@@ -139,7 +143,7 @@ class WidgetTest {
                 val said = root.all().filter { it.seen() }.flatMap { listOfNotNull((it as? TextView)?.text?.toString(), it.contentDescription?.toString()) }
                 val allowed = said.map { it.replace("22 ngày", "").replace("22 days", "").replace("0 ngày", "") }
                 assertTrue("Lộ số: $said", allowed.none { text -> text.any(Char::isDigit) })
-                assertTrue(root.findViewById<View>(R.id.widget_out).hasOnClickListeners())
+                assertTrue((if (size == SMALL) root.findViewById(R.id.widget_out) else button(root, "Tiền ra")).hasOnClickListeners())
             }
         }
     }
@@ -147,8 +151,8 @@ class WidgetTest {
     @Test
     fun everyTapOpensExactlyItsOwnScreen() {
         val open = show(face(noLimit, 25_000), MEDIUM, vi)
-        assertEquals(WidgetAction.ADD_EXPENSE, tap(open, R.id.widget_out))
-        assertEquals(WidgetAction.ADD_INCOME, tap(open, R.id.widget_in))
+        assertEquals(WidgetAction.ADD_EXPENSE, tap(button(open, "Tiền ra")))
+        assertEquals(WidgetAction.ADD_INCOME, tap(button(open, "Tiền vào")))
         assertEquals(WidgetAction.CLOSE_DAY, tap(open, R.id.widget_streak))
         assertNull(tap(open, android.R.id.background))
         val closed = show(face(noLimit, 25_000, checks = listOf(today.toString())), MEDIUM, vi)
@@ -161,8 +165,11 @@ class WidgetTest {
         assertEquals("Mỗi nút một PendingIntent riêng", WidgetAction.entries.size + 1, (WidgetAction.entries + null).map { openApp(app, it) }.distinct().size)
     }
 
-    private fun tap(root: View, id: Int): WidgetAction? {
-        assertTrue(root.findViewById<View>(id).performClick())
+    private fun button(root: View, name: String) = root.all().single { it.id == R.id.widget_command && it.contentDescription == name }
+
+    private fun tap(root: View, id: Int) = tap(root.findViewById(id))
+    private fun tap(view: View): WidgetAction? {
+        assertTrue(view.performClick())
         val intent = shadowOf(app).nextStartedActivity
         assertEquals(MainActivity::class.java.name, intent.component!!.className)
         val needed = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -302,6 +309,105 @@ class WidgetTest {
         }
     }
 
+    /** Two, three and four cells of common launchers. */
+    private val cells = listOf(SizeF(157f, 182f), SizeF(172f, 172f), SizeF(243f, 182f), SizeF(329f, 182f), SizeF(157f, 281f), SizeF(243f, 281f), SizeF(329f, 281f), SizeF(250f, 110f), SizeF(110f, 110f))
+
+    /** The sample ledger with names of [prepaid] and [credit], the credit card first. */
+    private fun sampled(prepaid: String = "Revolut", credit: String = "Visa Credit", goal: String = "Máy ảnh", times: Long = 1, currency: String = "EUR", lang: AppLang = AppLang.VI): WidgetData {
+        val sample = sampleLedger(today)
+        return WidgetData(
+            sample.entries.map { it.copy(amount = it.amount * times, myShare = it.myShare?.times(times), currency = currency) },
+            sample.cards.map { it.copy(name = if (it.prepaid) prepaid else credit, initial = it.initial * times, currency = currency) }.sortedBy { it.prepaid }, emptyList(),
+            listOf(Goal(currency, amount = 80_000 * times)), emptyList(), Exchange(),
+            listOf(Saving(name = goal, currency = currency, target = 60_000 * times, saved = 27_500 * times, due = "2027-06-30"), Saving(name = "Du lịch hè", currency = currency, target = 90_000 * times, saved = 90_000 * times)),
+            sample.cards.filterNot { it.prepaid }.map { Preference(CARD_DUE_PREFIX + it.id, encodeDueRule(CardDueRule(20, 26))) }, today, stringsFor(lang), false,
+        )
+    }
+
+    private fun board(kind: WidgetKind, data: WidgetData, size: SizeF) = onScreen(app, kind.draw(app, data, size), size)
+    private fun View.texts(id: Int) = all().filter { it.id == id && it.seen() }.map { (it as TextView).text.toString() }
+
+    @Test
+    fun everyBoardFitsItsCells() {
+        for ((scale, lang) in listOf(1f to AppLang.VI, 1.3f to AppLang.EN, 2f to AppLang.VI, 2f to AppLang.EN)) {
+            RuntimeEnvironment.setFontScale(scale)
+            for (data in listOf(sampled(lang = lang), sampled("Thẻ lương trả trước tên rất dài", "Techcombank Visa Signature", "Quỹ dự phòng khẩn cấp", 27_000, "VND", lang)))
+                for (kind in WidgetKind.entries) for (size in cells) board(kind, data, size).let { root ->
+                    checkLayout(app, root, "$kind $scale $lang $size")
+                    root.all().filter { it.seen() && it is TextView && it.id in listOf(R.id.widget_tag, R.id.widget_title, R.id.widget_alarm, R.id.widget_row_label) }.forEach {
+                        assertTrue("$kind $scale $lang $size chữ quá nhỏ: ${(it as TextView).text}", it.textSize / app.resources.displayMetrics.density >= 8.9f)
+                    }
+                }
+        }
+    }
+
+    /** What the user did not type, and names of an ordinary length, are read in full; longer names lose their end, never what follows them. */
+    @Test
+    fun namesAreCutLastAndTailsNever() {
+        for (size in cells.filter { it.height > 150 }) {
+            for (kind in listOf(WidgetKind.CATEGORIES, WidgetKind.SAVINGS, WidgetKind.UPCOMING)) board(kind, sampled(credit = "Visa"), size).let { root ->
+                (root.texts(R.id.widget_row_label) + root.texts(R.id.widget_tag)).forEach { assertFalse("$kind $size: $it", '…' in it) }
+            }
+            board(WidgetKind.CARDS, sampled(credit = "Techcombank Visa Signature"), size).texts(R.id.widget_tag).single().let { assertTrue("$size: $it", it.endsWith("ĐÃ CHI")) }
+            board(WidgetKind.SAVINGS, sampled(goal = "Quỹ dự phòng khẩn cấp gia đình"), size).texts(R.id.widget_row_label).first().let { assertTrue("$size: $it", size.width < 300 || it.endsWith("45%")) }
+        }
+        val paint = TextPaint().apply { textSize = 100f }
+        val whole = "Du lịch Nhật Bản · 46%"
+        assertEquals(whole, withTail("Du lịch Nhật Bản", "46%", paint, paint.measureText(whole)))
+        withTail("Du lịch Nhật Bản", "46%", paint, paint.measureText(whole) * .7f).let { assertTrue(it, it.startsWith("Du l") && it.endsWith("… · 46%") && " …" !in it) }
+        assertEquals("Không còn chỗ cho tên", "46%", withTail("Du lịch Nhật Bản", "46%", paint, paint.measureText("D… · 46%")))
+    }
+
+    /** Several goals are a list of all of them. A single one says what is missing and what that takes, as its page does. */
+    @Test
+    fun savingsAreAListAndASingleGoalSaysMore() {
+        fun rows(saving: Saving, size: SizeF, others: Int = 0) = WidgetData(noLimit, emptyList(), emptyList(), emptyList(), emptyList(), Exchange(),
+            listOf(saving) + List(others) { Saving(name = "Khác $it", currency = "EUR", target = 90_000, saved = 9_000) }, emptyList(), today, vi, false).let { board(WidgetKind.SAVINGS, it, size).texts(R.id.widget_row_label) }
+        val trip = Saving(name = "Du lịch", currency = "EUR", target = 60_000, saved = 27_500, due = "2027-06-30")
+        val (wide, high) = SizeF(329f, 182f) to SizeF(329f, 281f)
+        assertEquals(listOf("Còn thiếu", "Mỗi tháng"), rows(trip, wide))
+        assertEquals(listOf("Còn thiếu", "Mỗi tháng", "Hạn", "Đích"), rows(trip, high))
+        assertEquals(listOf("Du lịch · 45%", "Khác 0 · 10%"), rows(trip, wide, others = 1))
+        assertEquals("Dư chỗ thì mỗi khoản thêm một dòng", listOf("Du lịch · 45%", "Còn thiếu", "Khác 0 · 10%", "Còn thiếu"), rows(trip, high, others = 1))
+        assertEquals("Ba khoản thì bỏ số tổng để đủ chỗ", listOf("Du lịch · 45%", "Khác 0 · 10%", "Khác 1 · 10%"), rows(trip, wide, others = 2))
+        assertEquals(listOf("Du lịch", "Khác 0"), rows(trip, SizeF(157f, 182f), others = 1))
+        fun of(saved: Long, target: Long, currency: String = "EUR") = WidgetData(noLimit, emptyList(), emptyList(), emptyList(), emptyList(), Exchange(), emptyList(), emptyList(), today, vi, false)
+            .ofTarget(Saving(name = "x", currency = currency, target = target, saved = saved)).let { it.full.replace('\u00a0', ' ') to it.brief.replace('\u00a0', ' ') }
+        assertEquals("275 / 600 €" to "275 / 600 €", of(27_500, 60_000))
+        assertEquals("Có xu lẻ thì ghi đủ", "275,40 / 600 €" to "275 / 600 €", of(27_540, 60_000))
+        assertEquals("74.250.000 / 162.000.000 ₫" to "74,2 / 162 tr ₫", of(74_250_000, 162_000_000, "VND"))
+        assertEquals("950.000 / 1.200.000.000 ₫" to "950K / 1,2 tỷ ₫", of(950_000, 1_200_000_000, "VND"))
+        assertEquals(listOf("Còn thiếu", "Đích"), rows(trip.copy(due = ""), high))
+        assertEquals(listOf("Còn thiếu", "Trễ hạn", "Đích"), rows(trip.copy(due = "2026-11-30"), high))
+        assertEquals(listOf("Đã đủ"), rows(trip.copy(saved = 60_000), high))
+    }
+
+    /** A comma and the letters of "tỷ" reach below the digits. */
+    @Test
+    fun numbersAreNotCutOffAtTheirFoot() {
+        assertEquals("1" to ",8 tỷ ₫", splitBrief("1,8 tỷ ₫"))
+        assertEquals("Ngày thì giữ nguyên", "20.12" to "", splitBrief("20.12"))
+        fun check(text: String) = figure(app, text, 100f, 2_000f).let { figure ->
+            val last = figure.image.height - 1
+            assertTrue("$text bị xén chân", (0 until figure.image.width).none { figure.image.getPixel(it, last) ushr 24 > 40 })
+            assertTrue("$text", figure.tall <= figure.image.height)
+        }
+        listOf("1,8 tỷ ₫", "678,44 €", "6", "128").forEach(::check)
+        NumberStyle.current = NumberStyle.COMMAS
+        listOf("1,831,788 ₫", "1,234.56 €", "1.8 tỷ ₫").forEach(::check)
+    }
+
+    @Test
+    fun theFlameStaysOnItsSlab() {
+        for (size in cells) {
+            val picture = (board(WidgetKind.STREAK, sampled(), size).findViewById<ImageView>(R.id.widget_figure).drawable as android.graphics.drawable.BitmapDrawable).bitmap
+            fun ink(x: Int) = (0 until picture.height).any { picture.getPixel(x, it) == 0xFF222222.toInt() }
+            assertFalse("$size chạm mép trái", ink(4))
+            if (size.width >= 220) assertFalse("$size lấn sang các ngày", ink((size.width * .5f * 2).toInt()))
+            else assertFalse("$size chạm mép phải", ink(picture.width - 5))
+        }
+    }
+
     @Test
     fun allNineFollowSkinAndLanguage() {
         for (lang in AppLang.entries) for (mode in listOf("night", "notnight")) {
@@ -335,14 +441,10 @@ class WidgetTest {
                 face(listOf(spent(1_234_567_890, currency = "VND")), 9_876_543_210, lang = lang),
             )
             val views = faces.flatMap { face -> listOf(SizeF(358f, 176f), SizeF(172f, 172f), SizeF(230f, 110f), SizeF(110f, 110f)).map { show(face, it, s) } } +
-                sample() + show(faces[1], SizeF(400f, 320f), s)
+                show(faces[1], SizeF(400f, 320f), s)
             sheet("widget-${lang.code}-$mode", views, if (mode == "night") 0xFF33393C.toInt() else 0xFFA9B2B6.toInt())
-            picture("widget_preview-${lang.code}-$mode", sample())
         }
     }
-
-    /** What the widget picker shows. */
-    private fun sample() = frame(LayoutInflater.from(app).inflate(R.layout.khoi_medium, null), MEDIUM)
 
     private fun sheet(name: String, views: List<View>, back: Int) = save(name, 2_260, 5_000) { canvas ->
         canvas.drawColor(back)
