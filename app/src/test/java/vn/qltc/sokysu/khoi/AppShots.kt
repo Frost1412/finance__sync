@@ -78,6 +78,7 @@ abstract class AppShots {
     @Before fun framesFollowTheClock() {
         freshDatabase()
         freshGlobals()
+        shadowOf(Looper.getMainLooper()).idle()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
@@ -87,7 +88,8 @@ abstract class AppShots {
         screen?.pause()?.stop()?.destroy()
         screen = null
         settle(64)
-        ShadowChoreographer.setPaused(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        ShadowChoreographer.reset()
         freshGlobals()
         freshDatabase()
     }

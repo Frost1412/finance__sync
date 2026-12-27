@@ -92,6 +92,7 @@ class EfKitTest {
         screen?.pause()?.stop()?.destroy()
         screen = null
         settle(64)
+        ShadowChoreographer.reset()
     }
 
     private fun show(dark: Boolean = true, content: @Composable () -> Unit): ComponentActivity {

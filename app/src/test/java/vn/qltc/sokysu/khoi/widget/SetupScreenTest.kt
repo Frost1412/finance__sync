@@ -152,7 +152,11 @@ class SetupScreenTest : AppShots() {
     }
 
     @Test fun onlyWidgetsOfThisAppCanBeChanged() {
-        fun result(id: Int?) = Robolectric.buildActivity(WidgetSetupActivity::class.java, Intent().apply { id?.let { putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, it) } }).create().get().let { shadowOf(it).resultCode to it.isFinishing }
+        fun result(id: Int?) = Robolectric.buildActivity(WidgetSetupActivity::class.java, Intent().apply { id?.let { putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, it) } }).create().let { ctrl ->
+            val out = ctrl.get().let { shadowOf(it).resultCode to it.isFinishing }
+            ctrl.destroy()
+            out
+        }
         place(31, WidgetKind.SAVINGS)
         shadowOf(manager).addBoundWidget(32, AppWidgetProviderInfo().apply { provider = android.content.ComponentName("other.app", SavingsWidget::class.java.name) })
         assertEquals("Bỏ ngang lúc đặt widget thì widget vẫn ở lại", android.app.Activity.RESULT_OK to false, result(31))
