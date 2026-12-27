@@ -8,16 +8,20 @@ import android.graphics.HardwareRenderer
 import android.graphics.PixelFormat
 import android.graphics.RenderNode
 import android.media.ImageReader
+import android.os.Handler
 import android.os.Looper
+import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot as StateSnapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,6 +33,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.time.Duration
 import java.time.LocalDate
+import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -80,16 +85,53 @@ abstract class AppShots {
         freshGlobals()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        resyncUiDispatcher()
         InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
     }
 
     @After fun leave() {
         screen?.pause()?.stop()?.destroy()
         screen = null
+        // Let destroyed recomposers finish shutting down before Robolectric resets the main Looper between tests.
+        var tries = 0
+        while (Recomposer.runningRecomposers.value.isNotEmpty() && tries++ < 100) {
+            settle(16)
+            if (Recomposer.runningRecomposers.value.isNotEmpty()) Thread.sleep(5)
+        }
         settle(64)
-        ShadowChoreographer.setPaused(false)
         freshGlobals()
         freshDatabase()
+    }
+
+    /**
+     * Robolectric wipes the main Looper queue and Choreographer flags between tests, while Compose keeps AndroidUiDispatcher.Main
+     * in a ThreadLocal. If a background coroutine (e.g. Dispatchers.IO in produceState) posts during teardown, the dispatcher's
+     * scheduled* flags remain true with no callback on the new queue, permanently stalling all recompositions in later tests.
+     */
+    private fun resyncUiDispatcher() {
+        val disp = AndroidUiDispatcher.Main[ContinuationInterceptor] ?: return
+        val cls = disp.javaClass
+        fun field(name: String) = cls.getDeclaredField(name).apply { isAccessible = true }
+        val lock = field("lock").get(disp) ?: return
+        val handler = field("handler").get(disp) as Handler
+        val choreographer = field("choreographer").get(disp) as Choreographer
+        val callback = field("dispatchCallback").get(disp)
+        val trampolined = field("toRunTrampolined").get(disp) as Collection<*>
+        val onFrame = field("toRunOnFrame").get(disp) as Collection<*>
+        val schedTramp = field("scheduledTrampolineDispatch")
+        val schedFrame = field("scheduledFrameDispatch")
+        var repost = false
+        synchronized(lock) {
+            if (schedTramp.getBoolean(disp)) {
+                if (trampolined.isEmpty()) schedTramp.setBoolean(disp, false)
+                else { handler.post(callback as Runnable); repost = true }
+            }
+            if (schedFrame.getBoolean(disp)) {
+                if (onFrame.isEmpty()) schedFrame.setBoolean(disp, false)
+                else { choreographer.postFrameCallback(callback as Choreographer.FrameCallback); repost = true }
+            }
+        }
+        if (repost) settle(64)
     }
 
     private fun freshGlobals() {
