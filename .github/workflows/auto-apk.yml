@@ -1,8 +1,7 @@
 name: Auto APK
 
-# Automatically builds and signs a new APK whenever main receives code changes,
-# updating the rolling "nightly" prerelease (without moving the stable latest release)
-# and uploading the signed APK as a workflow artifact.
+# Automatically tests, builds, signs, bumps the patch version, tags, and publishes an
+# official "Latest" GitHub release whenever main receives code changes (starting with v1.7.1).
 on:
   push:
     branches:
@@ -18,13 +17,15 @@ permissions:
 
 concurrency:
   group: auto-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     if: github.ref == 'refs/heads/main' && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.next }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@v7
@@ -41,10 +42,25 @@ jobs:
           key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: |
             robolectric-${{ runner.os }}-
-      - name: Lint and build unsigned APK
+      - name: Compute next release version
+        id: version
+        run: |
+          git fetch --tags --force
+          current=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          latest_tag=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//' | sort -V | tail -n 1 || true)
+          base="$current"
+          if [ -n "$latest_tag" ] && [ "$(printf '%s\n%s\n' "$current" "$latest_tag" | sort -V | tail -n 1)" = "$latest_tag" ]; then
+            base="$latest_tag"
+          fi
+          IFS=. read -r major minor patch <<< "$base"
+          next="${major}.${minor}.$((patch + 1))"
+          echo "Current: $current | Latest tag: ${latest_tag:-none} | Next release: $next"
+          bash scripts/bump-version.sh "$next"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+      - name: Test, lint and build unsigned APK
         run: |
           node --test apps-script/Code.test.cjs
-          bash ./gradlew :app:lintRelease :app:assembleRelease
+          bash ./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -54,7 +70,9 @@ jobs:
         with:
           name: unsigned-apk
           if-no-files-found: error
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/mapping/release/mapping.txt
 
   # Signing runs in a separate job so Gradle never sees the keystore or password.
   publish:
@@ -79,7 +97,7 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
           (umask 077; base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/release.p12")
-          "$tools/zipalign" -P 16 4 "$RUNNER_TEMP/unsigned/app-release-unsigned.apk" so-ky-su.apk
+          "$tools/zipalign" -P 16 4 "$RUNNER_TEMP/unsigned/apk/release/app-release-unsigned.apk" so-ky-su.apk
           "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASSWORD so-ky-su.apk
           rm -f so-ky-su.apk.idsig
           sha256sum so-ky-su.apk > so-ky-su.apk.sha256
@@ -101,39 +119,27 @@ jobs:
           path: |
             so-ky-su.apk
             so-ky-su.apk.sha256
-      - name: Update rolling nightly prerelease
+      - name: Tag and publish official release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          sha=$(git rev-parse --short HEAD)
-          title=$(git log -1 --pretty=%s)
+          bash scripts/bump-version.sh "$VERSION"
+          gzip -c "$RUNNER_TEMP/unsigned/mapping/release/mapping.txt" > mapping.txt.gz
           checksum=$(cut -d ' ' -f 1 so-ky-su.apk.sha256)
-          cat > "$RUNNER_TEMP/nightly-notes.md" <<EOF
-          Automated build from \`main\` ($sha)
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          SHA-256: \`$checksum\`
 
-          - Commit: $title
-          - Built at: $(date -u '+%Y-%m-%d %H:%M:%S') (UTC)
-          - SHA-256: \`$checksum\`
-
-          Signed with the same release key as stable releases — installs cleanly over existing app without data loss.
+          Signed with the same release key as previous releases — installs cleanly over existing app without data loss.
           EOF
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git tag -f nightly HEAD
-          git push -f origin refs/tags/nightly
-          if gh release view nightly >/dev/null 2>&1; then
-            gh release upload nightly so-ky-su.apk so-ky-su.apk.sha256 --clobber
-            gh release edit nightly \
-              --title "Auto Build (main · $sha)" \
-              --notes-file "$RUNNER_TEMP/nightly-notes.md" \
-              --prerelease \
-              --latest=false \
-              --target "$GITHUB_SHA"
-          else
-            gh release create nightly so-ky-su.apk so-ky-su.apk.sha256 \
-              --title "Auto Build (main · $sha)" \
-              --notes-file "$RUNNER_TEMP/nightly-notes.md" \
-              --prerelease \
-              --latest=false \
-              --target "$GITHUB_SHA"
-          fi
+          git commit -m "Release v$VERSION" app/build.gradle.kts
+          git tag "v$VERSION"
+          # Both or neither: fails safely if main moved on since the build started.
+          git push --atomic origin HEAD:main "v$VERSION"
+          gh release create "v$VERSION" so-ky-su.apk so-ky-su.apk.sha256 mapping.txt.gz \
+            --title "Sổ Ký Sự / Chronicle $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --generate-notes \
+            --latest
