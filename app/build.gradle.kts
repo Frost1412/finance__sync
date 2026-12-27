@@ -35,6 +35,8 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            // Isolate Robolectric/Compose classes so static frame-clock or UI state cannot leak between suites.
+            it.forkEvery = 1
             it.systemProperty(
                 "robolectric.dependency.repo.url",
                 System.getProperty("robolectric.dependency.repo.url")
