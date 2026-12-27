@@ -414,7 +414,7 @@ class JournalTest : AppShots() {
             wait { now().entries.any { it.effectiveKind == Kind.REFUND } && (time == 1 || !finds("Lưu khoản hoàn")) }
         }
         assertEquals(1_000L, now().entries.single { it.effectiveKind == Kind.REFUND }.amount)
-        assertTrue(finds("Số tiền hoàn vượt quá phần có thể hoàn") && finds("18,90 €"))
+        wait { finds("Số tiền hoàn vượt quá phần có thể hoàn") && finds("18,90 €") }
         shot("app-hoan-loi")
         // The entry is still open under the refund.
         tap("Đóng")
