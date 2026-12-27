@@ -1,0 +1,132 @@
+name: Auto APK
+
+# Automatically builds and signs a new APK whenever main receives code changes,
+# updating the rolling "nightly" prerelease (without moving the stable latest release)
+# and uploading the signed APK as a workflow artifact.
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
+      - name: Test, lint and build unsigned APK
+        run: |
+          node --test apps-script/Code.test.cjs
+          bash ./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-apk
+          if-no-files-found: error
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+
+  # Signing runs in a separate job so Gradle never sees the keystore or password.
+  publish:
+    needs: build
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-apk
+          path: ${{ runner.temp }}/unsigned
+      - name: Sign APK
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] && [ -n "$KEYSTORE_PASSWORD" ] || { echo "::error::Signing secrets are missing"; exit 1; }
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
+          (umask 077; base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/release.p12")
+          "$tools/zipalign" -P 16 4 "$RUNNER_TEMP/unsigned/app-release-unsigned.apk" so-ky-su.apk
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASSWORD so-ky-su.apk
+          rm -f so-ky-su.apk.idsig
+          sha256sum so-ky-su.apk > so-ky-su.apk.sha256
+      - name: Verify signing key matches latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          signer() { "$tools/apksigner" verify --print-certs "$1" | grep -m 1 -i 'certificate SHA-256 digest' | awk '{print $NF}'; }
+          gh release download --pattern so-ky-su.apk --dir "$RUNNER_TEMP/previous"
+          new=$(signer so-ky-su.apk)
+          [ -n "$new" ] && [ "$new" = "$(signer "$RUNNER_TEMP/previous/so-ky-su.apk")" ] ||
+            { echo "::error::This key differs from the one that signed the last release"; exit 1; }
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: so-ky-su-apk
+          retention-days: 30
+          path: |
+            so-ky-su.apk
+            so-ky-su.apk.sha256
+      - name: Update rolling nightly prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse --short HEAD)
+          title=$(git log -1 --pretty=%s)
+          checksum=$(cut -d ' ' -f 1 so-ky-su.apk.sha256)
+          {
+            printf 'Automated build from `main` (%s)\n\n' "$sha"
+            printf '- Commit: %s\n' "$title"
+            printf '- Built at: %s (UTC)\n' "$(date -u '+%Y-%m-%d %H:%M:%S')"
+            printf '- SHA-256: `%s`\n\n' "$checksum"
+            printf 'Signed with the same release key as stable releases — installs cleanly over existing app without data loss.\n'
+          } > "$RUNNER_TEMP/nightly-notes.md"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -f nightly HEAD
+          git push -f origin refs/tags/nightly
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly so-ky-su.apk so-ky-su.apk.sha256 --clobber
+            gh release edit nightly \
+              --title "Auto Build (main · $sha)" \
+              --notes-file "$RUNNER_TEMP/nightly-notes.md" \
+              --prerelease \
+              --latest=false \
+              --target "$GITHUB_SHA"
+          else
+            gh release create nightly so-ky-su.apk so-ky-su.apk.sha256 \
+              --title "Auto Build (main · $sha)" \
+              --notes-file "$RUNNER_TEMP/nightly-notes.md" \
+              --prerelease \
+              --latest=false \
+              --target "$GITHUB_SHA"
+          fi
