@@ -108,13 +108,15 @@ jobs:
           sha=$(git rev-parse --short HEAD)
           title=$(git log -1 --pretty=%s)
           checksum=$(cut -d ' ' -f 1 so-ky-su.apk.sha256)
-          {
-            printf 'Automated build from `main` (%s)\n\n' "$sha"
-            printf '- Commit: %s\n' "$title"
-            printf '- Built at: %s (UTC)\n' "$(date -u '+%Y-%m-%d %H:%M:%S')"
-            printf '- SHA-256: `%s`\n\n' "$checksum"
-            printf 'Signed with the same release key as stable releases — installs cleanly over existing app without data loss.\n'
-          } > "$RUNNER_TEMP/nightly-notes.md"
+          cat > "$RUNNER_TEMP/nightly-notes.md" <<EOF
+          Automated build from \`main\` ($sha)
+
+          - Commit: $title
+          - Built at: $(date -u '+%Y-%m-%d %H:%M:%S') (UTC)
+          - SHA-256: \`$checksum\`
+
+          Signed with the same release key as stable releases — installs cleanly over existing app without data loss.
+          EOF
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git tag -f nightly HEAD
