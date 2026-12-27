@@ -123,7 +123,7 @@ class ClassicPagesTest : ClassicShots() {
 
     @Test fun goals() {
         showApp()
-        tap("800,00€"); shot("c7-muc-tieu")
+        tap("800,00"); shot("c7-muc-tieu")
         scroll(8); shot("c7-muc-tieu-2")
         tap("Hạn mức tính thế nào"); shot("c7-giai-thich")
         tap("Đóng", exact = true)
@@ -206,7 +206,7 @@ class ClassicFormsTest : ClassicShots() {
         showApp()
         tap("Thêm giao dịch"); shot("c11-ghi-nhanh")
         tap("Đóng", exact = true)
-        tap("800,00€"); tap("Đổi hạn mức tháng"); shot("c11-han-muc")
+        tap("800,00"); tap("Đổi hạn mức tháng"); shot("c11-han-muc")
         tap("Đóng", exact = true)
         tap("Quay lại")
         tap("hôm nay"); shot("c12-chot-so")

@@ -35,16 +35,19 @@ import org.junit.Before
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
+import vn.qltc.sokysu.Gate
 import vn.qltc.sokysu.LedgerModel
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.data.LedgerDatabase
 import vn.qltc.sokysu.data.LedgerIndex
+import vn.qltc.sokysu.data.NumberStyle
 import vn.qltc.sokysu.data.Overview
 import vn.qltc.sokysu.data.overviewOf
 import vn.qltc.sokysu.data.sampleLedger
@@ -74,6 +77,7 @@ abstract class AppShots {
 
     @Before fun framesFollowTheClock() {
         freshDatabase()
+        freshGlobals()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
@@ -83,7 +87,15 @@ abstract class AppShots {
         screen?.pause()?.stop()?.destroy()
         screen = null
         settle(64)
+        ShadowChoreographer.setPaused(false)
+        freshGlobals()
         freshDatabase()
+    }
+
+    private fun freshGlobals() {
+        RuntimeEnvironment.setFontScale(1f)
+        NumberStyle.current = NumberStyle.DOTS
+        Gate::class.java.getDeclaredField("left").run { isAccessible = true; set(null, null) }
     }
 
     private fun freshDatabase() = LedgerDatabase::class.java.getDeclaredField("shared").run { isAccessible = true; set(null, null) }
