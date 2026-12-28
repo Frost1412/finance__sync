@@ -2,7 +2,6 @@ package vn.qltc.sokysu
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +11,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -22,37 +20,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.zIndex
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-
-/**
- * How pages change in both skins. A page is composed first and moves afterwards: composing one takes longer than a frame, so an
- * animation that starts together with it has lost its beginning by the time anything is drawn, and reads as a jump. From then on
- * only layers move, nothing is composed or measured again.
- */
-private object Turning {
-    /** Leaves fast, lands softly. */
-    val land = CubicBezierEasing(.05f, .7f, .1f, 1f)
-    val leave = CubicBezierEasing(.3f, 0f, .8f, .15f)
-    const val MOVE = 320
-    const val APPEAR = 200
-    const val VANISH = 90
-    /** How far a page travels, in dp: a neighbour a little, one that is opened from another further. */
-    const val BESIDE = 36f
-    const val ABOVE = 88f
-    const val INSIDE = 24f
-    const val RISE = 72f
-}
 
 /** The first frame carries the cost of composing, the second one is the first that comes on time. */
-private suspend fun composed() = repeat(2) { withFrameNanos {} }
+internal suspend fun composed() = repeat(2) { withFrameNanos {} }
 
 /** Where a page stands: [order] among the tabs, [depth] above its tab. [key] names it and keeps its scroll position. */
 @Immutable
@@ -62,58 +41,64 @@ data class Place(val key: String, val order: Int, val depth: Int)
 internal fun Place.directionFrom(from: Place): Int = if (order != from.order) order.compareTo(from.order) else depth.compareTo(from.depth)
 
 @Stable
-private class Leaf(val place: Place, shown: Boolean) {
-    val alpha = Animatable(if (shown) 1f else 0f)
-    /** In dp. */
-    val x = Animatable(0f)
-    /** Where it goes: home, or away to where it is dropped. */
-    var stays by mutableStateOf(true)
-    var away by mutableFloatStateOf(0f)
+private class Leaf(val place: Place, crossing: Crossing) {
+    /** How it lies over the leaves below it. */
+    var crossing by mutableStateOf(crossing)
 }
 
 /**
  * Shows the page at [place] and moves to another one whenever that changes, also halfway through the move before. With [keep] a
  * page that is met again stands where it was left, scroll position included; without it every visit starts anew.
+ *
+ * A page is composed first and moves afterwards: composing one takes longer than a frame, so an animation that starts together with
+ * it has lost its beginning by the time anything is drawn, and reads as a jump. How it moves is up to the [Scenery] of the skin.
  */
 @Composable
 fun PageHost(place: Place, modifier: Modifier = Modifier, keep: Boolean = true, content: @Composable (Place) -> Unit) {
     val saved = rememberSaveableStateHolder()
-    val leaves = remember { mutableStateListOf(Leaf(place, shown = true)) }
-    val current = leaves.first(Leaf::stays)
-    if (current.place.key != place.key) {
-        val direction = place.directionFrom(current.place)
-        val reach = if (place.order == current.place.order) Turning.ABOVE else Turning.BESIDE
-        current.stays = false
-        // The page below moves less than the one that comes over it, which is what makes one look nearer.
-        current.away = -direction * (if (direction > 0) Turning.BESIDE else reach)
-        // Going back at once meets the page that is still on its way out.
-        val known = leaves.firstOrNull { it.place.key == place.key }
-        if (known != null) known.stays = true
-        else leaves += Leaf(place, shown = false).also { it.away = direction * (if (direction < 0) Turning.BESIDE else reach) }
+    val scenery = LocalScenery.current
+    val finger = rememberFinger()
+    /** The last one lies on top. */
+    val leaves = remember { mutableStateListOf(Leaf(place, Crossing(Passage.BESIDE, 1, Offset.Unspecified, 1f))) }
+    val shown = remember { arrayOf(place) }
+    if (shown[0].key != place.key) {
+        val from = leaves.first { it.place.key == shown[0].key }
+        shown[0] = place
+        val known = leaves.indexOfFirst { it.place.key == place.key }
+        // Going back at once meets the page that is still there: what covers it is taken off the way it came.
+        if (known >= 0) leaves.forEachIndexed { i, leaf -> leaf.crossing.opening = i <= known }
+        else {
+            val way = place.directionFrom(from.place)
+            val kind = if (way == 0) Passage.RENEWED else if (place.order != from.place.order) Passage.BESIDE else Passage.WITHIN
+            if (kind == Passage.WITHIN && way < 0 || kind == Passage.BESIDE && scenery.lifts(way)) {
+                // A page goes back into the spot it was opened from. One that is still moving finishes the way it began.
+                if (from.crossing.shown == 1f && !(kind == Passage.WITHIN && from.crossing.kind == kind)) from.crossing = Crossing(kind, way, Offset.Unspecified, 1f)
+                from.crossing.opening = false
+                leaves.add(leaves.indexOf(from), Leaf(place, Crossing(kind, way, Offset.Unspecified, 1f)))
+            } else leaves += Leaf(place, Crossing(kind, way, finger.origin(), 0f))
+        }
     }
-    Box(modifier) {
+    Box(modifier.then(finger.modifier)) {
         leaves.toList().forEach { leaf ->
             key(leaf.place.key) {
-                LaunchedEffect(leaf.stays) {
-                    composed()
-                    coroutineScope {
-                        if (leaf.stays) {
-                            if (leaf.alpha.value == 0f) leaf.x.snapTo(leaf.away)
-                            launch { leaf.x.animateTo(0f, tween(Turning.MOVE, easing = Turning.land)) }
-                            leaf.alpha.animateTo(1f, tween(Turning.APPEAR, 40, LinearEasing))
-                        } else {
-                            launch { leaf.x.animateTo(leaf.away, tween(Turning.VANISH * 2, easing = Turning.leave)) }
-                            leaf.alpha.animateTo(0f, tween(Turning.VANISH, easing = LinearEasing))
-                            leaves.remove(leaf)
-                        }
-                    }
+                val crossing = leaf.crossing
+                LaunchedEffect(crossing, crossing.opening) {
+                    if (crossing.shown == 0f || crossing.shown == 1f) composed()
+                    crossing.play(scenery)
+                    if (!crossing.opening) leaves.remove(leaf)
+                    else if (leaf.place.key == shown[0].key) leaves.indexOf(leaf).let { if (it > 0) leaves.removeRange(0, it) }
                 }
                 Box(
-                    Modifier.fillMaxSize().zIndex(if (leaf.stays) 1f else 0f).then(if (leaf.stays) Modifier else Modifier.gone())
-                        .graphicsLayer {
-                            alpha = leaf.alpha.value; translationX = leaf.x.value * density
-                            picture(leaf.alpha.value < 1f || leaf.x.value != 0f)
-                        },
+                    Modifier.fillMaxSize().then(if (leaf.place.key == place.key) Modifier else Modifier.gone())
+                        // Two layers: the inner one is the picture of the page, the outer one says where its parts go.
+                        .graphicsLayer().drawWithContent {
+                            val page: DrawScope.() -> Unit = { this@drawWithContent.drawContent() }
+                            val over = leaves.indexOf(leaf) + 1
+                            // Taken away already, but drawn once more before the next composition: it must not flash up again.
+                            if (over == 0) return@drawWithContent
+                            if (leaves.size == 1) drawContent() else covered(scenery, leaves, leaves.lastIndex, over) { lying(scenery, leaf.crossing, page) }
+                        }
+                        .graphicsLayer { picture(leaves.size > 1) },
                     Alignment.TopCenter,
                 ) { if (keep) saved.SaveableStateProvider(leaf.place.key) { content(leaf.place) } else content(leaf.place) }
             }
@@ -121,67 +106,77 @@ fun PageHost(place: Place, modifier: Modifier = Modifier, keep: Boolean = true, 
     }
 }
 
+/** Everything from [last] down to [first] lies over the page and takes its share of it. */
+private fun DrawScope.covered(scenery: Scenery, leaves: List<Leaf>, last: Int, first: Int, page: DrawScope.() -> Unit) {
+    if (last < first) page() else with(scenery) { below(leaves[last].crossing) { covered(scenery, leaves, last - 1, first, page) } }
+}
+
+private fun DrawScope.lying(scenery: Scenery, crossing: Crossing, page: DrawScope.() -> Unit) = when (crossing.shown) {
+    1f -> page()
+    0f -> Unit
+    else -> with(scenery) { above(crossing, page) }
+}
+
 /**
  * While a page moves it is painted once and only that picture is shifted. Otherwise the shadows and hatches of the whole page are
  * drawn again for every frame, which takes a phone's graphics chip longer than a frame lasts.
  */
-private fun GraphicsLayerScope.picture(moving: Boolean) { compositingStrategy = if (moving) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+internal fun GraphicsLayerScope.picture(moving: Boolean) { compositingStrategy = if (moving) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
 
 /** Still drawn, but neither touched nor read aloud. */
-private fun Modifier.gone() = clearAndSetSemantics {}.pointerInput(Unit) {
+internal fun Modifier.gone() = clearAndSetSemantics {}.pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
 }
 
 /** Moves whatever follows the tabs inside a page, once per change of [selected]. Hand it to each part with [turning]. */
 @Stable
-class Turn internal constructor(internal val from: Float) {
+class Turn internal constructor(from: Float, scenery: Scenery) {
     internal val done = Animatable(if (from == 0f) 1f else 0f)
+    internal val modifier = scenery.turning(from) { done.value }
 }
 
 @Composable
 fun rememberTurn(selected: Int): Turn {
+    val scenery = LocalScenery.current
     val last = remember { intArrayOf(selected) }
-    val turn = remember(selected) { Turn(selected.compareTo(last[0]).toFloat()).also { last[0] = selected } }
+    val turn = remember(selected) { Turn(selected.compareTo(last[0]).toFloat(), scenery).also { last[0] = selected } }
     LaunchedEffect(turn) {
         if (turn.done.value == 1f) return@LaunchedEffect
         composed()
-        turn.done.animateTo(1f, tween(Turning.MOVE - 40, easing = Turning.land))
+        turn.done.animateTo(1f, tween(300, easing = CubicBezierEasing(.05f, .7f, .1f, 1f)))
     }
     return turn
 }
 
-fun Modifier.turning(turn: Turn) = graphicsLayer {
-    val done = turn.done.value
-    alpha = done
-    translationX = (1 - done) * turn.from * Turning.INSIDE * density
-}
+fun Modifier.turning(turn: Turn) = then(turn.modifier)
 
-/** A task that comes up over the whole app. It keeps drawing the last value while it sinks, after the caller has cleared it. */
+/** A task that comes up over the whole app. It keeps drawing the last value while it leaves, after the caller has cleared it. */
 @Composable
 fun <T : Any> Rising(value: T?, content: @Composable (T) -> Unit) {
+    val scenery = LocalScenery.current
+    val finger = rememberFinger()
     var last by remember { mutableStateOf(value) }
     if (value != null && last != value) last = value
-    val shown = remember { Animatable(0f) }
     val open = value != null
-    LaunchedEffect(open) {
-        if (open) {
-            composed()
-            shown.animateTo(1f, tween(Turning.MOVE - 20, easing = Turning.land))
-        } else if (last != null) {
-            shown.animateTo(0f, tween(Turning.APPEAR - 20, easing = Turning.leave))
-            last = null
-        }
+    // It goes back to where it came from, even if it was closed from somewhere else.
+    var crossing by remember { mutableStateOf(Crossing(Passage.TASK, 1, Offset.Unspecified, 0f)) }
+    if (open && !crossing.opening && crossing.shown == 0f) crossing = Crossing(Passage.TASK, 1, finger.origin(), 0f)
+    val now = crossing
+    if (now.opening != open) now.opening = open
+    LaunchedEffect(now, open) {
+        if (open && now.shown == 0f) composed()
+        if (last != null) now.play(scenery)
+        if (!open) last = null
     }
-    last?.let {
-        Box(
-            Modifier.fillMaxSize().then(if (open) Modifier else Modifier.gone()).graphicsLayer {
-                val rest = 1 - shown.value
-                // Solid well before it lands, or the page behind would shine through all the way.
-                alpha = (shown.value * 1.6f).coerceAtMost(1f)
-                picture(rest > 0f)
-                translationY = rest * Turning.RISE * density
-            },
-        ) { content(it) }
+    // Always there, so the place of the finger can be told before the task itself exists.
+    Box(Modifier.fillMaxSize().then(finger.modifier)) {
+        last?.let {
+            Box(
+                Modifier.fillMaxSize().then(if (open) Modifier else Modifier.gone())
+                    .graphicsLayer().drawWithContent { lying(scenery, now) { this@drawWithContent.drawContent() } }
+                    .graphicsLayer { picture(now.shown < 1f) },
+            ) { content(it) }
+        }
     }
 }
 
