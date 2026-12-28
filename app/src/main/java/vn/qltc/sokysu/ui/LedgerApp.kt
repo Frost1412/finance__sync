@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import vn.qltc.sokysu.DayPart
 import vn.qltc.sokysu.LedgerModel
@@ -265,6 +266,9 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     val ambient = LocalAmbientMotion.current
     // The back gesture and saved forms change the screen without a touch on it.
     LaunchedEffect(tab, stack, covered) { ambient.wake() }
+    // Seen around a task until it has filled the screen.
+    var bare by remember { mutableStateOf(covered) }
+    LaunchedEffect(covered) { if (covered) delay(700); bare = covered }
     val journal = JournalActions(
         { filter = it }, ::openDay, { modal = Sheet.Detail(it) }, { modal = Sheet.Split(it) }, { if (it == null) add() else add(it) },
     )
@@ -286,7 +290,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            if (!covered) MetaphorBackdrop(Modifier.fillMaxSize())
+            if (!bare) MetaphorBackdrop(Modifier.fillMaxSize())
             val view = overview
             val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString(), lang.code, numbers.name).joinToString("/")
             Box(Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().displayCutoutPadding()) {

@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import java.time.LocalDate
@@ -97,10 +96,11 @@ class MainActivity : ComponentActivity() {
             if (model.request.value == null && ValueAnimator.areAnimatorsEnabled()) model.opening = true
         }
         setContent {
-            val skin by model.skin.collectAsStateWithLifecycle()
+            val change = rememberSkinChange(model)
+            val skin = change.worn
             LaunchedEffect(skin) { if (skin != dressed) systemBars(skin) }
             LaunchedEffect(gate.locked) { model.inSight = !gate.locked }
-            val app = @Composable { SkinnedApp(model) }
+            val app = @Composable { SkinnedApp(model, change) }
             if (skin == Skin.BLOCK) LockedApp(gate, ::secure, { LockCover(it) }, app) else LockedApp(gate, ::secure, content = app)
         }
     }

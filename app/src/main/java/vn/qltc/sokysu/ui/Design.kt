@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
+import vn.qltc.sokysu.LocalScenery
 import vn.qltc.sokysu.R
 import vn.qltc.sokysu.Rolling
 import vn.qltc.sokysu.StreakFlame
@@ -110,8 +112,7 @@ fun LedgerTheme(content: @Composable () -> Unit) {
             onBackground = Paper, onSurface = Paper, onSurfaceVariant = Muted, outline = OutlineInk,
             error = Rose,
         ),
-        content = content,
-    )
+    ) { CompositionLocalProvider(LocalScenery provides ClassicScenery, content = content) }
 }
 
 /** Octagonal chamfered RPG frame. */

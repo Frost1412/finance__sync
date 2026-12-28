@@ -199,6 +199,9 @@ abstract class AppShots {
         screen?.get()?.window?.decorView?.let { view -> roots(view).forEach { it.measureAndLayoutForTest() } }
     }
 
+    /** The window as it is drawn right now. */
+    protected fun snap(): Bitmap = picture(screen!!.get().window.decorView)
+
     /** Saves what is on screen, with the topmost open dialog over it, as [name].png. */
     protected fun shot(name: String) {
         val view = screen!!.get().window.decorView

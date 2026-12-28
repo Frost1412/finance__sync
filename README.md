@@ -40,6 +40,7 @@ Tụi mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo,
 
 - **Hai kiểu giao diện:** **Cổ điển** (mặc định, luôn tối) và **Khối** (sáng hoặc tối theo máy). Hai kiểu có cùng tính năng và dùng chung một sổ; widget cũng đổi theo. Đổi trong **Cài đặt → Kiểu giao diện**.
 - **Màn mở app & chuyển động:** Khi mở app, mỗi kiểu có màn chào riêng theo buổi trong ngày, chạm là bỏ qua; mở từ widget hoặc thông báo thì vào thẳng trang cần. Ghi một khoản chi thì con số chạy tới mức mới kèm số tiền vừa trừ, vạch trên thẻ trả trước vỡ ra, và chốt sổ thì ngọn lửa bùng lên. Nếu máy tắt hiệu ứng động, app không phát màn chào.
+- **Chuyển cảnh riêng cho từng kiểu:** Ở **Cổ điển**, đổi tab là lật một trang sách, mở chi tiết thì một vòng đồng nở ra từ chỗ ngón tay chạm, còn màn ghi nhanh bung ra từ con dấu. Ở **Khối**, trang bị cắt thành từng hàng chạy như băng chuyền, trang chi tiết được đẩy vào sau một thanh vàng chéo, còn màn ghi nhanh dựng lên từng cột. Đổi giữa hai kiểu cũng có cảnh riêng cho mỗi chiều.
 - **Hướng dẫn lần đầu:** Khoảng một phút, mỗi màn một câu hỏi: ngôn ngữ, điều bạn cần, loại tiền, hạn mức tháng, cách trả, giờ nhắc, rồi ghi thử khoản đầu tiên. Màn nào cũng quay lại hoặc bỏ qua được, tắt app giữa chừng thì mở lại đúng bước đó, và hạn mức chỉ được lưu khi kết thúc. Người đã có sổ không gặp màn này; muốn xem lại thì vào **Cài đặt → Xem lại hướng dẫn**.
 - **Hôm nay:** Một con số chính là số tiền hôm nay còn chi được, tính từ hạn mức tháng chia đều cho những ngày còn lại. Bên dưới là chuỗi chốt sổ và ba mục: **Gần đây**, **Khoản quen** để ghi lại bằng một chạm, và **Đáng chú ý**.
 - **Ghi nhanh:** Bàn phím số lớn, chạm danh mục, lưu. Thời gian mặc định là **Bây giờ**, đổi sang hôm qua hoặc giờ khác ngay dưới số tiền; nút cạnh số tiền đổi loại tiền tệ. Cách trả nằm sát nút Lưu: thẻ của bạn, tiền mặt, chuyển khoản, ví điện tử hoặc thẻ ngân hàng. App đoán sẵn cách trả và danh mục từ những lần trước, có nút hoàn tác ngay sau khi lưu. Tiền Việt có phím `000`.
@@ -235,11 +236,13 @@ app/                Ứng dụng Android (Kotlin, Jetpack Compose, Material 3, R
     ui/             Kiểu Cổ điển: hệ thống thiết kế Fantasy HUD (Design.kt), màn hình, biểu đồ, form
     khoi/           Kiểu Khối: màn hình và widget riêng, component trong khoi/ef
     Skin.kt         Khai báo các kiểu giao diện
+    SkinChange.kt   Cảnh đổi từ kiểu này sang kiểu kia
     widget/         Chín kiểu widget (WidgetKind.kt liệt kê, WidgetData.kt tính, WidgetSetup.kt giữ cài đặt của từng cái, MoreViews.kt vẽ)
     AppLock.kt      Khóa bằng vân tay, khuôn mặt hoặc mã khóa của máy
     Moments.kt      Số chạy, tiền trừ, vạch vỡ và ngọn lửa, dùng chung cho hai kiểu
     Opening.kt      Nhịp của màn mở app và lời chào theo buổi
-    PageHost.kt     Chuyển động giữa các tab, trang và form
+    PageHost.kt     Xếp trang cũ và trang mới khi chuyển tab, trang và form
+    Scenery.kt      Quy ước chung của chuyển cảnh; mỗi kiểu có bản riêng trong Scenes.kt
     RateSync.kt     Cập nhật tỷ giá tham khảo ngầm mỗi ngày lúc ~03:30 sáng
     Receipts.kt     Ảnh hóa đơn lưu riêng trong máy
     Reminder.kt     Thông báo nhắc chốt sổ, hóa đơn định kỳ và hạn thẻ

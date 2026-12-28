@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import vn.qltc.sokysu.LocalScenery
 import vn.qltc.sokysu.R
+import vn.qltc.sokysu.khoi.BlockScenery
 
 /**
  * Endfield UI Kit for Compose. Values come from `endfield-ds-v2/css/tokens.css`; names follow its `--ef-*` roles.
@@ -48,7 +50,7 @@ fun EfTheme(dark: Boolean, strings: EfStrings = EfStrings.Vietnamese, content: @
         still = animationsOff()
         onPauseOrDispose {}
     }
-    CompositionLocalProvider(LocalEfMotion provides if (still) EfMotion.Still else EfMotion.Normal, LocalEfStrings provides strings) {
+    CompositionLocalProvider(LocalEfMotion provides if (still) EfMotion.Still else EfMotion.Normal, LocalEfStrings provides strings, LocalScenery provides BlockScenery) {
         EfSurface(dark, content)
     }
 }
