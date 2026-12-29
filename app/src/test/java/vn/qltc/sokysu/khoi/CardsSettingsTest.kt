@@ -239,8 +239,16 @@ class CardsSettingsTest : AppShots() {
         val model = showApp()
         open("Thẻ")
         open("Cài đặt")
+        fun reminderSwitch(label: String) {
+            val option = soon({ missing("Nhắc chốt sổ · $label") }) {
+                nodes().firstOrNull { SemanticsProperties.SelectableGroup in it.config && it.words() == "Nhắc chốt sổ" }
+                    ?.children?.firstOrNull { SemanticsActions.OnClick in it.config && it.words() == label }
+            }
+            option.config[SemanticsActions.OnClick].action!!()
+            settle()
+        }
         assertNull(Reminder.time(app))
-        open("Bật")
+        reminderSwitch("Bật")
         assertEquals(LocalTime.of(21, 0), Reminder.time(app))
         // Taken away behind the app's back, so only saving the time can bring the alarm back.
         val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
@@ -252,7 +260,7 @@ class CardsSettingsTest : AppShots() {
         assertEquals(LocalTime.of(21, 0), Reminder.time(app))
         assertEquals("Lưu giờ thì đặt lại lịch nhắc", 1, alarms.scheduledAlarms.size)
         assertFalse("Hộp giờ phải đóng lại", sees("Dùng giờ này"))
-        press("Tắt")
+        reminderSwitch("Tắt")
         assertNull(Reminder.time(app))
         tap("Ẩn")
         assertTrue(LedgerWidget.hidden(app))
