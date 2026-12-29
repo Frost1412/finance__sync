@@ -82,6 +82,7 @@ import vn.qltc.sokysu.PageHost
 import vn.qltc.sokysu.Place
 import vn.qltc.sokysu.Rising
 import vn.qltc.sokysu.StepHost
+import vn.qltc.sokysu.motionIsOff
 import vn.qltc.sokysu.data.Analysis
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.CustomCategory
@@ -268,7 +269,8 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     LaunchedEffect(tab, stack, covered) { ambient.wake() }
     // Seen around a task until it has filled the screen.
     var bare by remember { mutableStateOf(covered) }
-    LaunchedEffect(covered) { if (covered) delay(700); bare = covered }
+    val still = motionIsOff()
+    LaunchedEffect(covered, still) { if (covered && !still) delay(700); bare = covered }
     val journal = JournalActions(
         { filter = it }, ::openDay, { modal = Sheet.Detail(it) }, { modal = Sheet.Split(it) }, { if (it == null) add() else add(it) },
     )
@@ -290,7 +292,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            if (!bare) MetaphorBackdrop(Modifier.fillMaxSize())
+            if (!(if (still) covered else bare)) MetaphorBackdrop(Modifier.fillMaxSize())
             val view = overview
             val route = listOf(tab.name, stack.lastOrNull().orEmpty(), state.demo.toString(), lang.code, numbers.name).joinToString("/")
             Box(Modifier.widthIn(max = 680.dp).fillMaxSize().statusBarsPadding().displayCutoutPadding()) {

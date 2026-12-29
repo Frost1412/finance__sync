@@ -93,10 +93,13 @@ import vn.qltc.sokysu.khoi.ef.tabular
 import vn.qltc.sokysu.khoi.widget.WidgetPanel
 import vn.qltc.sokysu.khoi.widget.addByHand
 import vn.qltc.sokysu.rememberTurn
+import vn.qltc.sokysu.appMotion
 import vn.qltc.sokysu.turning
 import vn.qltc.sokysu.ui.AppLang
 import vn.qltc.sokysu.ui.AppStrings
 import vn.qltc.sokysu.ui.LocalStrings
+import vn.qltc.sokysu.ui.reduceMotionHint
+import vn.qltc.sokysu.ui.reduceMotionTitle
 
 class SettingsActions(
     val language: (AppLang) -> Unit, val skin: (Skin) -> Unit, val connect: () -> Unit, val syncNow: () -> Unit, val demo: () -> Unit, val exitDemo: () -> Unit,
@@ -163,6 +166,7 @@ fun SettingsScreen(state: Snapshot, view: Overview, sync: SyncState, connection:
 private fun Topic.explained(s: AppStrings): List<Pair<String, String>> = when (this) {
     Topic.GENERAL -> listOf(
         s.pick("Ngôn ngữ", "Language") to s.languageHint,
+        s.reduceMotionTitle to s.reduceMotionHint,
         s.pick("Nhắc chốt sổ", "Evening reminder") to s.pick("Một thông báo mỗi tối nếu bạn chưa chốt sổ hoặc có hóa đơn sắp đến hạn. Không hiện số tiền trên màn hình khóa.",
             "One notification each evening if today is open or a bill is due soon. No amounts on the lock screen."),
         s.pick("Widget", "Widget") to s.pick("Xem hôm nay còn chi được bao nhiêu và ghi một khoản chỉ bằng một chạm. Widget luôn dùng sổ thật, không dùng sổ mẫu.",
@@ -189,11 +193,12 @@ private class Choices(s: AppStrings) {
     val language = Group(s.pick("Ngôn ngữ", "Language"), LANGUAGES.map(AppLang::nativeName))
     val look = Group(s.pick("Kiểu giao diện", "Skin"), Skin.entries.map { it.title(s) })
     val numbers = Group(s.pick("Cách viết số", "Number format"), listOf("1.234,56", "1,234.56"))
+    val motion = switchGroup(s.reduceMotionTitle, s)
     val reminder = switchGroup(s.pick("Nhắc chốt sổ", "Evening reminder"), s)
     val lock = switchGroup(s.pick("Khóa ứng dụng", "App lock"), s)
     val amounts = Group(s.pick("Số tiền trên widget", "Amounts on the widget"), listOf(s.pick("Hiện", "Show"), s.pick("Ẩn", "Hide")))
     val rates = switchGroup(s.pick("Tự cập nhật tỷ giá", "Automatic rates"), s)
-    val all = listOf(language, look, numbers, reminder, lock, amounts, rates)
+    val all = listOf(language, look, numbers, motion, reminder, lock, amounts, rates)
 }
 
 private val LANGUAGES = listOf(AppLang.VI, AppLang.EN)
@@ -202,11 +207,13 @@ private val NUMBERS = listOf(NumberStyle.DOTS, NumberStyle.COMMAS)
 @Composable
 private fun General(lang: AppLang, choices: Choices, fit: GroupFit, act: SettingsActions) = Column {
     val s = LocalStrings.current
+    val motion = appMotion()
     EfSection(s.pick("Giao diện và nhắc nhở", "Look and reminder"))
     Column(verticalArrangement = Arrangement.spacedBy(EfSpace.bars)) {
         GroupBar(choices.language, LANGUAGES.indexOf(lang), fit) { act.language(LANGUAGES[it]) }
         GroupBar(choices.look, Skin.BLOCK.ordinal, fit) { act.skin(Skin.entries[it]) }
         GroupBar(choices.numbers, NUMBERS.indexOf(act.numbers), fit) { act.setNumbers(NUMBERS[it]) }
+        SwitchBar(choices.motion, motion.reduced, fit, change = motion::setReducedMotion)
         ReminderBars(choices.reminder, fit)
         LockSettings(choices.lock, fit)
     }

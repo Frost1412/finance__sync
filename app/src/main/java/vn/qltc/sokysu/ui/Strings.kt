@@ -31,6 +31,12 @@ enum class AppLang(val code: String, val nativeName: String) {
 
 val LocalStrings = staticCompositionLocalOf { enStrings }
 
+internal val AppStrings.reduceMotionTitle: String get() = pick("Giảm chuyển động", "Reduce motion")
+internal val AppStrings.reduceMotionHint: String get() = pick(
+    "Tắt hiệu ứng khi mở ứng dụng, chuyển màn hình và cập nhật số liệu. Bạn vẫn cuộn trang như bình thường.",
+    "Turns off effects when opening the app, changing screens, and updating figures. Scrolling works as usual.",
+)
+
 data class AppStrings(
     val lang: AppLang,
     val demoBadge: String,

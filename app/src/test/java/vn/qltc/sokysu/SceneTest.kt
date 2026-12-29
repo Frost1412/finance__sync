@@ -50,7 +50,7 @@ abstract class SceneShots(private val name: String, private val scenery: Scenery
         touch("Hôm nay"); settle(700)
         touch("Cài đặt"); film("3-mo-trang")
         touch("Quay lại"); film("4-dong-trang")
-        // Fast enough to catch the leaf that is still turning.
+        // Change direction while the transition is still running.
         touch("Phân tích"); touch("Hôm nay"); film("5-voi", 4)
         touch(add); film("6-viec")
         touch("Đóng"); film("7-xong-viec")
@@ -110,6 +110,36 @@ abstract class SceneShots(private val name: String, private val scenery: Scenery
         assertTrue(sees("việc khác"))
         task = null; settle(900)
         assertFalse(sees("việc"))
+    }
+
+    @Test fun reducingMotionShowsTheNewPageAndFormImmediately() {
+        val motion = AppMotion(app)
+        val systemScale = motion.scaleFactor
+        var task by mutableStateOf(false)
+        show {
+            CompositionLocalProvider(LocalAppMotion provides motion, LocalScenery provides scenery) {
+                Box(Modifier.fillMaxSize()) {
+                    PageHost(place, Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().background(if (it.key == "a") Color.Red else Color.Blue))
+                    }
+                    Rising(Unit.takeIf { task }) { Box(Modifier.fillMaxSize().background(Color.Green)) }
+                }
+            }
+        }
+        fun centerPixel(): Int = snap().let { it.getPixel(it.width / 2, it.height / 2) }
+
+        motion.setReducedMotion(true)
+        assertTrue(AppMotion(app).reduced)
+        assertEquals(0f, motion.scaleFactor, 0f)
+        go("b", 1, wait = 48)
+        assertEquals(android.graphics.Color.BLUE, centerPixel())
+        task = true; settle(48)
+        assertEquals(android.graphics.Color.GREEN, centerPixel())
+        task = false; settle(48)
+        assertEquals(android.graphics.Color.BLUE, centerPixel())
+        motion.setReducedMotion(false)
+        assertFalse(AppMotion(app).reduced)
+        assertEquals(systemScale, motion.scaleFactor, 0f)
     }
 }
 

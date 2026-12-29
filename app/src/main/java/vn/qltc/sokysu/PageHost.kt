@@ -58,10 +58,18 @@ fun PageHost(place: Place, modifier: Modifier = Modifier, keep: Boolean = true, 
     val saved = rememberSaveableStateHolder()
     val scenery = LocalScenery.current
     val finger = rememberFinger()
+    val still = motionIsOff()
     /** The last one lies on top. */
     val leaves = remember { mutableStateListOf(Leaf(place, Crossing(Passage.BESIDE, 1, Offset.Unspecified, 1f))) }
     val shown = remember { arrayOf(place) }
-    if (shown[0].key != place.key) {
+    if (still) {
+        val leaf = leaves.singleOrNull()
+        if (leaf == null || leaf.place.key != place.key || leaf.crossing.shown != 1f || !leaf.crossing.opening) {
+            leaves.clear()
+            leaves.add(Leaf(place, Crossing(Passage.BESIDE, 1, Offset.Unspecified, 1f)))
+        }
+        shown[0] = place
+    } else if (shown[0].key != place.key) {
         val from = leaves.first { it.place.key == shown[0].key }
         shown[0] = place
         val known = leaves.indexOfFirst { it.place.key == place.key }
@@ -70,7 +78,7 @@ fun PageHost(place: Place, modifier: Modifier = Modifier, keep: Boolean = true, 
         else {
             val way = place.directionFrom(from.place)
             val kind = if (way == 0) Passage.RENEWED else if (place.order != from.place.order) Passage.BESIDE else Passage.WITHIN
-            if (kind == Passage.WITHIN && way < 0 || kind == Passage.BESIDE && scenery.lifts(way)) {
+            if (kind == Passage.WITHIN && way < 0) {
                 // A page goes back into the spot it was opened from. One that is still moving finishes the way it began.
                 if (from.crossing.shown == 1f && !(kind == Passage.WITHIN && from.crossing.kind == kind)) from.crossing = Crossing(kind, way, Offset.Unspecified, 1f)
                 from.crossing.opening = false
@@ -82,23 +90,22 @@ fun PageHost(place: Place, modifier: Modifier = Modifier, keep: Boolean = true, 
         leaves.toList().forEach { leaf ->
             key(leaf.place.key) {
                 val crossing = leaf.crossing
-                LaunchedEffect(crossing, crossing.opening) {
+                if (!still) LaunchedEffect(crossing, crossing.opening) {
                     if (crossing.shown == 0f || crossing.shown == 1f) composed()
                     crossing.play(scenery)
                     if (!crossing.opening) leaves.remove(leaf)
                     else if (leaf.place.key == shown[0].key) leaves.indexOf(leaf).let { if (it > 0) leaves.removeRange(0, it) }
                 }
+                // Two layers: the inner one is the picture of the page, the outer one says where its parts go.
+                val scene = if (still) Modifier else Modifier.graphicsLayer().drawWithContent {
+                    val page: DrawScope.() -> Unit = { this@drawWithContent.drawContent() }
+                    val over = leaves.indexOf(leaf) + 1
+                    // Taken away already, but drawn once more before the next composition: it must not flash up again.
+                    if (over == 0) return@drawWithContent
+                    if (leaves.size == 1) drawContent() else covered(scenery, leaves, leaves.lastIndex, over) { lying(scenery, leaf.crossing, page) }
+                }.graphicsLayer { picture(leaves.size > 1) }
                 Box(
-                    Modifier.fillMaxSize().then(if (leaf.place.key == place.key) Modifier else Modifier.gone())
-                        // Two layers: the inner one is the picture of the page, the outer one says where its parts go.
-                        .graphicsLayer().drawWithContent {
-                            val page: DrawScope.() -> Unit = { this@drawWithContent.drawContent() }
-                            val over = leaves.indexOf(leaf) + 1
-                            // Taken away already, but drawn once more before the next composition: it must not flash up again.
-                            if (over == 0) return@drawWithContent
-                            if (leaves.size == 1) drawContent() else covered(scenery, leaves, leaves.lastIndex, over) { lying(scenery, leaf.crossing, page) }
-                        }
-                        .graphicsLayer { picture(leaves.size > 1) },
+                    Modifier.fillMaxSize().then(if (leaf.place.key == place.key) Modifier else Modifier.gone()).then(scene),
                     Alignment.TopCenter,
                 ) { if (keep) saved.SaveableStateProvider(leaf.place.key) { content(leaf.place) } else content(leaf.place) }
             }
@@ -139,7 +146,11 @@ class Turn internal constructor(from: Float, scenery: Scenery) {
 fun rememberTurn(selected: Int): Turn {
     val scenery = LocalScenery.current
     val last = remember { intArrayOf(selected) }
-    val turn = remember(selected) { Turn(selected.compareTo(last[0]).toFloat(), scenery).also { last[0] = selected } }
+    val still = motionIsOff()
+    val turn = remember(selected, still) {
+        val way = if (still) 0f else selected.compareTo(last[0]).toFloat()
+        Turn(way, scenery).also { last[0] = selected }
+    }
     LaunchedEffect(turn) {
         if (turn.done.value == 1f) return@LaunchedEffect
         composed()
@@ -155,15 +166,22 @@ fun Modifier.turning(turn: Turn) = then(turn.modifier)
 fun <T : Any> Rising(value: T?, content: @Composable (T) -> Unit) {
     val scenery = LocalScenery.current
     val finger = rememberFinger()
+    val still = motionIsOff()
     var last by remember { mutableStateOf(value) }
     if (value != null && last != value) last = value
     val open = value != null
     // It goes back to where it came from, even if it was closed from somewhere else.
     var crossing by remember { mutableStateOf(Crossing(Passage.TASK, 1, Offset.Unspecified, 0f)) }
-    if (open && !crossing.opening && crossing.shown == 0f) crossing = Crossing(Passage.TASK, 1, finger.origin(), 0f)
+    if (still) {
+        last = value
+        val shown = if (open) 1f else 0f
+        if (crossing.shown != shown) crossing = Crossing(Passage.TASK, 1, Offset.Unspecified, shown)
+    } else if (open && !crossing.opening && crossing.shown == 0f) {
+        crossing = Crossing(Passage.TASK, 1, finger.origin(), 0f)
+    }
     val now = crossing
     if (now.opening != open) now.opening = open
-    LaunchedEffect(now, open) {
+    if (!still) LaunchedEffect(now, open) {
         if (open && now.shown == 0f) composed()
         if (last != null) now.play(scenery)
         if (!open) last = null
@@ -171,10 +189,11 @@ fun <T : Any> Rising(value: T?, content: @Composable (T) -> Unit) {
     // Always there, so the place of the finger can be told before the task itself exists.
     Box(Modifier.fillMaxSize().then(finger.modifier)) {
         last?.let {
+            val scene = if (still) Modifier else Modifier.graphicsLayer()
+                .drawWithContent { lying(scenery, now) { this@drawWithContent.drawContent() } }
+                .graphicsLayer { picture(now.shown < 1f) }
             Box(
-                Modifier.fillMaxSize().then(if (open) Modifier else Modifier.gone())
-                    .graphicsLayer().drawWithContent { lying(scenery, now) { this@drawWithContent.drawContent() } }
-                    .graphicsLayer { picture(now.shown < 1f) },
+                Modifier.fillMaxSize().then(if (open) Modifier else Modifier.gone()).then(scene),
             ) { content(it) }
         }
     }

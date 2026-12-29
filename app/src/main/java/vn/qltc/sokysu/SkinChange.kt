@@ -49,9 +49,9 @@ class SkinChange internal constructor(first: Skin) {
     val covered: Float get() = cover.value
     val opened: Float get() = open.value
 
-    internal suspend fun to(skin: Skin, from: Offset) {
+    internal suspend fun to(skin: Skin, from: Offset, still: Boolean = false) {
         if (skin == worn) return
-        if (!ValueAnimator.areAnimatorsEnabled()) { worn = skin; return }
+        if (still || !ValueAnimator.areAnimatorsEnabled()) { worn = skin; return }
         origin = from
         cover.snapTo(0f)
         open.snapTo(0f)
@@ -93,7 +93,8 @@ private val Skin.entrance: Entrance get() = when (this) { Skin.CLASSIC -> Classi
 fun rememberSkinChange(model: LedgerModel): SkinChange {
     val change = remember(model) { SkinChange(model.skin.value) }
     val touch = LocalTouch.current
-    LaunchedEffect(change) { model.skin.collect { change.to(it, touch.recent()) } }
+    val still = motionIsOff()
+    LaunchedEffect(change, still) { model.skin.collect { change.to(it, touch.recent(), still) } }
     return change
 }
 

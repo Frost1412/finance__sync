@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import vn.qltc.sokysu.motionIsOff
 
 private data class MoteSpec(val x: Float, val speed: Float, val phase: Float, val radiusDp: Float, val crimson: Boolean)
 
@@ -193,12 +194,15 @@ fun Modifier.foilShimmer(
 /** Lifts something into place once. It waits until the first frames are through, so the movement is seen from its beginning. */
 @Composable
 fun Modifier.metaphorEntrance(key: Any = Unit, delayMs: Int = 0, offsetYDp: Float = 18f): Modifier {
-    val shown = remember(key) { Animatable(0f) }
-    LaunchedEffect(key) {
+    val still = motionIsOff()
+    val shown = remember(key) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(key, still) {
+        if (still) { shown.snapTo(1f); return@LaunchedEffect }
+        if (shown.value == 1f) return@LaunchedEffect
         repeat(2) { withFrameNanos {} }
         shown.animateTo(1f, tween(300, delayMs, CubicBezierEasing(.05f, .7f, .1f, 1f)))
     }
-    return graphicsLayer {
+    return if (still) this else graphicsLayer {
         alpha = (shown.value * 1.6f).coerceAtMost(1f)
         translationY = (1 - shown.value) * offsetYDp * density
     }
@@ -209,6 +213,7 @@ fun Modifier.metaphorEntrance(key: Any = Unit, delayMs: Int = 0, offsetYDp: Floa
  */
 @Composable
 fun RouteSlashEffect(routeKey: String, modifier: Modifier = Modifier) {
+    if (motionIsOff()) return
     val sweep = remember { Animatable(1.3f) }
     LaunchedEffect(routeKey) {
         sweep.snapTo(-0.3f)

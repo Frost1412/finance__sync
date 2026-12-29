@@ -58,9 +58,6 @@ class Crossing internal constructor(val kind: Passage, val way: Int, val origin:
 interface Scenery {
     fun pace(kind: Passage, opening: Boolean): FiniteAnimationSpec<Float>
 
-    /** Whether going this [way] takes the old page off the new one, instead of laying the new one over it. */
-    fun lifts(way: Int): Boolean = false
-
     /** Draws the upper page and whatever runs along its edge. */
     fun DrawScope.above(crossing: Crossing, page: DrawScope.() -> Unit)
 

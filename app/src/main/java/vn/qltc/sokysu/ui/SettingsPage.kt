@@ -60,6 +60,7 @@ import vn.qltc.sokysu.ReportPdf
 import vn.qltc.sokysu.Skin
 import vn.qltc.sokysu.Snapshot
 import vn.qltc.sokysu.SyncState
+import vn.qltc.sokysu.appMotion
 import vn.qltc.sokysu.data.Backup
 import vn.qltc.sokysu.data.Connection
 import vn.qltc.sokysu.data.FAILED
@@ -126,6 +127,7 @@ private fun Topic.explained(s: AppStrings): List<Pair<String?, String>> = when (
     Topic.GENERAL -> listOf(
         s.languageTitle to s.languageHint,
         s.pick("Kiểu giao diện", "Skin") to s.pick("Đổi cách trình bày của app và widget. Sổ và thiết lập giữ nguyên.", "Changes how the app and its widget look. Your ledger and settings stay the same."),
+        s.reduceMotionTitle to s.reduceMotionHint,
         s.pick("Nhắc chốt sổ", "Evening reminder") to s.pick("Một thông báo mỗi tối nếu bạn chưa chốt sổ hoặc có hóa đơn sắp đến hạn. Không hiện số tiền trên màn hình khóa.",
             "One notification each evening if today is open or a bill is due soon. No amounts on the lock screen."),
         s.pick("Widget", "Widget") to s.pick("Xem hôm nay còn chi được bao nhiêu và ghi một khoản chỉ bằng một chạm. Widget luôn dùng sổ thật, không dùng sổ mẫu.",
@@ -148,6 +150,12 @@ private fun LazyListScope.general(lang: AppLang, act: SettingsActions, s: AppStr
     item("language") { Setting(s.languageTitle) { SlantChoice(AppLang.entries.map { it to it.nativeName }, lang, act.language) } }
     item("skin") { Setting(s.pick("Kiểu giao diện", "Skin")) { SlantChoice(Skin.entries.map { it to it.title(s) }, Skin.CLASSIC, act.skin) } }
     item("numbers") { Setting(s.pick("Cách viết số", "Number format")) { SlantChoice(listOf(NumberStyle.DOTS to "1.234,56", NumberStyle.COMMAS to "1,234.56"), act.numbers, act.setNumbers) } }
+    item("motion") {
+        val motion = appMotion()
+        Setting(s.reduceMotionTitle) {
+            SlantChoice(listOf(false to s.pick("Tắt", "Off"), true to s.pick("Bật", "On")), motion.reduced, motion::setReducedMotion)
+        }
+    }
     item("reminder") { ReminderPanel() }
     item("lock") { LockPanel() }
     item("widget") { WidgetPanel() }

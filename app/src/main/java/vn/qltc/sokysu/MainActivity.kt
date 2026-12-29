@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
@@ -89,13 +88,14 @@ class MainActivity : ComponentActivity() {
         Reminder.schedule(this)
         RateSync.schedule(this)
         LedgerWidget.watch(this)
+        val motion = AppMotion(this)
         // A restored activity still carries the intent it was first opened with.
         if (savedInstanceState == null) {
             model.request(intent)
             // Whoever comes for one thing, from the widget or a reminder, is taken straight to it.
-            if (model.request.value == null && ValueAnimator.areAnimatorsEnabled()) model.opening = true
+            if (model.request.value == null && motion.scaleFactor > 0f && ValueAnimator.areAnimatorsEnabled()) model.opening = true
         }
-        setContent {
+        setMotionContent(motion) {
             val change = rememberSkinChange(model)
             val skin = change.worn
             LaunchedEffect(skin) { if (skin != dressed) systemBars(skin) }

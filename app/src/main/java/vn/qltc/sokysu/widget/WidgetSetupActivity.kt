@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +20,7 @@ import kotlinx.coroutines.withContext
 import vn.qltc.sokysu.AppLock
 import vn.qltc.sokysu.Gate
 import vn.qltc.sokysu.Skin
+import vn.qltc.sokysu.setMotionContent
 import vn.qltc.sokysu.khoi.LockCover
 import vn.qltc.sokysu.khoi.ef.EfStrings
 import vn.qltc.sokysu.khoi.ef.EfTheme
@@ -51,7 +51,7 @@ class WidgetSetupActivity : ComponentActivity() {
         gate = Gate(this)
         secure()
         val size = shownSize(manager.getAppWidgetOptions(id), kind.sizes)
-        setContent {
+        setMotionContent {
             val lang = remember { AppLang.saved(this) }
             val data by produceState<WidgetData?>(null) { value = withContext(Dispatchers.IO) { LedgerWidget.widgetData(applicationContext) } }
             LockedApp(gate, ::secure, { LockCover(it) }) {

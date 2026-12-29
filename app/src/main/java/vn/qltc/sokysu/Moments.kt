@@ -89,6 +89,12 @@ class Rolling internal constructor(start: Double) {
         to = next
         clock.animateTo(1f, tween(ROLL, easing = LinearEasing))
     }
+
+    internal suspend fun jump(next: Double) {
+        from = next
+        to = next
+        clock.snapTo(1f)
+    }
 }
 
 private const val ROLL = 1_250
@@ -99,7 +105,13 @@ fun rememberRolling(key: String, value: Double): Rolling {
     val moments = LocalMoments.current ?: return remember(value) { Rolling(value) }
     val rolling = remember(moments, key) { Rolling(moments.figures[key] ?: value) }
     val covered = moments.covered
-    LaunchedEffect(rolling, value, covered) {
+    val still = motionIsOff()
+    LaunchedEffect(rolling, value, covered, still) {
+        if (still) {
+            rolling.jump(value)
+            moments.figures[key] = value
+            return@LaunchedEffect
+        }
         if (covered) return@LaunchedEffect
         if (rolling.value != value) {
             // The page is still landing, or the form still sinking.
@@ -222,18 +234,27 @@ class Ignition internal constructor() {
 @Composable
 fun rememberIgnition(ready: Boolean, catch: () -> Unit): Ignition {
     val ignition = remember { Ignition() }
-    LaunchedEffect(ready) {
+    val still = motionIsOff()
+    LaunchedEffect(ready, still) {
         if (!ready || ignition.caught) return@LaunchedEffect
         // Long enough to read the old number once the page has landed.
-        delay(700)
+        if (!still) delay(700)
         ignition.caught = true
         catch()
     }
     // Apart from the wait above, so that nothing that changes on the page can cut the flame off halfway.
-    LaunchedEffect(ignition.caught) {
-        if (ignition.caught) ignition.warm.animateTo(1f, spring(dampingRatio = .4f, stiffness = Spring.StiffnessLow))
+    LaunchedEffect(ignition.caught, still) {
+        if (ignition.caught) {
+            if (still) ignition.warm.snapTo(1f)
+            else ignition.warm.animateTo(1f, spring(dampingRatio = .4f, stiffness = Spring.StiffnessLow))
+        }
     }
-    LaunchedEffect(ignition.caught) { if (ignition.caught) ignition.sparks.animateTo(1f, tween(1_100, easing = LinearEasing)) }
+    LaunchedEffect(ignition.caught, still) {
+        if (ignition.caught) {
+            if (still) ignition.sparks.snapTo(1f)
+            else ignition.sparks.animateTo(1f, tween(1_100, easing = LinearEasing))
+        }
+    }
     return ignition
 }
 

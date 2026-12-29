@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import vn.qltc.sokysu.LocalAppMotion
 import vn.qltc.sokysu.LocalScenery
 import vn.qltc.sokysu.R
 import vn.qltc.sokysu.khoi.BlockScenery
@@ -50,7 +51,8 @@ fun EfTheme(dark: Boolean, strings: EfStrings = EfStrings.Vietnamese, content: @
         still = animationsOff()
         onPauseOrDispose {}
     }
-    CompositionLocalProvider(LocalEfMotion provides if (still) EfMotion.Still else EfMotion.Normal, LocalEfStrings provides strings, LocalScenery provides BlockScenery) {
+    val motion = if (LocalAppMotion.current?.let { it.scaleFactor == 0f } ?: still) EfMotion.Still else EfMotion.Normal
+    CompositionLocalProvider(LocalEfMotion provides motion, LocalEfStrings provides strings, LocalScenery provides BlockScenery) {
         EfSurface(dark, content)
     }
 }

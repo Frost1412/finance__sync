@@ -1,6 +1,5 @@
 package vn.qltc.sokysu.ui
 
-import android.graphics.Matrix
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
@@ -11,17 +10,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -43,29 +39,42 @@ import vn.qltc.sokysu.span
 import vn.qltc.sokysu.sparks
 
 /**
- * The painted ledger is a book: its tabs are leaves that turn around the spine on the left. What is opened from a page appears
- * inside a brass ring that widens around the finger, and a task grows out of the seal as a diamond with a carmine rim.
+ * Tabs glide in with a narrow edge of light. Details open inside a brass ring, and tasks grow out of the carmine seal.
  */
 object ClassicScenery : Scenery {
-    private val turn = CubicBezierEasing(.4f, .06f, .2f, 1f)
+    private val glide = CubicBezierEasing(.2f, .65f, .25f, 1f)
     private val widen = CubicBezierEasing(.35f, 0f, .15f, 1f)
     /** Without a long end, or a tiny ring would linger where it closed. */
     private val narrow = CubicBezierEasing(.4f, 0f, .5f, 1f)
 
     override fun pace(kind: Passage, opening: Boolean) = when (kind) {
-        Passage.BESIDE -> tween<Float>(480, easing = turn)
-        Passage.WITHIN -> if (opening) tween(460, easing = widen) else tween(340, easing = narrow)
+        Passage.BESIDE -> tween<Float>(260, easing = glide)
+        Passage.WITHIN -> if (opening) tween(340, easing = widen) else tween(240, easing = narrow)
         Passage.TASK -> if (opening) tween(480, easing = widen) else tween(340, easing = narrow)
-        Passage.RENEWED -> tween(420, easing = widen)
+        Passage.RENEWED -> tween(280, easing = glide)
     }
-
-    /** Onwards the leaf that was read is turned away, back it is laid down again. */
-    override fun lifts(way: Int) = way > 0
 
     override fun DrawScope.above(crossing: Crossing, page: DrawScope.() -> Unit) {
         val shown = crossing.shown
         when (crossing.kind) {
-            Passage.BESIDE -> leaf(shown, page)
+            Passage.BESIDE -> {
+                val fromRight = crossing.way > 0
+                val edge = size.width * if (fromRight) 1f - shown else shown
+                val drift = crossing.way * (1f - shown) * 14.dp.toPx()
+                clipRect(left = if (fromRight) edge else 0f, right = if (fromRight) size.width else edge) {
+                    translate(left = drift) { page() }
+                }
+                val light = sin(PI * shown).toFloat()
+                val gleam = 13.dp.toPx()
+                clipRect {
+                    translate(left = edge - gleam) {
+                        scale(2 * gleam / size.width, 1f, Offset.Zero) {
+                            drawRect(if (fromRight) washRight else washLeft, alpha = .35f * light)
+                        }
+                    }
+                    drawLine(AntiqueBright, Offset(edge, 0f), Offset(edge, size.height), 1.dp.toPx(), alpha = .58f * light)
+                }
+            }
             Passage.WITHIN -> {
                 val middle = crossing.origin.orElse(center)
                 val radius = ring(middle, shown)
@@ -91,11 +100,11 @@ object ClassicScenery : Scenery {
         val shown = crossing.shown
         when (crossing.kind) {
             Passage.BESIDE -> {
-                val edge = edge(shown)
-                clipRect(edge, 0f, size.width + 1, size.height) {
-                    // The lower leaf lies still; only the shadow of the other one passes over it.
-                    page()
-                    translate(edge) { scale(90.dp.toPx() / size.width, 1f, Offset.Zero) { drawRect(SHADE, alpha = .8f * sin(PI * shown).toFloat()) } }
+                val fromRight = crossing.way > 0
+                val edge = size.width * if (fromRight) 1f - shown else shown
+                clipRect(left = if (fromRight) 0f else edge, right = if (fromRight) edge else size.width) {
+                    translate(left = -crossing.way * shown * 9.dp.toPx()) { page() }
+                    drawRect(InkDeep, alpha = .24f * shown)
                 }
             }
             Passage.WITHIN -> {
@@ -110,63 +119,16 @@ object ClassicScenery : Scenery {
         }
     }
 
-    /** The same leaf in small: it swings in on its hinge. */
     override fun turning(way: Float, done: () -> Float) = Modifier.graphicsLayer {
         val rest = 1 - done()
         alpha = 1 - rest * rest
-        if (way == 0f || rest == 0f) return@graphicsLayer
-        transformOrigin = TransformOrigin(if (way > 0) 1f else 0f, .5f)
-        cameraDistance = 14f
-        rotationY = way * -38 * rest
-        translationX = way * rest * 18 * density
+        translationX = way * rest * 16 * density
     }
 
     private fun DrawScope.ring(middle: Offset, shown: Float) = (middle.reachIn(size) + 24.dp.toPx()) * shown
 
-    /** How far the leaf leans towards the reader, as a factor on what is drawn at its edge. */
-    private fun DrawScope.near(shown: Float) = 5f / (5f - sin((1 - shown) * PI / 2).toFloat())
-
-    /** Where the free edge of a turning leaf stands. */
-    private fun DrawScope.edge(shown: Float) = size.width * cos((1 - shown) * PI / 2).toFloat() * near(shown)
-
-    private fun DrawScope.leaf(shown: Float, page: DrawScope.() -> Unit) {
-        val edge = edge(shown)
-        if (edge < 1f) return
-        val grown = size.height * (near(shown) - 1) / 2
-        val height = sin(PI * shown).toFloat()
-        drawIntoCanvas { canvas ->
-            val matrix = Matrix().apply {
-                setPolyToPoly(
-                    floatArrayOf(0f, 0f, size.width, 0f, size.width, size.height, 0f, size.height), 0,
-                    floatArrayOf(0f, 0f, edge, -grown, edge, size.height + grown, 0f, size.height), 0, 4,
-                )
-            }
-            canvas.save()
-            canvas.nativeCanvas.concat(matrix)
-            drawRect(Panel, alpha = (height * 1.5f).coerceAtMost(.96f))
-            page()
-            // The light falls off towards the spine and catches the edge.
-            drawRect(SPINE, alpha = height * .85f)
-            drawRect(GLEAM, alpha = height * .32f)
-            canvas.restore()
-        }
-        val fade = (height * 4).coerceAtMost(1f)
-        val top = Offset(edge, -grown)
-        val foot = Offset(edge, size.height + grown)
-        drawLine(CarmineBright, top + Offset(2.5.dp.toPx(), 0f), foot + Offset(2.5.dp.toPx(), 0f), 4.dp.toPx(), alpha = .75f * fade)
-        drawLine(AntiqueBright, top, foot, 2.dp.toPx(), alpha = fade)
-        // Gold dust shaken off the edge.
-        repeat(14) { i ->
-            val drift = (i * .7549f + (1 - shown) * 1.4f) % 1f
-            val at = Offset(edge + (6 + 58 * drift).dp.toPx() * height, size.height * ((i * .5698f) % 1f) + 26.dp.toPx() * (1 - shown))
-            drawDiamond(at, (1.4f + i % 3).dp.toPx() * (1 - drift * .6f), if (i % 4 == 0) CarmineBright else AntiqueBright.copy(alpha = fade * (1 - drift)))
-        }
-    }
-
-    // A gradient always spans the whole page, whatever is drawn with it; a narrower one is the whole page squeezed.
-    private val SPINE = Brush.horizontalGradient(0f to InkDeep, .7f to InkDeep.copy(alpha = .35f), 1f to Color.Transparent)
-    private val GLEAM = Brush.horizontalGradient(.55f to AntiqueBright.copy(alpha = 0f), 1f to AntiqueBright)
-    private val SHADE = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent))
+    private val washRight = Brush.horizontalGradient(0f to Color.Transparent, .5f to AntiqueBright, 1f to Color.Transparent)
+    private val washLeft = Brush.horizontalGradient(0f to Color.Transparent, .5f to CarmineBright, 1f to Color.Transparent)
     private val FOIL = Brush.verticalGradient(listOf(AntiqueBright.copy(alpha = 0f), AntiqueBright))
 }
 
