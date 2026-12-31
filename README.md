@@ -39,8 +39,9 @@ Tụi mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo,
 ## Giao diện & tính năng hiện có
 
 - **Hai kiểu giao diện:** **Cổ điển** (mặc định, luôn tối) và **Khối** (sáng hoặc tối theo máy). Hai kiểu có cùng tính năng và dùng chung một sổ; widget cũng đổi theo. Đổi trong **Cài đặt → Kiểu giao diện**.
-- **Màn mở app & chuyển động:** Khi mở app, mỗi kiểu có màn chào riêng theo buổi trong ngày, chạm là bỏ qua; mở từ widget hoặc thông báo thì vào thẳng trang cần. Ghi một khoản chi thì con số chạy tới mức mới kèm số tiền vừa trừ, vạch trên thẻ trả trước vỡ ra, và chốt sổ thì ngọn lửa bùng lên. Nếu máy tắt hiệu ứng động, app không phát màn chào.
-- **Chuyển cảnh riêng cho từng kiểu:** Ở **Cổ điển**, các tab trượt ngang theo một vệt sáng mảnh, mở chi tiết thì một vòng đồng nở ra từ chỗ ngón tay chạm, còn màn ghi nhanh bung ra từ con dấu. Ở **Khối**, trang bị cắt thành từng hàng chạy như băng chuyền, trang chi tiết được đẩy vào sau một thanh vàng chéo, còn màn ghi nhanh dựng lên từng cột. Đổi giữa hai kiểu cũng có cảnh riêng cho mỗi chiều. Bật **Giảm chuyển động** trong **Cài đặt → Chung** để tắt hiệu ứng ở cả hai kiểu.
+- **Màn mở app & chuyển động:** Khi mở app, mỗi kiểu có màn chào riêng theo buổi trong ngày, chạm là bỏ qua; mở từ widget hoặc thông báo thì vào thẳng trang cần. Ghi một khoản chi thì con số chạy tới mức mới kèm số tiền vừa trừ, vạch trên thẻ trả trước vỡ ra, và chốt sổ thì ngọn lửa bùng lên. Nếu máy tắt hiệu ứng động hoặc bạn bật **Giảm chuyển động**, app không phát màn chào.
+- **Chuyển cảnh riêng cho từng kiểu:** Ở **Cổ điển**, các tab trượt ngang theo một vệt sáng mảnh, mở chi tiết thì một vòng đồng nở ra từ chỗ ngón tay chạm, còn màn ghi nhanh bung ra từ con dấu. Ở **Khối**, trang bị cắt thành từng hàng chạy như băng chuyền, trang chi tiết được đẩy vào sau một thanh vàng chéo, còn màn ghi nhanh dựng lên từng cột. Đổi giữa hai kiểu cũng có cảnh riêng cho mỗi chiều.
+- **Giảm chuyển động:** Mặc định tắt, bật trong **Cài đặt → Chung**. Khi bật, app bỏ hiệu ứng lúc mở app, chuyển màn và cập nhật số liệu ở cả hai kiểu; cuộn trang vẫn như bình thường.
 - **Hướng dẫn lần đầu:** Khoảng một phút, mỗi màn một câu hỏi: ngôn ngữ, điều bạn cần, loại tiền, hạn mức tháng, cách trả, giờ nhắc, rồi ghi thử khoản đầu tiên. Màn nào cũng quay lại hoặc bỏ qua được, tắt app giữa chừng thì mở lại đúng bước đó, và hạn mức chỉ được lưu khi kết thúc. Người đã có sổ không gặp màn này; muốn xem lại thì vào **Cài đặt → Xem lại hướng dẫn**.
 - **Hôm nay:** Một con số chính là số tiền hôm nay còn chi được, tính từ hạn mức tháng chia đều cho những ngày còn lại. Bên dưới là chuỗi chốt sổ và ba mục: **Gần đây**, **Khoản quen** để ghi lại bằng một chạm, và **Đáng chú ý**.
 - **Ghi nhanh:** Bàn phím số lớn, chạm danh mục, lưu. Thời gian mặc định là **Bây giờ**, đổi sang hôm qua hoặc giờ khác ngay dưới số tiền; nút cạnh số tiền đổi loại tiền tệ. Cách trả nằm sát nút Lưu: thẻ của bạn, tiền mặt, chuyển khoản, ví điện tử hoặc thẻ ngân hàng. App đoán sẵn cách trả và danh mục từ những lần trước, có nút hoàn tác ngay sau khi lưu. Tiền Việt có phím `000`.
@@ -57,7 +58,7 @@ Tụi mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo,
 - **Mục tiêu tháng:** Hạn mức cho cả tháng và cho từng danh mục, với ba mức gợi ý lấy từ chính các tháng trước của bạn.
 - **Phân tích:** Xem theo 7 ngày, tháng hoặc năm và lùi về kỳ cũ. Gồm so sánh với **cùng kỳ** (tháng đang dở chỉ so với đúng số ngày đó của tháng trước), đường tổng dồn so với hạn mức, dự báo cuối tháng, lịch chi tiêu, danh mục tăng giảm, nơi chi nhiều nhất, thứ tốn nhất trong tuần, khoản định kỳ tự nhận ra và khoản lớn khác thường. Chạm vào danh mục hay nơi chi để mở đúng các giao dịch phía sau con số. Có thể chuyển giữa **Phần mình chi** và **Tổng hóa đơn**, lọc theo thẻ hay cách trả, hoặc bỏ một danh mục ra khỏi phép tính.
 - **Nhật ký giao dịch:** Tìm theo nơi chi, ghi chú, thẻ (không cần gõ dấu), lọc theo danh mục hoặc các khoản **Cần xử lý**. Sửa, ghi nhận hoàn tiền (có kiểm tra số dư còn có thể hoàn), hủy hoặc xóa mềm giao dịch. Chia đều hoặc chia tùy chỉnh cho một hóa đơn hay cả ngày (cùng tiền tệ), kèm nút copy tóm tắt để gửi cho bạn bè.
-- **Chín kiểu widget:** Đặt bao nhiêu cái cũng được, thêm từ **Cài đặt → Widget màn hình chính** hoặc từ danh sách widget của máy. Bạn chọn hiện hay ẩn số tiền cho mọi widget. Ở kiểu **Khối**, mỗi widget còn có cài đặt riêng trong **Cài đặt → Sửa widget đang đặt**: hiện con số nào, bật tắt từng phần, chọn và kéo để xếp thẻ, khoản để dành hay danh mục, chọn nút ở chân. Widget chỉ vẽ lại khi dữ liệu đổi và khi sang ngày mới, không đánh thức máy.
+- **Chín kiểu widget:** Đặt bao nhiêu cái cũng được, thêm từ **Cài đặt → Widget màn hình chính** hoặc từ danh sách widget của máy. Bạn chọn hiện hay ẩn số tiền cho mọi widget. Ở kiểu **Khối**, mỗi widget còn có cài đặt riêng trong **Cài đặt → Sửa widget đang đặt**: hiện con số nào, bật tắt từng phần, chọn và kéo để xếp thẻ, khoản để dành hay danh mục, chọn nút ở chân. Trên máy Honor, widget kiểu Khối thu nhỏ được còn một ô và khi đó chỉ giữ con số chính. Widget chỉ vẽ lại khi dữ liệu đổi và khi sang ngày mới, không đánh thức máy.
 
   | Widget | Hiện gì |
   | --- | --- |
@@ -235,9 +236,10 @@ app/                Ứng dụng Android (Kotlin, Jetpack Compose, Material 3, R
       Rates.kt      Tỷ giá, hiển thị song song và phép quy đổi chính xác
     ui/             Kiểu Cổ điển: hệ thống thiết kế Fantasy HUD (Design.kt), màn hình, biểu đồ, form
     khoi/           Kiểu Khối: màn hình và widget riêng, component trong khoi/ef
+    AppMotion.kt    Công tắc Giảm chuyển động, theo cả thiết lập hiệu ứng của máy
     Skin.kt         Khai báo các kiểu giao diện
     SkinChange.kt   Cảnh đổi từ kiểu này sang kiểu kia
-    widget/         Chín kiểu widget (WidgetKind.kt liệt kê, WidgetData.kt tính, WidgetSetup.kt giữ cài đặt của từng cái, MoreViews.kt vẽ)
+    widget/         Chín kiểu widget (WidgetKind.kt liệt kê, WidgetData.kt tính, WidgetSetup.kt giữ cài đặt của từng cái, MoreViews.kt vẽ, HonorLauncher.kt lo phần riêng của máy Honor)
     AppLock.kt      Khóa bằng vân tay, khuôn mặt hoặc mã khóa của máy
     Moments.kt      Số chạy, tiền trừ, vạch vỡ và ngọn lửa, dùng chung cho hai kiểu
     Opening.kt      Nhịp của màn mở app và lời chào theo buổi
@@ -276,7 +278,12 @@ Lệnh build tạo `app/build/outputs/apk/release/app-release-unsigned.apk`, đ�
 
 ### Phát hành tự động
 
-Workflow [Release](.github/workflows/release.yml) chạy tay từ nhánh `main` (**Actions → Release → Run workflow**, nhập số phiên bản). Nó tăng phiên bản, chạy test và lint, build, ký APK, so khóa ký với bản phát hành trước, gắn tag và tạo Release kèm SHA-256 và `mapping.txt.gz`. Cần đặt trước hai secret trong environment `release` (**Settings → Environments**, chỉ cho phép nhánh `main`): `RELEASE_KEYSTORE_BASE64` (tệp keystore `.p12` mã hóa base64) và `RELEASE_KEYSTORE_PASSWORD`. Khóa chỉ có mặt ở bước ký, tách khỏi máy chạy Gradle.
+Có hai workflow:
+
+- [Auto APK](.github/workflows/auto-apk.yml) tự chạy mỗi khi `main` nhận thay đổi về mã và phát hành một bản vá mới (ví dụ `1.7.2` → `1.7.3`). Thay đổi chỉ gồm tệp `.md`, `LICENSE` hoặc thư mục `docs/` thì không tạo bản mới.
+- [Release](.github/workflows/release.yml) chạy tay từ nhánh `main` (**Actions → Release → Run workflow**), dùng khi muốn tự chọn số phiên bản, chẳng hạn `1.8.0`.
+
+Cả hai đều tăng phiên bản, chạy test và lint, build, ký APK, so khóa ký với bản phát hành trước, gắn tag và tạo Release kèm SHA-256 và `mapping.txt.gz`. Sau mỗi lần phát hành, `main` có thêm một commit `Release v…`, nên hãy pull trước khi làm tiếp. Cần đặt trước hai secret trong environment `release` (**Settings → Environments**, chỉ cho phép nhánh `main`): `RELEASE_KEYSTORE_BASE64` (tệp keystore `.p12` mã hóa base64) và `RELEASE_KEYSTORE_PASSWORD`. Khóa chỉ có mặt ở bước ký, tách khỏi máy chạy Gradle.
 
 ---
 
