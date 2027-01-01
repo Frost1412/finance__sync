@@ -285,232 +285,315 @@ function setupLedger() {
   }
 }
 
+/** Colours of the app's logo on paper. */
+const LOOK = {
+  font: 'Be Vietnam Pro', canvas: '#F4EFE3', card: '#FFFFFF', stripe: '#FAF7EF', line: '#E8E0CE',
+  pine: '#12382F', mint: '#A3DBC2', cream: '#F9F1D9', gold: '#FFD686', ink: '#22302B', muted: '#7C857E',
+  leaf: '#2F7D62', leafPale: '#E9F5EE', brick: '#B3402F', brickPale: '#FBECE8',
+};
+const DASHBOARD = 'Tổng quan';
+const DASH_UNITS = ['EUR', 'VND', 'USD'];
+
+/** Width and explanation of every column. The titles themselves are what the script and the app go by. */
+const COLUMNS = {
+  Transactions: {
+    id: [155, 'Mã riêng của giao dịch. Khi tự thêm dòng, hãy gõ một mã chưa dùng; dòng không có mã sẽ bị bỏ qua.'],
+    date: [104, 'Ngày, dạng 2026-12-31'], time: [70, 'Giờ, dạng 18:30'], amount: [120, 'Số tiền, luôn là số dương'], currency: [82, 'Loại tiền, ví dụ EUR'],
+    merchant: [220, 'Nơi giao dịch'], card_raw: [150, 'Tên thẻ như điện thoại gửi lên'], card_id: [120, 'Mã thẻ'], card_name: [150, 'Tên thẻ'],
+    location: [150, 'Địa điểm'], category: [125, 'Danh mục'],
+    tx_type: [100, 'EXPENSE: chi · REFUND: hoàn tiền · TOPUP: nạp thẻ · INCOME: tiền vào · VOID: đã hủy'],
+    note: [220, 'Ghi chú'], is_split: [84, 'TRUE nếu chia hóa đơn'], split_note: [170, 'Chia với ai'], my_share: [110, 'Phần của mình khi chia'],
+    deleted: [88, 'Đặt TRUE để xóa giao dịch này trên mọi máy'], refund_of: [130, 'Mã giao dịch được hoàn tiền'], sync_status: [100, 'Trạng thái đồng bộ'],
+    updated_at: [175, 'Script tự ghi, đừng sửa'], charged_amount: [130, 'Số tiền thẻ thật sự bị trừ'], charged_currency: [140, 'Loại tiền của thẻ'],
+  },
+  Cards: {
+    card_id: [140, 'Mã thẻ'], card_name: [180, 'Tên thẻ'], aliases: [240, 'Các tên khác của thẻ'], card_type: [110, 'Loại thẻ'],
+    initial_balance: [130, 'Số dư ban đầu'], currency: [90, 'Loại tiền'], color_hex: [100, 'Màu thẻ trong app'], updated_at: [175, 'Script tự ghi, đừng sửa'],
+  },
+  CardTopups: {
+    topup_id: [155, 'Mã lần nạp'], card_id: [140, 'Mã thẻ'], date: [104, 'Ngày, dạng 2026-12-31'], amount: [120, 'Số tiền'], currency: [90, 'Loại tiền'],
+    note: [240, 'Ghi chú'], adjustment: [105, 'TRUE nếu là chỉnh số dư'], voided: [84, 'TRUE nếu đã hủy'], updated_at: [175, 'Script tự ghi, đừng sửa'],
+  },
+};
+/** Only the script needs these. They are hidden, not gone: right-click the letters next to them to show them. */
+const TECHNICAL = ['card_raw', 'refund_of', 'sync_status', 'updated_at'];
+const LEFT = ['merchant', 'card_raw', 'card_name', 'location', 'note', 'split_note', 'aliases', 'id', 'card_id', 'topup_id', 'refund_of'];
+
+/** Amounts as people write them: no decimals for đồng, two for euros. Null for a column that holds no money. */
+function moneyFormat(key, record) {
+  if (!['amount', 'my_share', 'charged_amount', 'initial_balance'].includes(key)) return null;
+  const unit = key === 'charged_amount' ? record.charged_currency : record.currency;
+  const digits = /^[A-Z]{3}$/.test(unit || '') ? fractionDigits(unit) : 2;
+  return digits ? '#,##0.' + '0'.repeat(digits) : '#,##0';
+}
+
 function styleLedger(tables) {
   const sample = tables.Transactions;
   if (!sample || typeof sample.getParent !== 'function') return;
   const book = sample.getParent();
-  const theme = {
-    ink: '#172022',
-    inkDeep: '#0E1314',
-    panelAlt: '#1D282B',
-    gold: '#E5C37E',
-    jade: '#7ECAB2',
-    jadeBg: '#18332B',
-    jadeText: '#9CE3CC',
-    carmine: '#BA3C38',
-    roseBg: '#3A1E1E',
-    roseText: '#F09A97',
-    paper: '#F3E9D2',
-    border: '#323E40',
-    muted: '#9CA39B',
-  };
-
   // Remove default empty Sheet1 if present.
-  const defaultSheet = book.getSheetByName('Sheet1');
-  if (defaultSheet && defaultSheet.getLastRow() === 0 && book.getSheets().length > 1) {
-    book.deleteSheet(defaultSheet);
-  }
+  const blank = book.getSheetByName('Sheet1');
+  if (blank && blank.getLastRow() === 0 && book.getSheets().length > 1) book.deleteSheet(blank);
 
-  const widths = {
-    Transactions: [155, 102, 68, 105, 80, 215, 150, 120, 130, 160, 115, 92, 220, 72, 180, 100, 74, 120, 96, 175, 130, 110],
-    Cards: [140, 160, 230, 105, 125, 85, 95, 175],
-    CardTopups: [145, 135, 105, 115, 85, 240, 95, 76, 175],
-  };
-  const tabColors = {Transactions: theme.jade, Cards: theme.gold, CardTopups: theme.carmine};
+  const tabs = {Transactions: LOOK.leaf, Cards: LOOK.gold, CardTopups: LOOK.mint};
+  Object.keys(SCHEMA).forEach((name) => styleTable(tables[name], name, tabs[name]));
+  const inactive = {Transactions: '=OR($Q2=TRUE,$L2="VOID")', CardTopups: '=$H2=TRUE'};
+  Object.keys(inactive).forEach((name) => {
+    const body = [tables[name].getRange(2, 1, tables[name].getMaxRows() - 1, SCHEMA[name].length)];
+    const rules = [SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(inactive[name])
+      .setBackground(LOOK.brickPale).setFontColor(LOOK.muted).setStrikethrough(true).setRanges(body).build()];
+    if (name === 'Transactions') {
+      rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=OR($L2="REFUND",$L2="TOPUP",$L2="INCOME")')
+        .setBackground(LOOK.leafPale).setFontColor(LOOK.leaf).setRanges(body).build());
+    }
+    tables[name].setConditionalFormatRules(rules);
+  });
+  drawDashboard(book);
+}
 
-  Object.keys(SCHEMA).forEach((name) => {
-    const sheet = tables[name];
-    const cols = SCHEMA[name].length;
-    const maxRows = Math.max(sheet.getMaxRows(), 200);
-    if (sheet.getMaxRows() < 200) sheet.insertRowsAfter(sheet.getMaxRows(), 200 - sheet.getMaxRows());
-    sheet.setTabColor(tabColors[name] || theme.gold);
-    sheet.setFrozenRows(1);
-    sheet.setRowHeight(1, 38);
-    if (maxRows > 1) sheet.setRowHeights(2, Math.min(maxRows - 1, 199), 26);
+function styleTable(sheet, name, tab) {
+  const columns = SCHEMA[name];
+  if (sheet.getMaxRows() < 200) sheet.insertRowsAfter(sheet.getMaxRows(), 200 - sheet.getMaxRows());
+  const height = sheet.getMaxRows();
+  sheet.setTabColor(tab).setFrozenRows(1);
+  sheet.setHiddenGridlines(true);
+  sheet.setRowHeight(1, 40);
+  sheet.setRowHeights(2, height - 1, 28);
 
-    // Header styling
-    sheet.getRange(1, 1, 1, cols)
-      .setBackground(theme.inkDeep)
-      .setFontColor(theme.gold)
-      .setFontWeight('bold')
-      .setFontSize(10)
-      .setVerticalAlignment('middle')
-      .setHorizontalAlignment('center')
-      .setWrap(true)
-      .setBorder(true, true, true, true, true, false, theme.gold, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+  sheet.getBandings().forEach((banding) => banding.remove());
+  const whole = sheet.getRange(1, 1, height, columns.length);
+  whole.applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false)
+    .setHeaderRowColor(LOOK.pine).setFirstRowColor(LOOK.card).setSecondRowColor(LOOK.stripe);
+  whole.setBackground(null).setBorder(false, false, false, false, false, false)
+    .setFontFamily(LOOK.font).setFontSize(10).setVerticalAlignment('middle');
 
-    // Dark obsidian body styling
-    const body = sheet.getRange(2, 1, Math.min(maxRows - 1, 199), cols);
-    body.setFontColor(theme.paper)
-      .setVerticalAlignment('middle')
-      .setFontSize(10)
-      .setBorder(false, true, true, true, true, true, theme.border, SpreadsheetApp.BorderStyle.SOLID);
+  sheet.getRange(1, 1, 1, columns.length)
+    .setFontColor(LOOK.cream).setFontWeight('bold').setHorizontalAlignment('center').setWrap(true)
+    .setNotes([columns.map((key) => COLUMNS[name][key][1])]);
+  sheet.getRange(2, 1, height - 1, columns.length).setFontColor(LOOK.ink).setFontWeight('normal')
+    .setBorder(null, null, true, null, null, true, LOOK.line, SpreadsheetApp.BorderStyle.SOLID);
 
-    // Column widths
-    widths[name].forEach((px, i) => sheet.setColumnWidth(i + 1, px));
-
-    // Alternating dark obsidian row banding
-    sheet.getBandings().forEach((b) => b.remove());
-    sheet.getRange(1, 1, Math.min(maxRows, 200), cols)
-      .applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false)
-      .setHeaderRowColor(theme.inkDeep)
-      .setFirstRowColor(theme.ink)
-      .setSecondRowColor(theme.panelAlt);
-
-    // Auto-filter on row 1
-    if (!sheet.getFilter()) sheet.getRange(1, 1, Math.min(maxRows, 200), cols).createFilter();
+  const stored = records(sheet, name);
+  const count = sheet.getLastRow() - 1;
+  columns.forEach((key, i) => {
+    const body = sheet.getRange(2, i + 1, height - 1, 1);
+    const money = moneyFormat(key, {}) !== null;
+    sheet.setColumnWidth(i + 1, COLUMNS[name][key][0]);
+    body.setHorizontalAlignment(money ? 'right' : LEFT.includes(key) ? 'left' : 'center');
+    if (money) {
+      body.setFontWeight(key === 'amount' ? 'bold' : 'normal');
+      if (count > 0) {
+        const formats = Array.from({length: count}, () => [moneyFormat(key, {})]);
+        stored.forEach((record) => { formats[record._sheet_row - 2] = [moneyFormat(key, record)]; });
+        sheet.getRange(2, i + 1, count, 1).setNumberFormats(formats);
+      }
+    }
+    if (TECHNICAL.includes(key)) {
+      body.setFontColor(LOOK.muted);
+      sheet.hideColumns(i + 1);
+    }
   });
 
-  // Alignment & number polish on Transactions
-  const tx = tables.Transactions;
-  const txRows = Math.min(Math.max(tx.getMaxRows(), 200) - 1, 199);
-  tx.getRange(2, 2, txRows, 2).setHorizontalAlignment('center');
-  tx.getRange(2, 4, txRows, 1).setHorizontalAlignment('right').setNumberFormat('#,##0.##');
-  tx.getRange(2, 5, txRows, 1).setHorizontalAlignment('center');
-  tx.getRange(2, 12, txRows, 1).setHorizontalAlignment('center');
-  tx.getRange(2, 14, txRows, 1).setHorizontalAlignment('center');
-  tx.getRange(2, 16, txRows, 1).setHorizontalAlignment('right').setNumberFormat('#,##0.##');
-  tx.getRange(2, 17, txRows, 1).setHorizontalAlignment('center');
-  tx.getRange(2, 19, txRows, 1).setHorizontalAlignment('center');
-  tx.getRange(2, 21, txRows, 1).setHorizontalAlignment('right').setNumberFormat('#,##0.##');
-  tx.getRange(2, 22, txRows, 1).setHorizontalAlignment('center');
+  // A filter that somebody has set stays, unless it is from when only the first 200 rows were covered.
+  const filter = sheet.getFilter();
+  if (filter && filter.getRange().getNumRows() < height) filter.remove();
+  if (!sheet.getFilter()) whole.createFilter();
+}
 
-  // Conditional formatting on Transactions
-  const fullTxRange = tx.getRange(2, 1, txRows, SCHEMA.Transactions.length);
-  tx.setConditionalFormatRules([
-    SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=OR($Q2=TRUE,$L2="VOID")')
-      .setBackground(theme.roseBg)
-      .setFontColor(theme.muted)
-      .setStrikethrough(true)
-      .setRanges([fullTxRange])
-      .build(),
-    SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=OR($L2="REFUND",$L2="TOPUP",$L2="INCOME")')
-      .setBackground(theme.jadeBg)
-      .setFontColor(theme.jadeText)
-      .setRanges([fullTxRange])
-      .build(),
-  ]);
+/** What was spent or came in, by currency and between two days written as 2026-12-31. Each argument is a piece of a formula. */
+function sumFormula(kind, unit, from, to, more) {
+  const col = (letter) => `Transactions!$${letter}$2:$${letter}`;
+  const day = `TEXT(${col('B')},"yyyy-mm-dd")`;
+  return `SUMPRODUCT((${col('L')}="${kind}")*(${col('E')}=${unit})*(${col('Q')}<>TRUE)*(${day}>=${from})*(${day}<=${to})${more || ''},${col('D')})`;
+}
+const netFormula = (...args) => `(${sumFormula('EXPENSE', ...args)}-${sumFormula('REFUND', ...args)})`;
 
-  // Build / refresh the dark Metaphor dashboard tab "Tổng quan"
-  const dashName = 'Tổng quan';
-  const oldDash = book.getSheetByName(dashName);
-  const dash = oldDash || book.insertSheet(dashName, 0);
+/**
+ * The first tab. Everything is worked out in the hidden columns from O on, as plain numbers; the cards on the left only show it.
+ * Options of the small charts are cells as well, because how a list is written inside a formula depends on the country of the sheet.
+ */
+function drawDashboard(book) {
+  const old = book.getSheetByName(DASHBOARD);
+  const dash = old || book.insertSheet(DASHBOARD, 0);
+  const chosen = old ? old.getRange('L2').getValue() : '';
+  const unit = DASH_UNITS.includes(chosen) ? chosen : DASH_UNITS[0];
+  const ROWS = 45;
+  const COLS = 35;
+  if (dash.getMaxRows() < ROWS) dash.insertRowsAfter(dash.getMaxRows(), ROWS - dash.getMaxRows());
+  if (dash.getMaxColumns() < COLS) dash.insertColumnsAfter(dash.getMaxColumns(), COLS - dash.getMaxColumns());
+  const all = dash.getRange(1, 1, dash.getMaxRows(), dash.getMaxColumns());
+  all.breakApart();
+  all.clearDataValidations();
   dash.clear();
-  dash.clearFormats();
-  dash.setTabColor(theme.inkDeep);
-  dash.setHiddenGridlines(true);
-  if (oldDash) {
+  dash.setConditionalFormatRules([]);
+  if (dash.getMaxRows() > ROWS) dash.deleteRows(ROWS + 1, dash.getMaxRows() - ROWS);
+  if (dash.getMaxColumns() > COLS) dash.deleteColumns(COLS + 1, dash.getMaxColumns() - COLS);
+  if (old) {
     book.setActiveSheet(dash);
     book.moveActiveSheet(1);
   }
+  dash.setTabColor(LOOK.pine).setHiddenGridlines(true);
 
-  // Dark canvas backdrop
-  dash.getRange(1, 1, 35, 10).setBackground(theme.inkDeep).setFontColor(theme.paper);
+  dash.getRange(1, 1, ROWS, COLS).setBackground(LOOK.canvas).setFontColor(LOOK.ink).setFontFamily(LOOK.font)
+    .setFontSize(10).setVerticalAlignment('middle');
+  // Four cards of two columns each, with narrow gaps between them.
+  [28, 124, 124, 16, 124, 124, 16, 124, 124, 16, 124, 124, 28, 20].forEach((px, i) => dash.setColumnWidth(i + 1, px));
+  dash.setRowHeights(1, ROWS, 28);
+  Object.entries({1: 16, 2: 46, 3: 30, 4: 16, 5: 30, 6: 42, 7: 28, 8: 16, 9: 38, 18: 16, 19: 38, 26: 16, 27: 38, 28: 30, 44: 30, 45: 16})
+    .forEach(([row, px]) => dash.setRowHeight(Number(row), px));
 
-  const dashWidths = [24, 118, 120, 125, 125, 125, 125, 125, 155, 24];
-  dashWidths.forEach((px, i) => dash.setColumnWidth(i + 1, px));
-  dash.setRowHeight(1, 18);
-  dash.setRowHeight(2, 46);
-  dash.setRowHeight(3, 24);
-  dash.setRowHeight(4, 18);
+  const set = (a1, formula) => dash.getRange(a1).setFormula('=' + formula);
+  const card = (a1) => dash.getRange(a1).setBackground(LOOK.card)
+    .setBorder(true, true, true, true, false, false, LOOK.line, SpreadsheetApp.BorderStyle.SOLID);
+  const title = (a1, text) => dash.getRange(a1).merge().setValue(text).setFontSize(12).setFontWeight('bold').setFontColor(LOOK.pine);
+  const money = (value, currency) => `FIXED(${value},IF(${currency}="VND",0,2))&" "&${currency}`;
 
-  // Title banner
-  dash.getRange('B2:I2').merge()
-    .setValue('◆  SỔ KÝ SỰ · TỔNG QUAN TÀI CHÍNH')
-    .setBackground(theme.ink)
-    .setFontColor(theme.gold)
-    .setFontWeight('bold')
-    .setFontSize(17)
-    .setVerticalAlignment('middle')
-    .setHorizontalAlignment('left')
-    .setBorder(true, true, false, true, false, false, theme.gold, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
-  dash.getRange('B3:I3').merge()
-    .setValue('Tự động tổng hợp từ Transactions · tính cả Tiền vào (INCOME) · bỏ qua deleted=TRUE hoặc VOID')
-    .setBackground(theme.inkDeep)
-    .setFontColor(theme.jade)
-    .setFontSize(9.5)
-    .setVerticalAlignment('middle')
-    .setBorder(false, true, true, true, false, false, theme.gold, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+  // ——— Worked out out of sight ———
+  const date = (day) => `TEXT(${day},"yyyy-mm-dd")`;
+  set('P1', '$L$2');
+  set('P3', date('EOMONTH(TODAY(),-1)+1'));
+  set('P4', date('EOMONTH(TODAY(),0)'));
+  set('P5', date('TODAY()'));
+  set('P6', date('EOMONTH(TODAY(),-2)+1'));
+  set('P7', date('EDATE(TODAY(),-1)'));
+  set('P8', netFormula('$P$1', '$P$3', '$P$4'));
+  set('P9', netFormula('$P$1', '$P$6', '$P$7'));
+  set('P10', netFormula('$P$1', '$P$5', '$P$5'));
+  set('P11', sumFormula('INCOME', '$P$1', '$P$3', '$P$4'));
+  set('P12', 'DAY(EOMONTH(TODAY(),0))');
+  dash.getRange('O14:P16').setValues([['charttype', 'column'], ['color', LOOK.leaf], ['ymin', 0]]);
+  dash.getRange('O18:P19').setValues([['charttype', 'bar'], ['color1', LOOK.leaf]]);
+  dash.getRange('O20').setValue('max');
+  set('P20', 'MAX(1,$U$1:$U$8)');
+  dash.getRange('O22:P23').setValues([['charttype', 'bar'], ['color1', '#D9A441']]);
+  dash.getRange('O24').setValue('max');
+  set('P24', 'MAX(1,$Z$1:$Z$6)');
 
-  // Section 1: Summary by currency (including INCOME & cashflow)
-  dash.setRowHeight(5, 30);
-  dash.getRange('B5:I5').merge()
-    .setValue('◆  TỔNG HỢP THEO TIỀN TỆ')
-    .setBackground(theme.ink)
-    .setFontColor(theme.gold)
-    .setFontWeight('bold')
-    .setFontSize(11)
-    .setVerticalAlignment('middle')
-    .setBorder(false, false, true, false, false, false, theme.gold, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+  const where = 'Transactions!$E$2:$E=$P$1,Transactions!$Q$2:$Q<>TRUE,Transactions!$L$2:$L="EXPENSE",TEXT(Transactions!$B$2:$B,"yyyy-mm")=LEFT($P$3,7),Transactions!$K$2:$K<>""';
+  set('R1', `IFERROR(ARRAY_CONSTRAIN(UNIQUE(FILTER(Transactions!$K$2:$K,${where})),40,1),"")`);
+  for (let row = 1; row <= 40; row++) {
+    set(`S${row}`, `IF($R${row}="",0,${netFormula('$P$1', '$P$3', '$P$4', `*(Transactions!$K$2:$K=$R${row})`)})`);
+  }
+  set('T1', 'ARRAY_CONSTRAIN(SORT($R$1:$S$40,2,FALSE),8,2)');
+  for (let day = 1; day <= 31; day++) {
+    const at = `LEFT($P$3,8)&"${String(day).padStart(2, '0')}"`;
+    set(`W${day}`, `MAX(0,${netFormula('$P$1', at, at)})`);
+  }
+  for (let i = 0; i < 6; i++) {
+    const back = 5 - i;
+    set(`Y${i + 1}`, `"Tháng "&MONTH(EOMONTH(TODAY(),-${back}))`);
+    set(`Z${i + 1}`, netFormula('$P$1', date(`EOMONTH(TODAY(),-${back + 1})+1`), date(`EOMONTH(TODAY(),-${back})`)));
+  }
+  set('AB1', `IFERROR(QUERY(Transactions!$A$2:$Q,"select B,C,K,F,L,I,E,D where A is not null and Q <> TRUE and L <> 'VOID' order by B desc, C desc limit 15",0),"")`);
+  dash.hideColumns(15, COLS - 14);
 
-  dash.setRowHeight(6, 32);
-  dash.getRange('B6:I6')
-    .setValues([['Tiền tệ', 'Chi hôm nay', 'Chi tháng này', 'Hoàn tiền', 'Chi ròng', 'Thu nhập tháng', 'Dòng tiền ròng', 'Số giao dịch']])
-    .setBackground(theme.panelAlt)
-    .setFontColor(theme.gold)
-    .setFontWeight('bold')
-    .setHorizontalAlignment('center')
-    .setVerticalAlignment('middle');
+  // ——— Head ———
+  dash.getRange('B2:L3').setBackground(LOOK.pine).setFontColor(LOOK.cream);
+  dash.getRange('B2:F2').merge().setValue('   Sổ Ký Sự').setFontSize(20).setFontWeight('bold').setVerticalAlignment('bottom');
+  dash.getRange('B3:F3').merge().setFontColor(LOOK.mint).setVerticalAlignment('top');
+  set('B3', '"     Tổng quan tháng "&MONTH(TODAY())&"/"&YEAR(TODAY())');
+  dash.getRange('H2:K2').merge().setValue('Xem theo loại tiền  ').setHorizontalAlignment('right').setFontColor(LOOK.mint);
+  dash.getRange('L2').setValue(unit).setBackground(LOOK.gold).setFontColor(LOOK.pine).setFontSize(13).setFontWeight('bold').setHorizontalAlignment('center')
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(DASH_UNITS, true).setAllowInvalid(false).build());
 
-  ['EUR', 'VND', 'USD'].forEach((unit, idx) => {
-    const r = 7 + idx;
-    dash.setRowHeight(r, 30);
-    const fmt = unit === 'VND' ? '#,##0' : '#,##0.00';
-    const monthRange = `B >= '"&TEXT(EOMONTH(TODAY(),-1)+1,"yyyy-mm-dd")&"' and B <= '"&TEXT(EOMONTH(TODAY(),0),"yyyy-mm-dd")&"'`;
-    const todayMatch = `B = '"&TEXT(TODAY(),"yyyy-mm-dd")&"'`;
-    const sumQuery = (kind, cond) =>
-      `=IFERROR(INDEX(QUERY(Transactions!A2:Q,"select sum(D) where A is not null and Q <> TRUE and L = '${kind}' and E = '${unit}' and ${cond} label sum(D) ''",0),1,1),0)`;
-    const countQuery = (kind, cond) =>
-      `=IFERROR(INDEX(QUERY(Transactions!A2:Q,"select count(A) where A is not null and Q <> TRUE and L = '${kind}' and E = '${unit}' and ${cond} label count(A) ''",0),1,1),0)`;
-    dash.getRange(r, 2).setValue(unit).setHorizontalAlignment('center').setFontWeight('bold').setFontColor(theme.gold);
-    dash.getRange(r, 3).setFormula(sumQuery('EXPENSE', todayMatch)).setNumberFormat(fmt);
-    dash.getRange(r, 4).setFormula(sumQuery('EXPENSE', monthRange)).setNumberFormat(fmt);
-    dash.getRange(r, 5).setFormula(sumQuery('REFUND', monthRange)).setNumberFormat(fmt);
-    dash.getRange(r, 6).setFormula(`=D${r}-E${r}`).setNumberFormat(fmt).setFontWeight('bold');
-    dash.getRange(r, 7).setFormula(sumQuery('INCOME', monthRange)).setNumberFormat(fmt).setFontColor(theme.jadeText);
-    dash.getRange(r, 8).setFormula(`=G${r}-F${r}`).setNumberFormat(fmt).setFontWeight('bold');
-    dash.getRange(r, 9).setFormula(countQuery('EXPENSE', monthRange)).setHorizontalAlignment('center').setNumberFormat('#,##0');
-    dash.getRange(r, 2, 1, 8)
-      .setBackground(idx % 2 === 0 ? theme.ink : theme.panelAlt)
-      .setVerticalAlignment('middle')
-      .setBorder(false, true, true, true, true, false, theme.border, SpreadsheetApp.BorderStyle.SOLID);
+  // ——— Four numbers ———
+  const cents = '$P$1';
+  [
+    ['B', 'C', 'Hôm nay đã chi', money('$P$10', cents), '"Trung bình "&' + money('$P$8/DAY(TODAY())', cents) + '&" mỗi ngày"', LOOK.ink],
+    ['E', 'F', 'Tháng này đã chi', money('$P$8', cents),
+      'IF($P$9<=0,"Chưa có số liệu tháng trước",IF($P$8>=$P$9,"Nhiều hơn ","Ít hơn ")&ROUND(ABS($P$8-$P$9)/$P$9*100)&"% so với cùng kỳ")', LOOK.ink],
+    ['H', 'I', 'Tiền vào tháng này', money('$P$11', cents), '"Lương, thưởng và các khoản nhận"', LOOK.leaf],
+    ['K', 'L', 'Còn lại trong tháng', money('$P$11-$P$8', cents), '"Tiền vào trừ tiền đã chi"', LOOK.leaf],
+  ].forEach(([from, to, name, value, hint, color]) => {
+    card(`${from}5:${to}7`);
+    dash.getRange(`${from}5:${to}5`).merge().setValue('  ' + name).setFontColor(LOOK.muted).setFontWeight('bold').setVerticalAlignment('bottom');
+    dash.getRange(`${from}6:${to}6`).merge().setFontSize(18).setFontWeight('bold').setFontColor(color);
+    set(`${from}6`, '" "&' + value);
+    dash.getRange(`${from}7:${to}7`).merge().setFontSize(9).setFontColor(LOOK.muted).setVerticalAlignment('top');
+    set(`${from}7`, '"  "&' + hint);
   });
 
-  // Section 2: Recent transactions table (includes tx_type)
-  dash.setRowHeight(10, 18);
-  dash.setRowHeight(11, 30);
-  dash.getRange('B11:I11').merge()
-    .setValue('◆  15 GIAO DỊCH GẦN NHẤT')
-    .setBackground(theme.ink)
-    .setFontColor(theme.gold)
-    .setFontWeight('bold')
-    .setFontSize(11)
-    .setVerticalAlignment('middle')
-    .setBorder(false, false, true, false, false, false, theme.gold, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+  // ——— Days and categories ———
+  card('B9:F17');
+  title('B9:F9', '  Chi theo ngày');
+  dash.getRange('B10:F16').merge();
+  set('B10', 'IF(SUM($W$1:$W$31)=0,"Tháng này chưa có khoản chi nào",SPARKLINE($W$1:INDEX($W$1:$W$31,$P$12),$O$14:$P$16))');
+  dash.getRange('B10').setHorizontalAlignment('center').setFontColor(LOOK.muted);
+  dash.getRange('B17:F17').setFontSize(9).setFontColor(LOOK.muted);
+  dash.getRange('B17').setValue('  Ngày 1');
+  dash.getRange('F17').setHorizontalAlignment('right');
+  set('F17', '"Ngày "&$P$12&"  "');
 
-  dash.setRowHeight(12, 32);
-  dash.getRange('B12:I12')
-    .setValues([['Ngày', 'Giờ', 'Loại', 'Số tiền', 'Tiền tệ', 'Nơi giao dịch', 'Danh mục', 'Thẻ']])
-    .setBackground(theme.panelAlt)
-    .setFontColor(theme.gold)
-    .setFontWeight('bold')
-    .setHorizontalAlignment('center')
-    .setVerticalAlignment('middle');
+  card('H9:L17');
+  title('H9:L9', '  Tiền đi đâu tháng này');
+  for (let i = 1; i <= 8; i++) {
+    const row = 9 + i;
+    dash.getRange(`K${row}:L${row}`).merge();
+    set(`H${row}`, `IF($U${i}>0,"  "&$T${i},"")`);
+    set(`I${row}`, `IF($U${i}>0,${money(`$U${i}`, cents)},"")`);
+    set(`K${row}`, `IF($U${i}>0,SPARKLINE($U${i},$O$18:$P$20),"")`);
+  }
+  dash.getRange('I10:I17').setHorizontalAlignment('right').setFontWeight('bold');
 
-  dash.getRange('B13').setFormula(
-    '=IFERROR(QUERY(Transactions!A2:Q,"select B,C,L,D,E,F,K,I where A is not null and Q <> TRUE and L <> \'VOID\' order by B desc, C desc limit 15",0),"Chưa có giao dịch nào")'
-  );
-  dash.getRange('B13:I27')
-    .setBackground(theme.ink)
-    .setFontColor(theme.paper)
-    .setVerticalAlignment('middle')
-    .setBorder(false, true, true, true, true, true, theme.border, SpreadsheetApp.BorderStyle.SOLID);
-  dash.setRowHeights(13, 15, 26);
-  dash.getRange('B13:D27').setHorizontalAlignment('center');
-  dash.getRange('E13:E27').setHorizontalAlignment('right').setNumberFormat('#,##0.##');
-  dash.getRange('F13:F27').setHorizontalAlignment('center');
+  // ——— Months and currencies ———
+  card('B19:F25');
+  title('B19:F19', '  Sáu tháng gần đây');
+  for (let i = 1; i <= 6; i++) {
+    const row = 19 + i;
+    dash.getRange(`E${row}:F${row}`).merge();
+    set(`B${row}`, `"  "&$Y${i}`);
+    set(`C${row}`, money(`$Z${i}`, cents));
+    set(`E${row}`, `IF($Z${i}>0,SPARKLINE($Z${i},$O$22:$P$24),"")`);
+  }
+  dash.getRange('C20:C25').setHorizontalAlignment('right').setFontWeight('bold');
+
+  card('H19:L25');
+  title('H19:L19', '  Mọi loại tiền trong tháng');
+  dash.getRange('H20:L20').setValues([['  Loại tiền', 'Đã chi', '', 'Tiền vào', 'Còn lại  ']]).setFontSize(9).setFontColor(LOOK.muted);
+  DASH_UNITS.forEach((name, i) => {
+    const row = 21 + i;
+    const format = name === 'VND' ? '#,##0' : '#,##0.00';
+    dash.getRange(`H${row}`).setValue('  ' + name).setFontWeight('bold');
+    set(`I${row}`, netFormula(`"${name}"`, '$P$3', '$P$4'));
+    set(`K${row}`, sumFormula('INCOME', `"${name}"`, '$P$3', '$P$4'));
+    set(`L${row}`, `K${row}-I${row}`);
+    dash.getRange(`I${row}:L${row}`).setNumberFormat(format);
+    dash.getRange(`H${row}:L${row}`).setBorder(true, null, null, null, null, null, LOOK.line, SpreadsheetApp.BorderStyle.SOLID);
+  });
+  dash.getRange('I20:L23').setHorizontalAlignment('right');
+  dash.getRange('L21:L23').setFontWeight('bold');
+
+  // ——— Latest entries ———
+  card('B27:L43');
+  title('B27:L27', '  15 giao dịch gần nhất');
+  dash.getRange('B28:L28').setValues([['  Ngày', 'Loại', '', 'Nơi giao dịch', '', '', 'Danh mục', 'Thẻ', '', '', 'Số tiền  ']])
+    .setFontSize(9).setFontColor(LOOK.muted).setBorder(null, null, true, null, null, null, LOOK.line, SpreadsheetApp.BorderStyle.SOLID);
+  for (let i = 1; i <= 15; i++) {
+    const row = 28 + i;
+    const shown = (value) => `IF($AB${i}="","",${value})`;
+    dash.getRange(`E${row}:G${row}`).merge();
+    dash.getRange(`I${row}:K${row}`).merge();
+    const on = `TEXT($AB${i},"yyyy-mm-dd")`;
+    set(`B${row}`, shown(`"  "&RIGHT(${on},2)&"/"&MID(${on},6,2)&"  "&$AC${i}`));
+    set(`C${row}`, shown(`SWITCH($AF${i},"EXPENSE","Chi","REFUND","Hoàn tiền","TOPUP","Nạp thẻ","INCOME","Tiền vào",$AF${i})`));
+    set(`E${row}`, shown(`$AE${i}&""`));
+    set(`H${row}`, shown(`$AD${i}&""`));
+    set(`I${row}`, shown(`$AG${i}&""`));
+    set(`L${row}`, shown(`${money(`$AI${i}`, `$AH${i}`)}&"  "`));
+    if (i < 15) dash.getRange(`B${row}:L${row}`).setBorder(null, null, true, null, null, null, LOOK.line, SpreadsheetApp.BorderStyle.SOLID);
+  }
+  dash.getRange('L28:L43').setHorizontalAlignment('right');
+  dash.getRange('L29:L43').setFontWeight('bold');
+  dash.getRange('B5:L43').setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  dash.getRange('B44:L44').merge().setValue('  Số liệu tự tính từ tab Transactions. Khoản đã xóa hoặc đã hủy không được tính.').setFontSize(9).setFontColor(LOOK.muted);
+
+  const rule = (formula, color, a1) => SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(formula).setFontColor(color).setRanges([dash.getRange(a1)]).build();
+  dash.setConditionalFormatRules([
+    rule('=$P$11<$P$8', LOOK.brick, 'K6'),
+    rule('=$L21<0', LOOK.brick, 'L21:L23'),
+    rule('=AND($AB1<>"",$AF1<>"EXPENSE")', LOOK.leaf, 'C29:C43'),
+    rule('=AND($AB1<>"",$AF1<>"EXPENSE")', LOOK.leaf, 'L29:L43'),
+  ]);
 }
 
 function locked(props, action) {
@@ -582,7 +665,7 @@ function putRows(table, name, first, list, stamp) {
   if (last > height) table.insertRowsAfter(height, last - height);
   const range = table.getRange(first, 1, list.length, columns.length);
   const rows = list.map((record) => columns.map((key) => key === 'updated_at' ? stamp : record[key]));
-  range.setNumberFormats(rows.map((values) => values.map((value) => typeof value === 'string' ? '@' : 'General')));
+  range.setNumberFormats(rows.map((values, i) => values.map((value, j) => typeof value === 'string' ? '@' : moneyFormat(columns[j], list[i]) || 'General')));
   range.setValues(rows.map((values) => values.map((value) => {
     if (value === null || value === undefined) return '';
     return typeof value === 'string' && /^[=+\-@']/.test(value) ? "'" + value : value;

@@ -335,7 +335,8 @@ class AnalysisPageTest : AppShots() {
         wait { model.snapshot.value.demo && model.snapshot.value.loaded && model.overview.value != null && look("Phân tích") }
         tap("Phân tích"); wait { look("ĐÃ CHI") }
         tap("Tiền đi đâu"); tap("Nơi chi"); assertTrue(look("Nơi chi nhiều nhất"))
-        tap("Edeka"); wait { !look("Nơi chi nhiều nhất") }
+        // Bought today in the sample ledger, so it is there on the first of a month too.
+        tap("REWE City"); wait { !look("Nơi chi nhiều nhất") }
         tap("Phân tích"); wait { look("Nơi chi nhiều nhất") }
     }
 

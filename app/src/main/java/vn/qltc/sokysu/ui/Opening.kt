@@ -3,7 +3,6 @@ package vn.qltc.sokysu.ui
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,18 +28,18 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import vn.qltc.sokysu.DayPart
+import vn.qltc.sokysu.LOGO_STAR
 import vn.qltc.sokysu.Opening
-import vn.qltc.sokysu.R
+import vn.qltc.sokysu.OpeningLogo
+import vn.qltc.sokysu.column
 import vn.qltc.sokysu.span
 import vn.qltc.sokysu.sparks
 
@@ -56,7 +55,7 @@ private fun DayPart.sky(): Triple<Color, Color, Color> = when (this) {
 }
 
 /**
- * The astrolabe draws itself around the ledger, the coin drops into its fold, and a carmine slash cuts the picture in two to let
+ * The astrolabe draws itself around the logo, whose ring turns along with it, and a carmine slash cuts the picture in two to let
  * the first page through.
  */
 @Composable
@@ -93,7 +92,7 @@ fun OpeningScreen(opening: Opening, part: DayPart, s: AppStrings, streak: Int) =
             scaleX = grown; scaleY = grown
         }, Alignment.Center,
     ) {
-        Ledger(opening)
+        Logo(opening)
         Column(Modifier.offset(y = 205.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
             Text(
                 part.greeting(s), Modifier.rising(opening, .26f), color = orb, fontFamily = headingFont, fontWeight = FontWeight.ExtraBold, fontSize = 31.sp,
@@ -113,24 +112,13 @@ private fun Modifier.rising(opening: Opening, from: Float) = graphicsLayer {
     translationY = (1 - t) * 22 * density
 }
 
-/** As large as the picture Android puts up while the app starts, so the one goes over into the other. */
+/** The ring turns once like the plates of an astrolabe, the columns of the month grow, and the star strikes sparks where it comes to rest. */
 @Composable
-private fun Ledger(opening: Opening) {
-    Image(painterResource(R.drawable.opening_book), null, Modifier.size(288.dp).graphicsLayer {
-        // Takes the coin with a small bow.
-        val bow = sin(opening.into.span(.56f, .8f) * PI).toFloat()
-        translationY = bow * 5 * density
-        scaleY = 1 - bow * .035f
-    })
-    Image(painterResource(R.drawable.opening_coin), null, Modifier.size(288.dp).graphicsLayer {
-        val up = FastOutSlowInEasing.transform(opening.into.span(.08f, .36f))
-        val down = opening.into.span(.36f, .58f).let { it * it }
-        translationY = (-30 * up + 66 * down) * density
-        // Turns once around its upright axis on the way.
-        scaleX = abs(cos(opening.into.span(.08f, .56f) * 2 * PI)).toFloat().coerceAtLeast(.06f)
-        alpha = 1 - opening.into.span(.52f, .59f)
-    })
-    Canvas(Modifier.size(288.dp)) { sparks(opening.into.span(.56f, 1f), listOf(AntiqueBright, Antique, CarmineBright), 20, center = center + Offset(0f, 2.dp.toPx()), reach = 92.dp.toPx()) }
+private fun Logo(opening: Opening) {
+    OpeningLogo(turn = { 360 * FastOutSlowInEasing.transform(opening.into.span(.04f, .66f)) }) { column(opening.into, it) }
+    Canvas(Modifier.size(288.dp)) {
+        sparks(opening.into.span(.62f, 1f), listOf(AntiqueBright, Antique, CarmineBright), 16, center = center + Offset(LOGO_STAR.x.toPx(), LOGO_STAR.y.toPx()), reach = 56.dp.toPx())
+    }
 }
 
 private fun DrawScope.sky(opening: Opening, part: DayPart, glow: Color, deep: Color, orb: Color) {

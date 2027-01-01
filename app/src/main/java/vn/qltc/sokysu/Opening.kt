@@ -1,8 +1,14 @@
 package vn.qltc.sokysu
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -13,6 +19,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
 import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,6 +95,41 @@ fun rememberOpening(seen: Boolean, ready: Boolean, done: () -> Unit): Opening {
     }
     return opening
 }
+
+/**
+ * The logo in the layers the launcher icon is made of, as large as the picture Android puts up while the app starts, so that the
+ * one goes over into the other. [turn] is how far the ring has carried its star, in degrees; [height] how tall each column stands;
+ * [inked] how far the star has turned black, for a ground as yellow as itself.
+ */
+@Composable
+fun OpeningLogo(modifier: Modifier = Modifier, turn: () -> Float, inked: (() -> Float)? = null, height: (Int) -> Float) = Box(modifier.size(288.dp)) {
+    Image(painterResource(R.drawable.logo_ring), null, Modifier.fillMaxSize().graphicsLayer { rotationZ = turn() })
+    LOGO_BARS.forEachIndexed { i, bar ->
+        Image(painterResource(bar), null, Modifier.fillMaxSize().graphicsLayer {
+            transformOrigin = TransformOrigin(.5f, 67f / 108)
+            scaleY = height(i)
+        })
+    }
+    Image(painterResource(R.drawable.logo_star), null, Modifier.fillMaxSize().graphicsLayer { rotationZ = turn() })
+    if (inked != null) Image(painterResource(R.drawable.logo_star), null, Modifier.fillMaxSize().graphicsLayer {
+        rotationZ = turn()
+        alpha = inked()
+    }, colorFilter = ColorFilter.tint(Color.Black))
+}
+
+private val LOGO_BARS = listOf(R.drawable.logo_bar_1, R.drawable.logo_bar_2, R.drawable.logo_bar_3)
+
+/** Where the star rests, from the middle of the logo. */
+val LOGO_STAR = DpOffset((25 * 288 / 108f).dp, (-13 * 288 / 108f).dp)
+
+/** A column that sinks and grows back a little too far, each after the one before. It stands at full height at 0 and at 1. */
+internal fun column(into: Float, index: Int, low: Float = .3f): Float {
+    val sunk = FastOutSlowInEasing.transform(into.span(.04f, .2f))
+    val risen = GROWN.transform(into.span(.2f + .1f * index, .48f + .1f * index))
+    return 1 - (1 - low) * sunk * (1 - risen)
+}
+
+private val GROWN = CubicBezierEasing(.3f, 1.5f, .5f, 1f)
 
 /** The stretch of [from]..[to] within a clock that runs from 0 to 1. */
 fun Float.span(from: Float, to: Float): Float = ((this - from) / (to - from)).coerceIn(0f, 1f)

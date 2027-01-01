@@ -1,9 +1,9 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#12382F" android:pathData="M81,54 A27,27 0,1 1,27 54 A27,27 0,1 1,81 54 Z" />
-    <path android:strokeColor="#A3DBC2" android:strokeWidth="3.2" android:strokeLineCap="round"
-        android:pathData="M73.6,35.6 A27,27 0,1 0,80.8 52" />
-    <path android:fillColor="#F9F1D9" android:pathData="M38,58 Q38,56 40,55 L44,53 Q46,52 46,55 V65 Q46,67 44,67 H40 Q38,67 38,65 Z M50,53 Q50,51 52,50 L56,48 Q58,47 58,50 V65 Q58,67 56,67 H52 Q50,67 50,65 Z M62,48 Q62,46 64,45 L68,43 Q70,42 70,45 V65 Q70,67 68,67 H64 Q62,67 62,65 Z" />
-    <path android:fillColor="#FFD686" android:pathData="M79,35 Q80,40 85,41 Q80,42 79,47 Q78,42 73,41 Q78,40 79,35 Z" />
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one logo: on the home screen, on the still picture Android starts with, and layer by layer in OpeningLogo. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/logo_ring" />
+    <item android:drawable="@drawable/logo_bar_1" />
+    <item android:drawable="@drawable/logo_bar_2" />
+    <item android:drawable="@drawable/logo_bar_3" />
+    <item android:drawable="@drawable/logo_star" />
+</layer-list>
