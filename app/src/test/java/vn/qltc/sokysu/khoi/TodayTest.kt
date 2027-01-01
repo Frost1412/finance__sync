@@ -193,9 +193,10 @@ class TodayTest : AppShots() {
         runBlocking { model.edit { closeDay(now, now) } }
         await { model.overview.value!!.streak.closedToday }
         assertTrue(sees("Xem lại hôm nay") && sees("Chuỗi 7 ngày"))
-        runBlocking { model.edit { saveGoal(Goal("EUR", amount = 200_000)) } }
+        // High enough for what the sample ledger spends today, even when a month of 31 days has only begun.
+        runBlocking { model.edit { saveGoal(Goal("EUR", amount = 500_000)) } }
         await { model.overview.value!!.budget!!.leftToday > 0 }
-        assertTrue(sees("CÒN CHI ĐƯỢC HÔM NAY") && sees("trên 2.000 ·"))
+        assertTrue(sees("CÒN CHI ĐƯỢC HÔM NAY") && sees("trên 5.000 ·"))
         press("CÒN CHI ĐƯỢC HÔM NAY")
         assertFalse(sees("Khoản quen"))
     }
