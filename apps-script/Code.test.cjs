@@ -18,6 +18,7 @@ function harness() {
   const writes = [];
   function makeSheet(name) {
     const data = [];
+    const formats = [];
     let width = 26;
     let height = 1000;
     return {
@@ -32,6 +33,7 @@ function harness() {
       deleteRow: (row) => data.splice(row - 1, 1),
       getParent: () => ({getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh'}),
       data,
+      formats,
       getRange(row, column, rows, columns) {
         assert.ok(row + rows - 1 <= height && column + columns - 1 <= width, 'range outside the grid');
         const cells = (change) => {
@@ -41,7 +43,10 @@ function harness() {
           }
         };
         return {
-          setNumberFormats(formats) { assert.equal(formats.length, rows); },
+          setNumberFormats(next) {
+            assert.equal(next.length, rows);
+            next.forEach((line, i) => { formats[row - 1 + i] = line; });
+          },
           setValues(values) {
             writes.push(name);
             assert.equal(values.length, rows);
@@ -93,7 +98,7 @@ function harness() {
   });
   vm.runInContext(source, context);
   return {
-    sheets, writes, properties,
+    sheets, writes, properties, inside: (code) => vm.runInContext(code, context),
     pull: (since = '') => JSON.parse(context.doPost({postData: {contents: JSON.stringify({token, kind: 'pull', since, v: 2})}})),
     /** What Sheets does when a person changes one cell. */
     edit(table, row, key, value) {
@@ -347,4 +352,25 @@ test('extends a sheet from an older version and grows past its last row', () => 
   assert.deepEqual(api.pull().transactions.map((row) => row.charged_amount), ['', 300000]);
   sheet.data[0][3] = 'tiền';
   assert.equal(api.pull().code, 500, 'rearranged columns are still refused');
+});
+
+test('writes amounts with as many decimals as their currency has', () => {
+  const api = harness();
+  const format = (key) => {
+    const sheet = api.sheets.get('Transactions');
+    return sheet.formats.slice(1).map((line) => line[sheet.data[0].indexOf(key)]);
+  };
+  api.post({id: 'one', amount: 95000, currency: 'VND', merchant: 'Phở'});
+  api.post({id: 'two', amount: 12.5, currency: 'EUR', merchant: 'Conad', charged_amount: 330000, charged_currency: 'VND'});
+  assert.deepEqual(format('amount'), ['#,##0', '#,##0.00']);
+  assert.equal(format('charged_amount')[1], '#,##0');
+  assert.deepEqual(format('merchant'), ['@', '@']);
+});
+
+test('the layout of the spreadsheet knows every column, and hides none that a person has to fill in', () => {
+  const api = harness();
+  const {schema, columns, hidden} = JSON.parse(api.inside(
+    'JSON.stringify({schema: SCHEMA, columns: Object.fromEntries(Object.keys(COLUMNS).map((name) => [name, Object.keys(COLUMNS[name])])), hidden: TECHNICAL})'));
+  assert.deepEqual(columns, schema);
+  ['id', 'topup_id', 'card_id', 'amount', 'currency', 'date', 'deleted'].forEach((key) => assert.ok(!hidden.includes(key), key));
 });

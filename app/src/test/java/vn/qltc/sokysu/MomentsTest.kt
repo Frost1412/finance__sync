@@ -104,6 +104,11 @@ abstract class MomentsShots(private val name: String) : AppShots() {
         assertTrue(finds("Hôm nay"))
     }
 
+    /** Otherwise the logo would jump where the picture of Android hands over to the app. */
+    @Test fun theLogoStartsAndEndsWhole() = repeat(3) { bar ->
+        for (time in listOf(0f, 1f)) assertEquals(1f, column(time, bar), .001f)
+    }
+
     @Test fun aTapSkipsTheOpening() {
         lateinit var opening: Opening
         var done by mutableStateOf(false)

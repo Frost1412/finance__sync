@@ -2,7 +2,6 @@ package vn.qltc.sokysu.khoi
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -25,7 +24,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -34,8 +32,10 @@ import androidx.compose.ui.unit.em
 import kotlin.math.PI
 import kotlin.math.sin
 import vn.qltc.sokysu.DayPart
+import vn.qltc.sokysu.LOGO_STAR
 import vn.qltc.sokysu.Opening
-import vn.qltc.sokysu.R
+import vn.qltc.sokysu.OpeningLogo
+import vn.qltc.sokysu.column
 import vn.qltc.sokysu.khoi.ef.Ef
 import vn.qltc.sokysu.khoi.ef.EfFill
 import vn.qltc.sokysu.khoi.ef.EfMotion
@@ -47,7 +47,7 @@ import vn.qltc.sokysu.ui.AppStrings
 
 private const val STRIPS = 6
 
-/** Yellow drives in behind the ledger, a black ribbon carries the greeting, and the whole picture leaves in strips to both sides. */
+/** Yellow drives in behind the logo, a black ribbon carries the greeting, and the whole picture leaves in strips to both sides. */
 @Composable
 fun OpeningScreen(opening: Opening, part: DayPart, s: AppStrings, streak: Int) = Box(
     Modifier.fillMaxSize().pointerInput(opening) { detectTapGestures { opening.hurried = true } }, Alignment.Center,
@@ -91,18 +91,13 @@ fun OpeningScreen(opening: Opening, part: DayPart, s: AppStrings, streak: Int) =
         }
     }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1 - opening.out.span(0f, .3f) }, Alignment.Center) {
-        // As large as the picture Android puts up while the app starts, so the one goes over into the other.
-        Image(painterResource(R.drawable.opening_book), null, Modifier.size(288.dp).graphicsLayer {
-            translationY = sin(opening.into.span(.5f, .72f) * PI).toFloat() * 8 * density
-        })
-        Image(painterResource(R.drawable.opening_coin), null, Modifier.size(288.dp).graphicsLayer {
-            val lift = FastOutSlowInEasing.transform(opening.into.span(.06f, .32f))
-            val fall = opening.into.span(.32f, .52f).let { it * it }
-            translationY = (-34 * lift + 70 * fall) * density
-            rotationZ = 90 * FastOutSlowInEasing.transform(opening.into.span(.06f, .4f))
-            alpha = 1 - opening.into.span(.46f, .53f)
-        })
-        Canvas(Modifier.size(288.dp)) { sparks(opening.into.span(.5f, .95f), listOf(EfFill.ink, EfFill.white), 16, square = true, reach = 96.dp.toPx()) }
+        // Two hard half turns, as everything here moves in steps.
+        OpeningLogo(turn = { 180 * (EfMotion.EaseOut.transform(opening.into.span(.06f, .28f)) + EfMotion.EaseOut.transform(opening.into.span(.32f, .54f))) }, inked = { opening.into.span(.1f, .24f) }) {
+            column(opening.into, it, low = .12f)
+        }
+        Canvas(Modifier.size(288.dp)) {
+            sparks(opening.into.span(.5f, .95f), listOf(EfFill.ink, EfFill.white), 14, square = true, center = center + Offset(LOGO_STAR.x.toPx(), LOGO_STAR.y.toPx()), reach = 60.dp.toPx())
+        }
         Box(Modifier.offset(y = 138.dp).fillMaxWidth().graphicsLayer {
             translationX = -size.width * (1 - EfMotion.EaseOut.transform(opening.into.span(.24f, .56f)))
         }.background(EfFill.ink).padding(vertical = 11.dp, horizontal = 16.dp), Alignment.Center) {
