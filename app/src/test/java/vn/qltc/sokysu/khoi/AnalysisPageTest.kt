@@ -307,7 +307,7 @@ class AnalysisPageTest : AppShots() {
                 val budget = overview(state).budget?.takeIf { range == DashboardRange.MONTH && offset == 0 && it.spent == data.net }
                 val told = insights(data, budget, viStrings)
                 val shown = notes(data, budget, viStrings, Figures(currency, viStrings), act) {}
-                val heading = if (budget != null && data.forecast != null && !budget.over) 1 else 0
+                val heading = if (budget != null && data.forecast?.early == false && !budget.over) 1 else 0
                 assertEquals("$range $offset ${told.map { it.title }} / ${shown.map { it.title }}", told.size - heading, shown.size)
             }
     }

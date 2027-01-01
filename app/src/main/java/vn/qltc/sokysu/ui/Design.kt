@@ -343,13 +343,13 @@ fun Headline(text: String, modifier: Modifier = Modifier, size: Int = 29, color:
 @Composable
 fun Section(title: String, action: String? = null, onAction: (() -> Unit)? = null) {
     Box(Modifier.fillMaxWidth()) {
-        // Dramatic slanted carmine ink stroke behind section title
+        // A carmine ink stroke that runs out under the title. Any higher it would cross the words out.
         Canvas(Modifier.fillMaxWidth().height(34.dp)) {
             val slash = Path().apply {
-                moveTo(0f, size.height * 0.72f)
-                lineTo(size.width * 0.34f, size.height * 0.25f)
-                lineTo(size.width * 0.40f, size.height * 0.46f)
-                lineTo(0f, size.height * 0.92f)
+                moveTo(0f, size.height * 0.90f)
+                lineTo(size.width * 0.46f, size.height * 0.98f)
+                lineTo(size.width * 0.40f, size.height * 1.12f)
+                lineTo(0f, size.height * 1.12f)
                 close()
             }
             drawPath(slash, Brush.horizontalGradient(listOf(Carmine.copy(alpha = 0.34f), Color.Transparent)))

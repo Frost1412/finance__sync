@@ -61,7 +61,11 @@ data class Recurring(
     val increase get() = amount - before
 }
 
-data class Forecast(val spent: Long, val bills: Long, val routine: Long, val low: Long, val high: Long, val weeks: Int) {
+data class Forecast(
+    val spent: Long, val bills: Long, val routine: Long, val low: Long, val high: Long, val weeks: Int,
+    /** The month has hardly begun: nearly all of this is last month's habit, too little to hold against a limit. */
+    val early: Boolean = false,
+) {
     val total get() = spent + bills + routine
 }
 
@@ -293,8 +297,12 @@ private fun forecast(
     return Forecast(
         spent, due, rest(median(weeks)),
         low = spent + due + rest(weeks.min()), high = spent + due + rest(weeks.max()), weeks = weeks.size,
+        early = today.dayOfMonth < JUDGED_FROM,
     )
 }
+
+/** The first day of a month on which its estimate is compared with the limit. */
+private const val JUDGED_FROM = 5
 
 /** Lets sentences built next to the numbers come out in the language on screen. */
 interface Wording {
@@ -321,7 +329,7 @@ fun insights(data: Analysis, budget: BudgetStatus? = null, s: Wording = Vietname
     fun money(amount: Long) = (if (data.converted) APPROX else "") + moneyText(amount, data.currency)
     val forecast = data.forecast
     // Both sides have to count the same money, or a limit in one currency is judged by spending in several.
-    if (budget != null && forecast != null && !budget.over && budget.spent == data.net) {
+    if (budget != null && forecast != null && !forecast.early && !budget.over && budget.spent == data.net) {
         val gap = forecast.total - budget.limit
         val end = money(forecast.total)
         if (gap > 0) add(Insight(Tone.WATCH,

@@ -26,6 +26,16 @@ Sổ chi tiêu cá nhân chạy trên Android, viết bằng Kotlin, Jetpack Com
 
 <p align="center"><em>Kiểu Khối</em></p>
 
+<p align="center">
+  <img src="docs/chao-sang.webp" alt="Cổ điển, màn chào buổi sáng với logo của app" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/chao-khuya.webp" alt="Cổ điển, màn chào lúc khuya" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/khoi-chao-trua.webp" alt="Khối, màn chào buổi trưa" width="250" />
+</p>
+
+<p align="center"><em>Màn chào theo buổi của hai kiểu</em></p>
+
 *(Ảnh dựng từ chế độ **Sổ mẫu**, toàn bộ số liệu là dữ liệu minh họa. Xem chi tiết từng bản phát hành ở [Releases](https://github.com/Frost1412/finance__sync/releases).)*
 
 ---

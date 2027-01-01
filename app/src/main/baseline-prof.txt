@@ -1,0 +1,4 @@
+# What Android compiles ahead of time, so that a page does not wait for the interpreter the first times it is opened.
+# The libraries bring rules of their own; these are for the app itself.
+Lvn/qltc/sokysu/**;
+HSPLvn/qltc/sokysu/**->**(**)**
