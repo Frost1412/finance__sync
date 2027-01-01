@@ -298,7 +298,7 @@ const DASH_UNITS = ['EUR', 'VND', 'USD'];
 const COLUMNS = {
   Transactions: {
     id: [155, 'Mã riêng của giao dịch. Khi tự thêm dòng, hãy gõ một mã chưa dùng; dòng không có mã sẽ bị bỏ qua.'],
-    date: [104, 'Ngày, dạng 2026-12-31'], time: [70, 'Giờ, dạng 18:30'], amount: [120, 'Số tiền, luôn là số dương'], currency: [82, 'Loại tiền, ví dụ EUR'],
+    date: [104, 'Ngày, dạng 2026-12-31'], time: [70, 'Giờ, dạng 18:30'], amount: [120, 'Số tiền, luôn là số dương'], currency: [104, 'Loại tiền, ví dụ EUR'],
     merchant: [220, 'Nơi giao dịch'], card_raw: [150, 'Tên thẻ như điện thoại gửi lên'], card_id: [120, 'Mã thẻ'], card_name: [150, 'Tên thẻ'],
     location: [150, 'Địa điểm'], category: [125, 'Danh mục'],
     tx_type: [100, 'EXPENSE: chi · REFUND: hoàn tiền · TOPUP: nạp thẻ · INCOME: tiền vào · VOID: đã hủy'],
@@ -358,7 +358,8 @@ function styleTable(sheet, name, tab) {
   sheet.setTabColor(tab).setFrozenRows(1);
   sheet.setHiddenGridlines(true);
   sheet.setRowHeight(1, 40);
-  sheet.setRowHeights(2, height - 1, 28);
+  // Forced, because a note of several lines would otherwise stretch its row.
+  sheet.setRowHeightsForced(2, height - 1, 28);
 
   sheet.getBandings().forEach((banding) => banding.remove());
   const whole = sheet.getRange(1, 1, height, columns.length);
@@ -421,6 +422,12 @@ function drawDashboard(book) {
   const COLS = 35;
   if (dash.getMaxRows() < ROWS) dash.insertRowsAfter(dash.getMaxRows(), ROWS - dash.getMaxRows());
   if (dash.getMaxColumns() < COLS) dash.insertColumnsAfter(dash.getMaxColumns(), COLS - dash.getMaxColumns());
+  // Whatever an earlier layout left behind: charts float above the cells, and a hidden column would hide a card.
+  dash.getCharts().forEach((chart) => dash.removeChart(chart));
+  dash.setFrozenRows(0);
+  dash.setFrozenColumns(0);
+  dash.showRows(1, dash.getMaxRows());
+  dash.showColumns(1, dash.getMaxColumns());
   const all = dash.getRange(1, 1, dash.getMaxRows(), dash.getMaxColumns());
   all.breakApart();
   all.clearDataValidations();
@@ -493,6 +500,8 @@ function drawDashboard(book) {
   dash.getRange('B3:F3').merge().setFontColor(LOOK.mint).setVerticalAlignment('top');
   set('B3', '"     Tổng quan tháng "&MONTH(TODAY())&"/"&YEAR(TODAY())');
   dash.getRange('H2:K2').merge().setValue('Xem theo loại tiền  ').setHorizontalAlignment('right').setFontColor(LOOK.mint);
+  dash.getRange('H3:L3').merge().setHorizontalAlignment('right').setFontSize(9).setFontColor(LOOK.mint).setVerticalAlignment('top');
+  set('H3', 'IFERROR("1 EUR ≈ "&FIXED(GOOGLEFINANCE("CURRENCY:EURVND"),0)&" VND   ","")');
   dash.getRange('L2').setValue(unit).setBackground(LOOK.gold).setFontColor(LOOK.pine).setFontSize(13).setFontWeight('bold').setHorizontalAlignment('center')
     .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(DASH_UNITS, true).setAllowInvalid(false).build());
 
