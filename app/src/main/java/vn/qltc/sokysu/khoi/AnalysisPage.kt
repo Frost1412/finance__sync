@@ -723,7 +723,7 @@ private fun ForecastBar(r: Report, forecast: Forecast) {
     val budget = r.budget
     val money = r.money
     var open by rememberSaveable { mutableStateOf(false) }
-    val gap = budget?.let { forecast.total - it.limit }
+    val gap = budget?.takeIf { !forecast.early }?.let { forecast.total - it.limit }
     val total = "≈" + moneyText(forecast.total, r.data.currency)
     val figure = if (gap == null) Figures(r.data.currency, s, approx = true).beside(forecast.total) else money.beside(abs(gap))
     val room = rememberBarRoom()
@@ -744,7 +744,7 @@ private fun ForecastBar(r: Report, forecast: Forecast) {
             Part(s.pick("Chi thường ngày còn lại", "Everyday spending to come"), money.full(forecast.routine))
             Part(s.pick("Tuần nhẹ đến tuần nặng", "Quiet to busy week"), "${money.brief(forecast.low)} – ${money.full(forecast.high)}")
             if (gap != null) Part(s.pick("Cuối tháng khoảng", "Month end, about"), total)
-            if (gap != null && gap > 0 && !budget.over) Part(s.pick("Để về đích, mỗi ngày dưới", "To make it, a day under"), budget.text(budget.allowance))
+            if (budget != null && gap != null && gap > 0 && !budget.over) Part(s.pick("Để về đích, mỗi ngày dưới", "To make it, a day under"), budget.text(budget.allowance))
             Quietly(
                 s.pick("Theo tuần điển hình trong ${forecast.weeks} tuần gần nhất.", "Based on a typical week of the last ${forecast.weeks}."), Modifier.padding(start = 60.dp, top = 4.dp),
             )

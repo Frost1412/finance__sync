@@ -26,6 +26,16 @@ Sổ chi tiêu cá nhân chạy trên Android, viết bằng Kotlin, Jetpack Com
 
 <p align="center"><em>Kiểu Khối</em></p>
 
+<p align="center">
+  <img src="docs/chao-sang.webp" alt="Cổ điển, màn chào buổi sáng với logo của app" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/chao-khuya.webp" alt="Cổ điển, màn chào lúc khuya" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/khoi-chao-trua.webp" alt="Khối, màn chào buổi trưa" width="250" />
+</p>
+
+<p align="center"><em>Màn chào theo buổi của hai kiểu</em></p>
+
 *(Ảnh dựng từ chế độ **Sổ mẫu**, toàn bộ số liệu là dữ liệu minh họa. Xem chi tiết từng bản phát hành ở [Releases](https://github.com/Frost1412/finance__sync/releases).)*
 
 ---
@@ -84,7 +94,7 @@ Tụi mình muốn một cuốn sổ chi tiêu gọn nhẹ, không quảng cáo,
 | --- | --- |
 | Hôm nay còn chi được | (hạn mức − đã chi trước hôm nay) ÷ số ngày còn lại kể cả hôm nay − đã chi hôm nay |
 | Hạn mức của tháng đầu | hạn mức × số ngày từ khoản đầu tiên đến cuối tháng ÷ số ngày trong tháng. App không biết phần đã chi trước khi có sổ, nên không chia cả tháng cho vài ngày còn lại. Từ tháng sau tính đủ |
-| Dự báo cuối tháng | đã chi + khoản định kỳ còn đến hạn + tuần điển hình (trung vị tối đa 4 tuần gần nhất) × số ngày còn lại ÷ 7. Khoảng dao động lấy từ tuần nhẹ nhất và nặng nhất |
+| Dự báo cuối tháng | đã chi + khoản định kỳ còn đến hạn + tuần điển hình (trung vị tối đa 4 tuần gần nhất) × số ngày còn lại ÷ 7. Khoảng dao động lấy từ tuần nhẹ nhất và nặng nhất. Từ ngày 5 mới so với hạn mức, vì trước đó gần như chỉ là thói quen của tháng trước |
 | Khoản định kỳ | cùng nơi chi, ít nhất 3 lần cách nhau 24–38 ngày và giá lệch không quá 25%, hoặc 4 lần hằng tuần lệch không quá 10% |
 | Số quy đổi (≈) | từng giao dịch × tỷ giá bạn nhập, làm tròn một lần về đơn vị nhỏ nhất của đồng tiền báo cáo (nửa đơn vị trở lên thì tăng), rồi mới cộng, nên các phần luôn cộng lại đúng tổng. Hai loại tiền không có tỷ giá trực tiếp được tính qua đồng chung |
 | Hạn mức khi có nhiều loại tiền | đủ tỷ giá của mọi loại đã chi trong tháng thì tính cả phần quy đổi, thiếu một loại thì chỉ tính đúng loại tiền của hạn mức. Loại tiền có hạn mức riêng chỉ tính ở hạn mức đó |

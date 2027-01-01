@@ -120,6 +120,20 @@ class AnalysisTest {
         assertNull(analyze(rows.drop(1), emptyList(), windowOf(DashboardRange.MONTH, today), "EUR", own = true).previousIncome)
     }
 
+    /** On the first days nearly all of the estimate is last month's habit, and a warning would be about money nobody has spent. */
+    @Test
+    fun theLimitIsNotJudgedBeforeTheMonthIsUnderWay() {
+        fun on(day: Int): List<Insight> {
+            val now = LocalDate.of(2027, 1, day)
+            val rows = (0L..40L).map { entry(now.minusDays(it).toString(), 1000, "Quán $it") }
+            val data = analyze(rows, emptyList(), windowOf(DashboardRange.MONTH, now), "EUR", own = false)
+            assertEquals(day < 5, data.forecast!!.early)
+            return insights(data, BudgetStatus(Goal("EUR", amount = 20_000), data.net, 1000, 31 - day, 500, day / 31f))
+        }
+        assertTrue(on(1).none { "hạn mức" in it.title } && on(4).none { "hạn mức" in it.title })
+        assertTrue(on(5).any { "Có thể vượt hạn mức" in it.title })
+    }
+
     @Test
     fun forecastAddsDueBillsAndIsNotStretchedByOneBigPurchase() {
         val daily = (1L..28L).map { entry(today.minusDays(it).toString(), 1000, "Quán $it") }

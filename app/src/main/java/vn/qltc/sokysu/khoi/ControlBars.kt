@@ -79,12 +79,12 @@ internal fun GroupBar(group: Group, selected: Int, fit: GroupFit, modifier: Modi
         EfSegmented(group.options, selected, onSelect, group.label, Modifier.padding(vertical = 4.dp), enabled = enabled, style = fit.style, height = 40.dp)
     }
 
-/** A setting that is on or off. Both words are in sight, "on" first, like every other choice on the page. */
-internal fun switchGroup(label: String, s: AppStrings) = Group(label, listOf(s.pick("Bật", "On"), s.pick("Tắt", "Off")))
+/** A setting that is on or off. Both words are in sight, "off" first, as in the classic skin. */
+internal fun switchGroup(label: String, s: AppStrings) = Group(label, listOf(s.pick("Tắt", "Off"), s.pick("Bật", "On")))
 
 @Composable
 internal fun SwitchBar(group: Group, on: Boolean, fit: GroupFit, modifier: Modifier = Modifier, enabled: Boolean = true, change: (Boolean) -> Unit) =
-    GroupBar(group, if (on) 0 else 1, fit, modifier, enabled) { if ((it == 0) != on) change(it == 0) }
+    GroupBar(group, if (on) 1 else 0, fit, modifier, enabled) { if ((it == 1) != on) change(it == 1) }
 
 /**
  * The widest group sets the width of all [groups], on bars of width [bar]. When it does not fit beside the longest label, the

@@ -561,7 +561,7 @@ private fun ForecastPanel(forecast: Forecast, budget: BudgetStatus?, currency: S
     val high = amountText(forecast.high, currency)
     Figure("≈ " + moneyText(forecast.total, currency), size = 30)
     Quiet(s.pick("Khoảng $low đến $high, tùy tuần nhẹ hay tuần nặng.", "Between $low and $high, depending on a quiet or a busy week."))
-    if (budget != null) {
+    if (budget != null && !forecast.early) {
         val gap = budget.limit - forecast.total
         val size = amountText(abs(gap), currency)
         Text(if (gap >= 0) s.pick("Còn dư khoảng $size so với hạn mức", "About $size under the limit") else s.pick("Vượt hạn mức khoảng $size", "About $size over the limit"),
