@@ -13,8 +13,8 @@ android {
         applicationId = "vn.qltc.sokysu"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.7.6"
+        versionCode = 18
+        versionName = "1.7.7"
     }
     buildTypes {
         // Installs next to the real app, so trying something out never touches the real ledger.
