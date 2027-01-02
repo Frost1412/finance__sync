@@ -312,6 +312,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
                             model::setLanguage, model::setSkin, { modal = Sheet.Connection }, model::syncNow, ::showDemo, ::exitDemo, ::showGuide, { go(Tab.CARDS) },
                             { scope.launch { model.edit { reportIn(it) } } }, { rate = it },
                             numbers, model::setNumbers, { push(CATEGORIES) }, { model.edit { restore(it) } },
+                            model.updater.currentVersion(), { model.checkUpdate(manual = true) },
                         ), ::back)
                         tabName == Tab.JOURNAL.name -> JournalScreen(state, view.exchange, today, own, filter, journal)
                         tabName == Tab.ANALYSIS.name -> AnalysisScreen(
@@ -391,6 +392,7 @@ private fun LedgerContent(model: LedgerModel, lang: AppLang, s: AppStrings) {
     if (model.opening) OpeningScreen(
         rememberOpening(model.inSight, state.loaded && overview != null) { model.opening = false }, remember { DayPart.at(LocalTime.now()) }, s, overview?.streak?.current ?: 0,
     )
+    if (model.inSight && !model.opening) UpdateDialog(model, s)
 }
 
 /** Shows for as long as the sample ledger is open, so nobody takes its numbers for their own. */

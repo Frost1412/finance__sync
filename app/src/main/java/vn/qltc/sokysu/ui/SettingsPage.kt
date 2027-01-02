@@ -88,6 +88,8 @@ class SettingsActions(
     val numbers: NumberStyle, val setNumbers: (NumberStyle) -> Unit, val categories: () -> Unit,
     /** Adds what the ledger is missing from a backup and says how many entries that were. */
     val restore: suspend (Backup) -> Int,
+    val appVersion: String = "",
+    val checkUpdate: (() -> Unit)? = null,
 )
 
 private enum class Topic { GENERAL, MONEY, SYNC, LEDGER }
@@ -159,6 +161,19 @@ private fun LazyListScope.general(lang: AppLang, act: SettingsActions, s: AppStr
     item("reminder") { ReminderPanel() }
     item("lock") { LockPanel() }
     item("widget") { WidgetPanel() }
+    act.checkUpdate?.let { check ->
+        item("update") {
+            Setting(s.pick("Cập nhật", "Updates")) {
+                Bar(
+                    s.pick("Kiểm tra cập nhật", "Check for updates"),
+                    icon = "refresh",
+                    amount = act.appVersion.takeIf { it.isNotBlank() }?.let { "v$it" }.orEmpty(),
+                    tail = "arrow",
+                    onClick = check,
+                )
+            }
+        }
+    }
 }
 
 @Composable

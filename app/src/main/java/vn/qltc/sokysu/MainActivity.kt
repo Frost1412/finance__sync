@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
         // A restored activity still carries the intent it was first opened with.
         if (savedInstanceState == null) {
             model.request(intent)
+            model.checkUpdate(manual = false)
             // Whoever comes for one thing, from the widget or a reminder, is taken straight to it.
             if (model.request.value == null && motion.scaleFactor > 0f && ValueAnimator.areAnimatorsEnabled()) model.opening = true
         }
@@ -191,6 +192,7 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
         Repository(Room.inMemoryDatabaseBuilder(application, LedgerDatabase::class.java).build())
     }
     val guide = GuideStore(application)
+    val updater = AppUpdater(application)
     /** The app has just been started and shows its opening; the activity asks for it. */
     var opening by mutableStateOf(false)
     /** False while the lock screen lies over everything. */
@@ -278,6 +280,10 @@ class LedgerModel(application: Application) : AndroidViewModel(application) {
             runCatching { withContext(Dispatchers.IO) { Receipts.sweep(getApplication(), live.dao.allEntries()) } }
         }
         syncNow()
+    }
+
+    fun checkUpdate(manual: Boolean = false) {
+        viewModelScope.launch { updater.check(manual = manual) }
     }
 
     fun syncNow() {

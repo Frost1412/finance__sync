@@ -111,6 +111,8 @@ class SettingsActions(
     val numbers: NumberStyle = NumberStyle.DOTS, val setNumbers: (NumberStyle) -> Unit = {}, val categories: () -> Unit = {},
     /** Adds what the ledger is missing from a backup and says how many entries that were. */
     val restore: suspend (Backup) -> Int = { 0 },
+    val appVersion: String = "",
+    val checkUpdate: (() -> Unit)? = null,
 )
 
 private enum class Topic { GENERAL, MONEY, SYNC, LEDGER }
@@ -218,6 +220,15 @@ private fun General(lang: AppLang, choices: Choices, fit: GroupFit, act: Setting
         LockSettings(choices.lock, fit)
     }
     WidgetPanel(choices.amounts, fit)
+    act.checkUpdate?.let { check ->
+        EfSection(s.pick("Cập nhật", "Updates"))
+        EfBar(
+            s.pick("Kiểm tra cập nhật", "Check for updates"),
+            note = act.appVersion.takeIf { it.isNotBlank() }?.let { "v$it" }.orEmpty(),
+            tail = EfIcons.Download,
+            onClick = check,
+        )
+    }
 }
 
 @Composable
